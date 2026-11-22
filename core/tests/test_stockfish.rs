@@ -8,6 +8,7 @@ use std::thread;
 use std::time::Duration;
 
 use review_core::analysis::{game_ucis, requests};
+use review_core::cache::Cache;
 use review_core::engine::{Engine, EngineRequest};
 use review_core::game::read_game;
 use review_core::live::{Event, Variant, analyze_game};
@@ -104,10 +105,15 @@ fn pool_infos(n: usize) -> Option<Vec<Vec<Value>>> {
     let engines: Option<Vec<Box<dyn Engine + Send>>> = (0..n)
         .map(|_| stockfish().map(|e| Box::new(e) as Box<dyn Engine + Send>))
         .collect();
-    let mut pool = Pool::new(engines?).unwrap();
+    let infos = pool_infos_on(Pool::new(engines?).unwrap());
+    Some(infos.into_iter().map(without_times).collect())
+}
+
+/// The `infos` of every Answer event of OPERA at depth 10 on `pool`, by position, times included.
+fn pool_infos_on(mut pool: Pool) -> Vec<Vec<Value>> {
     let book = Arc::new(Book::load());
     let (sender, receiver) = mpsc::channel();
-    thread::spawn(move || {
+    let worker = thread::spawn(move || {
         let mut infos: Vec<Option<Vec<Value>>> = vec![None; 13];
         let result = analyze_game(
             OPERA,
@@ -130,9 +136,7 @@ fn pool_infos(n: usize) -> Option<Vec<Vec<Value>>> {
                         "position {} answered twice",
                         request.moves.len()
                     );
-                    *slot = Some(without_times(
-                        answer.expect("a live engine fills infos").to_vec(),
-                    ));
+                    *slot = Some(answer.expect("a live engine fills infos").to_vec());
                 }
             },
         );
@@ -142,12 +146,12 @@ fn pool_infos(n: usize) -> Option<Vec<Vec<Value>>> {
         .recv_timeout(Duration::from_secs(120))
         .expect("analyze_game panicked or took more than 120 s")
         .unwrap();
-    Some(
-        infos
-            .into_iter()
-            .map(|i| i.expect("a position without an answer"))
-            .collect(),
-    )
+    // the pool, and a cache file with it, is gone only when the thread is
+    worker.join().unwrap();
+    infos
+        .into_iter()
+        .map(|i| i.expect("a position without an answer"))
+        .collect()
 }
 
 #[test]
@@ -160,4 +164,35 @@ fn test_four_engines_match_one() {
         assert!(infos.iter().all(|info| info["nodes"].is_u64()), "{infos:?}");
     }
     assert_eq!(one, four);
+}
+
+#[test]
+fn test_cached_answers_equal_fresh_searches() {
+    let Some(engine) = stockfish() else {
+        return;
+    };
+    let name = engine.id_name().to_string();
+    let path =
+        std::env::temp_dir().join(format!("review-core-stockfish-{}.db", std::process::id()));
+    let remove = || {
+        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(format!("{}-journal", path.display()));
+    };
+    remove();
+    // a pool of one engine, with the cache at `path` or without
+    let run = |cached: bool| {
+        let mut pool = Pool::new(vec![Box::new(stockfish().unwrap())]).unwrap();
+        if cached {
+            let cache = Cache::open(&path, None).unwrap();
+            pool.set_cache(Some((cache, name.clone())));
+        }
+        pool_infos_on(pool)
+    };
+    let (fresh, filled, from_cache) = (run(false), run(true), run(true));
+    // C comes out of the cache whole, times included; A is a new search and its times differ
+    assert_eq!(from_cache, filled);
+    let strip =
+        |all: Vec<Vec<Value>>| -> Vec<Vec<Value>> { all.into_iter().map(without_times).collect() };
+    assert_eq!(strip(from_cache), strip(fresh));
+    remove();
 }

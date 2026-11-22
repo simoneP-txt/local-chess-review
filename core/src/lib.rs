@@ -1,5 +1,6 @@
 pub mod accuracy;
 pub mod analysis;
+pub mod cache;
 pub mod compare;
 pub mod engine;
 pub mod game;

@@ -67,7 +67,7 @@ pub fn analyze_game(
     book: &Book,
     pool: &mut Pool,
     variant: &Variant,
-    _game_key: Option<&str>,
+    game_key: Option<&str>,
     on_event: &mut dyn FnMut(Event),
 ) -> Result<Analysis, String> {
     let game = read_game(pgn, book)?;
@@ -110,9 +110,20 @@ pub fn analyze_game(
             }
         }
     });
+    if let Some(message) = pool.take_cache_error() {
+        on_event(Event::CacheOff(message));
+    }
     searched?;
     if let Some(message) = classify_error {
         return Err(message);
+    }
+    if let Some(game_key) = game_key
+        && let Some(keys) = pool.cache_keys(&requests)
+    {
+        pool.record_game(game_key, &variant.label(), &keys);
+        if let Some(message) = pool.take_cache_error() {
+            on_event(Event::CacheOff(message));
+        }
     }
     Ok(summarize(&game, moves, real_elo))
 }

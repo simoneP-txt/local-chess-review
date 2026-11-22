@@ -6,6 +6,7 @@ use std::str::FromStr;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use std::{env, fs};
 
+use review_core::cache::Cache;
 use review_core::engine::Engine;
 use review_core::live::{Event, Variant, analyze_game};
 use review_core::openings::Book;
@@ -17,7 +18,8 @@ use review_core::uci::UciEngine;
 use serde_json::json;
 
 const USAGE: &str = "usage: analyze --pgn-dir <dir> --out <dir> [--engine <exe> | --replay <dir>] \
-                     [--engines N] [--depth 15] [--record] [id ...]";
+                     [--engines N] [--depth 15] [--record] \
+                     [--cache <file> [--cache-limit-mb <n>]] [id ...]";
 const HASH_MB: u32 = 128;
 const DEFAULT_DEPTH: u32 = 15;
 
@@ -29,6 +31,8 @@ struct Args {
     engines: usize,
     depth: Option<u32>,
     record: bool,
+    cache: Option<PathBuf>,
+    cache_limit_mb: Option<u64>,
     ids: Vec<String>,
 }
 
@@ -40,6 +44,7 @@ fn number<T: FromStr>(option: &str, text: &str) -> Result<T, String> {
 fn parse_args(args: &[String]) -> Result<Args, String> {
     let (mut pgn_dir, mut out, mut engine, mut replay) = (None, None, None, None);
     let (mut engines, mut depth, mut record, mut ids) = (1, None, false, Vec::new());
+    let (mut cache, mut cache_limit_mb) = (None, None);
     let mut rest = args.iter();
     while let Some(arg) = rest.next() {
         let mut value = || rest.next().ok_or_else(|| format!("{arg} needs a value"));
@@ -51,6 +56,8 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
             "--engines" => engines = number(arg, value()?)?,
             "--depth" => depth = Some(number(arg, value()?)?),
             "--record" => record = true,
+            "--cache" => cache = Some(PathBuf::from(value()?)),
+            "--cache-limit-mb" => cache_limit_mb = Some(number(arg, value()?)?),
             option if option.starts_with("--") => return Err(format!("unknown option {option}")),
             id => ids.push(id.to_string()),
         }
@@ -62,6 +69,16 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
         // the recorded answers exist at the depth of their meta and carry no infos
         return Err("--replay excludes --engine, --depth and --record".to_string());
     }
+    if cache_limit_mb.is_some() && cache.is_none() {
+        return Err("--cache-limit-mb needs --cache".to_string());
+    }
+    if cache_limit_mb == Some(0) {
+        return Err("--cache-limit-mb needs a value of at least 1".to_string());
+    }
+    if replay.is_some() && cache.is_some() {
+        // recorded answers are test data, not engine answers to keep
+        return Err("--replay excludes --cache".to_string());
+    }
     Ok(Args {
         pgn_dir: pgn_dir.ok_or("--pgn-dir is required")?,
         out: out.ok_or("--out is required")?,
@@ -70,6 +87,8 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
         engines,
         depth,
         record,
+        cache,
+        cache_limit_mb,
         ids,
     })
 }
@@ -106,13 +125,27 @@ fn main() -> ExitCode {
         let default = format!("engine/stockfish{}", env::consts::EXE_SUFFIX);
         let exe = args.engine.as_deref().unwrap_or(Path::new(&default));
         match start_pool(exe, args.engines) {
-            Ok(started) => live = Some(started),
+            Ok((mut pool, name)) => {
+                if let Some(path) = &args.cache {
+                    let limit = args.cache_limit_mb.map(|mb| mb.saturating_mul(1024 * 1024));
+                    // the cache is optional: a file that does not open costs the reuse, not the run
+                    match Cache::open(path, limit) {
+                        Ok(cache) => {
+                            // Hash changes what a search finds, so it is part of the id
+                            pool.set_cache(Some((cache, format!("{name} hash {HASH_MB}"))))
+                        }
+                        Err(e) => eprintln!("cache off: {e}"),
+                    }
+                }
+                live = Some((pool, name));
+            }
             Err(e) => {
                 eprintln!("error: {e}");
                 return ExitCode::FAILURE;
             }
         }
     }
+    // total sums the seconds of the games that succeeded; starting the engines and the book are out
     let (mut failed, mut total) = (false, 0.0);
     for id in &ids {
         match run_game(&args, id, &book, &mut live) {
@@ -137,7 +170,9 @@ fn main() -> ExitCode {
 /// The ids given, else the stem of every `*.pgn` in the PGN folder, sorted; none is an error.
 fn game_ids(args: &Args) -> Result<Vec<String>, String> {
     if !args.ids.is_empty() {
-        return Ok(args.ids.clone());
+        let mut ids = args.ids.clone();
+        ids.sort(); // the order of the folder listing below
+        return Ok(ids);
     }
     let dir = &args.pgn_dir;
     let entries = fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
@@ -220,11 +255,13 @@ fn run_game(
         book,
         pool,
         &Variant::one_pass(depth),
-        None,
-        &mut |event| {
-            if let Event::Answer { request, infos, .. } = event {
+        Some(id),
+        &mut |event| match event {
+            Event::Answer { request, infos, .. } => {
                 let infos = infos.unwrap_or(&[]);
                 missing_infos |= recorder.is_some() && infos.is_empty();
+                // an answer from the cache counts the time it took when it was searched, so a
+                // reopened game shows the engine seconds it saved
                 engine_seconds += infos
                     .iter()
                     .filter_map(|info| info["time"].as_f64())
@@ -233,6 +270,8 @@ fn run_game(
                     recorder.push(request, infos);
                 }
             }
+            Event::CacheOff(message) => eprintln!("cache off: {message}"),
+            Event::Ply(_) => {}
         },
     )?;
     let elapsed = start.elapsed().as_secs_f64();
