@@ -3,7 +3,9 @@ pub mod analysis;
 pub mod compare;
 pub mod engine;
 pub mod game;
+pub mod live;
 pub mod openings;
+pub mod pool;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub mod process;
 pub mod py;

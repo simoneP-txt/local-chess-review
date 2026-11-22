@@ -3,14 +3,16 @@
 #![cfg(not(any(target_os = "android", target_os = "ios")))]
 
 use std::path::{Path, PathBuf};
-use std::sync::mpsc;
+use std::sync::{Arc, mpsc};
 use std::thread;
 use std::time::Duration;
 
 use review_core::analysis::{game_ucis, requests};
 use review_core::engine::{Engine, EngineRequest};
 use review_core::game::read_game;
+use review_core::live::{Event, Variant, analyze_game};
 use review_core::openings::Book;
+use review_core::pool::Pool;
 use review_core::process::ProcessIo;
 use review_core::uci::{EngineIo, UciEngine};
 use serde_json::Value;
@@ -94,4 +96,68 @@ fn test_close_ends_the_process() {
         .expect("close and read_line took more than 3 s");
     assert_eq!(closed, Ok(()));
     assert!(read.is_err(), "{read:?}");
+}
+
+/// The `infos` of every Answer event of OPERA at depth 10 on a pool of `n` Stockfish engines,
+/// by position (the request's number of moves), without the times.
+fn pool_infos(n: usize) -> Option<Vec<Vec<Value>>> {
+    let engines: Option<Vec<Box<dyn Engine + Send>>> = (0..n)
+        .map(|_| stockfish().map(|e| Box::new(e) as Box<dyn Engine + Send>))
+        .collect();
+    let mut pool = Pool::new(engines?).unwrap();
+    let book = Arc::new(Book::load());
+    let (sender, receiver) = mpsc::channel();
+    thread::spawn(move || {
+        let mut infos: Vec<Option<Vec<Value>>> = vec![None; 13];
+        let result = analyze_game(
+            OPERA,
+            None,
+            None,
+            &book,
+            &mut pool,
+            &Variant::one_pass(10),
+            None,
+            &mut |event| {
+                if let Event::Answer {
+                    request,
+                    infos: answer,
+                    ..
+                } = event
+                {
+                    let slot = &mut infos[request.moves.len()];
+                    assert!(
+                        slot.is_none(),
+                        "position {} answered twice",
+                        request.moves.len()
+                    );
+                    *slot = Some(without_times(
+                        answer.expect("a live engine fills infos").to_vec(),
+                    ));
+                }
+            },
+        );
+        let _ = sender.send(result.map(|_| infos));
+    });
+    let infos = receiver
+        .recv_timeout(Duration::from_secs(120))
+        .expect("analyze_game panicked or took more than 120 s")
+        .unwrap();
+    Some(
+        infos
+            .into_iter()
+            .map(|i| i.expect("a position without an answer"))
+            .collect(),
+    )
+}
+
+#[test]
+fn test_four_engines_match_one() {
+    let (Some(one), Some(four)) = (pool_infos(1), pool_infos(4)) else {
+        return;
+    };
+    for infos in &one {
+        assert_eq!(infos.len(), 2, "{infos:?}");
+        assert!(infos.iter().all(|info| info["nodes"].is_u64()), "{infos:?}");
+    }
+    assert_eq!(one, four);
 }

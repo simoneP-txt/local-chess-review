@@ -1,6 +1,10 @@
 #![allow(dead_code)]
 //! Fake engine for the analysis tests, as tests/engine_replay.py ScriptedEngine.
 use std::collections::HashMap;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::thread;
+use std::time::{Duration, Instant};
 
 use review_core::analysis::{Analysis, analyze_pgn};
 use review_core::engine::{Engine, EngineRequest, Line, Score};
@@ -92,6 +96,108 @@ impl<F: FnMut(&Chess) -> i32> Engine for ScriptedEngine<F> {
             return Ok(vec![Line { score, pv: vec![] }]);
         }
         Ok(infos)
+    }
+}
+
+/// Wraps an engine for the pool tests. It sleeps 1 to 8 ms, by position, so that the answers of
+/// several engines come out of order. It can die: from its n-th search on, every call fails.
+pub struct Lagged<E: Engine> {
+    pub inner: E,
+    dies_at: Option<usize>,
+    panics_at: Option<usize>,
+    waits_for_death: bool,
+    death: Arc<AtomicBool>,
+    meeting: Option<(usize, Arc<AtomicUsize>, Arc<AtomicUsize>)>,
+    searches: usize,
+}
+
+impl<E: Engine> Lagged<E> {
+    pub fn new(inner: E) -> Self {
+        Lagged {
+            inner,
+            dies_at: None,
+            panics_at: None,
+            waits_for_death: false,
+            death: Arc::new(AtomicBool::new(false)),
+            meeting: None,
+            searches: 0,
+        }
+    }
+
+    /// From the n-th search (1-based) on, `analyse` fails with `engine died at search <k>`
+    /// and sets `death` first.
+    pub fn dying_at(mut self, n: usize, death: &Arc<AtomicBool>) -> Self {
+        self.dies_at = Some(n);
+        self.death = Arc::clone(death);
+        self
+    }
+
+    /// From the n-th search (1-based) on, `analyse` sets `death` first and then panics.
+    pub fn panicking_at(mut self, n: usize, death: &Arc<AtomicBool>) -> Self {
+        self.panics_at = Some(n);
+        self.death = Arc::clone(death);
+        self
+    }
+
+    /// In its first search it adds itself to `announced`, then waits (3 s at most) until `of`
+    /// engines have, and adds itself to `met` if they did.
+    pub fn meeting(
+        mut self,
+        of: usize,
+        announced: &Arc<AtomicUsize>,
+        met: &Arc<AtomicUsize>,
+    ) -> Self {
+        self.meeting = Some((of, Arc::clone(announced), Arc::clone(met)));
+        self
+    }
+
+    /// From its second search on, it waits (3 s at most) for `death`, so a dying engine gets
+    /// its turns however the threads are scheduled.
+    pub fn waiting_for(mut self, death: &Arc<AtomicBool>) -> Self {
+        self.waits_for_death = true;
+        self.death = Arc::clone(death);
+        self
+    }
+}
+
+impl<E: Engine> Engine for Lagged<E> {
+    fn analyse(&mut self, request: &EngineRequest) -> Result<Vec<Line>, String> {
+        self.searches += 1;
+        if let (1, Some((of, announced, met))) = (self.searches, &self.meeting) {
+            announced.fetch_add(1, Ordering::SeqCst);
+            let start = Instant::now();
+            while announced.load(Ordering::SeqCst) < *of && start.elapsed() < Duration::from_secs(3)
+            {
+                thread::sleep(Duration::from_millis(1));
+            }
+            if announced.load(Ordering::SeqCst) >= *of {
+                met.fetch_add(1, Ordering::SeqCst);
+            }
+        }
+        if self.waits_for_death && self.searches >= 2 {
+            let start = Instant::now();
+            while !self.death.load(Ordering::SeqCst) && start.elapsed() < Duration::from_secs(3) {
+                thread::sleep(Duration::from_millis(1));
+            }
+        }
+        let hash = request
+            .fen
+            .bytes()
+            .fold(0u64, |h, b| h.wrapping_mul(31).wrapping_add(b as u64));
+        thread::sleep(Duration::from_millis(1 + hash % 8));
+        if self.dies_at.is_some_and(|n| self.searches >= n) {
+            self.death.store(true, Ordering::SeqCst);
+            return Err(format!("engine died at search {}", self.searches));
+        }
+        if self.panics_at.is_some_and(|n| self.searches >= n) {
+            self.death.store(true, Ordering::SeqCst);
+            panic!("engine panicked on purpose");
+        }
+        self.inner.analyse(request)
+    }
+
+    fn last_infos(&self) -> Option<Vec<serde_json::Value>> {
+        self.inner.last_infos()
     }
 }
 
