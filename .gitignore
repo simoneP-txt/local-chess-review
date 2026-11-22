@@ -1,6 +1,7 @@
 # --- Local AI assistant configuration ---
 CLAUDE.md
 .claude/
+skills-lock.json
 
 # --- Python virtual environment ---
 .venv/
