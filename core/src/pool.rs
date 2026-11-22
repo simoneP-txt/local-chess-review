@@ -4,6 +4,7 @@ use std::panic::{self, AssertUnwindSafe};
 use std::sync::mpsc;
 use std::thread;
 
+use crate::cache::{Cache, cache_key};
 use crate::engine::{Engine, EngineRequest, Line};
 
 /// One finished search: engine index, request index, the answer, the engine's infos.
@@ -16,6 +17,15 @@ type Done = (
 
 pub struct Pool {
     engines: Vec<Box<dyn Engine + Send>>,
+    /// The cache and the engine id its keys carry.
+    cache: Option<(Cache, String)>,
+    cache_error: Option<String>,
+}
+
+/// The first cache error turns the cache off; the pool goes on with searches.
+fn turn_off(cache: &mut Option<(Cache, String)>, error: &mut Option<String>, message: String) {
+    *cache = None;
+    error.get_or_insert(message);
 }
 
 #[allow(clippy::len_without_is_empty)] // the brief lists no is_empty
@@ -25,7 +35,40 @@ impl Pool {
         if engines.is_empty() {
             return Err("a pool needs at least one engine".to_string());
         }
-        Ok(Pool { engines })
+        Ok(Pool {
+            engines,
+            cache: None,
+            cache_error: None,
+        })
+    }
+
+    /// With a cache, `search_all` reads it before searching and stores every new answer. A
+    /// cache error removes it again; only another call here brings one back. The engine id must
+    /// name everything outside the request that an answer depends on: the Stockfish version and
+    /// its Hash (Threads is always 1).
+    pub fn set_cache(&mut self, cache: Option<(Cache, String)>) {
+        self.cache = cache;
+        self.cache_error = None;
+    }
+
+    /// The cache keys of these requests; None without a cache.
+    pub fn cache_keys(&self, requests: &[EngineRequest]) -> Option<Vec<String>> {
+        let (_, engine_id) = self.cache.as_ref()?;
+        Some(requests.iter().map(|r| cache_key(r, engine_id)).collect())
+    }
+
+    /// The error that turned the cache off, once.
+    pub fn take_cache_error(&mut self) -> Option<String> {
+        self.cache_error.take()
+    }
+
+    /// Records the game in the cache index; a failure turns the cache off (take_cache_error).
+    pub fn record_game(&mut self, game_key: &str, variant: &str, position_keys: &[String]) {
+        if let Some((cache, engine_id)) = &mut self.cache
+            && let Err(message) = cache.record_game(game_key, variant, engine_id, position_keys)
+        {
+            turn_off(&mut self.cache, &mut self.cache_error, message);
+        }
     }
 
     /// The engines left: an engine whose `analyse` fails is dropped.
@@ -48,6 +91,29 @@ impl Pool {
             return Err("no engine left in the pool".to_string());
         }
         let mut answers: Vec<Option<Vec<Line>>> = vec![None; requests.len()];
+        let keys = self.cache_keys(requests);
+        if let Some(keys) = &keys {
+            for (i, key) in keys.iter().enumerate() {
+                let Some((cache, _)) = &mut self.cache else {
+                    break;
+                };
+                match cache.get(key) {
+                    Ok(Some((lines, infos))) => {
+                        on_done(i, &lines, Some(infos.as_slice()).filter(|i| !i.is_empty()));
+                        answers[i] = Some(lines);
+                    }
+                    Ok(None) => {}
+                    Err(message) => {
+                        turn_off(&mut self.cache, &mut self.cache_error, message);
+                        break;
+                    }
+                }
+            }
+        }
+        // The requests the cache did not answer, in game order.
+        let pending: Vec<usize> = (0..requests.len())
+            .filter(|&i| answers[i].is_none())
+            .collect();
         let mut dead = vec![false; self.engines.len()];
         let mut error: Option<String> = None;
         let (done_tx, done_rx) = mpsc::channel::<Done>();
@@ -82,13 +148,13 @@ impl Pool {
             let mut free: VecDeque<usize> = (0..work.len()).collect();
             let (mut next, mut in_flight) = (0, 0);
             loop {
-                while error.is_none() && next < requests.len() {
+                while error.is_none() && next < pending.len() {
                     let Some(engine) = free.pop_front() else {
                         break;
                     };
                     // An engine thread ends only after its own failed search, so a free one is alive.
                     work[engine]
-                        .send(next)
+                        .send(pending[next])
                         .expect("a free engine has its thread");
                     next += 1;
                     in_flight += 1;
@@ -103,6 +169,15 @@ impl Pool {
                 match result {
                     Ok(lines) => {
                         on_done(request, &lines, infos.as_deref());
+                        let stored = match (&mut self.cache, &keys) {
+                            (Some((cache, _)), Some(keys)) => cache
+                                .put(&keys[request], &lines, infos.as_deref().unwrap_or(&[]))
+                                .err(),
+                            _ => None,
+                        };
+                        if let Some(message) = stored {
+                            turn_off(&mut self.cache, &mut self.cache_error, message);
+                        }
                         answers[request] = Some(lines);
                         free.push_back(engine);
                     }

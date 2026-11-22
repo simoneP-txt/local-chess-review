@@ -7,9 +7,10 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
 
-use common::{Lagged, analyze, scripted_with};
+use common::{Lagged, analyze, remove_db, scripted_with, temp_db};
 use review_core::analysis::{analyze_pgn, game_ucis, requests};
-use review_core::engine::{Engine, Line};
+use review_core::cache::Cache;
+use review_core::engine::{Engine, EngineRequest, Line};
 use review_core::game::read_game;
 use review_core::live::{Event, Variant, analyze_game};
 use review_core::openings::Book;
@@ -25,8 +26,9 @@ const OPERA: &str = "1. e4 e5 2. Nf3 d6 3. d4 Bg4 4. dxe5 Bxf3 5. Qxf3 dxe5 6. B
 /// The scholar's mate: another game, 7 plies.
 const SCHOLAR: &str = "1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6 4. Qxf7# 1-0\n";
 
-/// A hung pool must fail a test, not stall it.
-const LIMIT: Duration = Duration::from_secs(5);
+/// A hung pool must fail a test, not stall it. It is a hang detector, not a speed bound: the
+/// tests of this binary run in parallel on few cores.
+const LIMIT: Duration = Duration::from_secs(30);
 
 /// The same answer from every engine for a position, so the engine count cannot matter.
 fn cp(board: &Chess) -> i32 {
@@ -49,7 +51,7 @@ fn within<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> T {
     });
     receiver
         .recv_timeout(LIMIT)
-        .expect("the work panicked or took longer than 5 s")
+        .expect("the work panicked or took longer than LIMIT")
 }
 
 /// analyze_game on a pool, handing the pool back; the events go to `on_event`.
@@ -311,4 +313,122 @@ fn test_pool_without_engines_is_an_error() {
     assert_eq!(first, Err("engine died at search 1".to_string()));
     assert_eq!(len, 0);
     assert!(second.is_err());
+}
+
+/// An engine that counts its searches.
+struct Counting<E: Engine>(E, Arc<AtomicUsize>);
+
+impl<E: Engine> Engine for Counting<E> {
+    fn analyse(&mut self, request: &EngineRequest) -> Result<Vec<Line>, String> {
+        self.1.fetch_add(1, Ordering::SeqCst);
+        self.0.analyse(request)
+    }
+}
+
+/// OPERA on a pool of one counting engine, with the cache at `path` if given; gives the analysis
+/// as JSON, the number of Answer events and of CacheOff events.
+fn opera_cached(
+    path: Option<&std::path::Path>,
+    searches: &Arc<AtomicUsize>,
+) -> (Value, usize, usize) {
+    let book = Book::load();
+    let engine = Counting(scripted_with(cp), Arc::clone(searches));
+    let mut pool = Pool::new(vec![Box::new(engine)]).unwrap();
+    if let Some(path) = path {
+        let cache = Cache::open(path, None).unwrap();
+        pool.set_cache(Some((cache, "fake".to_string())));
+    }
+    let (mut answers, mut off) = (0, 0);
+    let analysis = analyze_game(
+        OPERA,
+        None,
+        None,
+        &book,
+        &mut pool,
+        &Variant::one_pass(15),
+        Some("game-1"),
+        &mut |event| match event {
+            Event::Answer { .. } => answers += 1,
+            Event::CacheOff(_) => off += 1,
+            Event::Ply(_) => {}
+        },
+    )
+    .unwrap();
+    (serde_json::to_value(&analysis).unwrap(), answers, off)
+}
+
+#[test]
+fn test_full_cache_gives_the_same_analysis_without_searches() {
+    let path = temp_db("full-cache");
+    let searches = Arc::new(AtomicUsize::new(0));
+    let plain = serde_json::to_value(analyze(OPERA, &mut scripted_with(cp))).unwrap();
+
+    let (first, answers, _) = opera_cached(Some(&path), &searches);
+    assert_eq!(searches.load(Ordering::SeqCst), 34);
+    assert_eq!(answers, 34);
+    assert_eq!(first, plain);
+
+    // the same game on a full cache: every answer comes from it, no engine is asked
+    let (second, answers, off) = opera_cached(Some(&path), &searches);
+    assert_eq!(
+        searches.load(Ordering::SeqCst),
+        34,
+        "the engine was asked again"
+    );
+    assert_eq!((answers, off), (34, 0));
+    assert_eq!(second, plain);
+
+    let mut cache = Cache::open(&path, None).unwrap();
+    let keys = cache.game_positions("game-1", "d15").unwrap().unwrap();
+    assert_eq!(keys.len(), 34);
+    assert!(keys.iter().all(|k| cache.get(k).unwrap().is_some()));
+    drop(cache);
+    remove_db(&path);
+}
+
+#[test]
+fn test_broken_cache_falls_back_to_searches() {
+    let searches = Arc::new(AtomicUsize::new(0));
+    let (plain, _, _) = opera_cached(None, &searches);
+
+    // not a database: open fails, the file stays as it is, the analysis runs without a cache
+    let path = temp_db("broken-file");
+    let garbage: Vec<u8> = (0..3000u32).map(|i| (i * 31 + 7) as u8).collect();
+    std::fs::write(&path, &garbage).unwrap();
+    assert!(Cache::open(&path, None).is_err());
+    assert_eq!(std::fs::read(&path).unwrap(), garbage);
+    remove_db(&path);
+
+    // a cache that fails while the game runs: another connection holds the write lock, so the
+    // first put fails (after the 5 s busy timeout) and the cache goes off, once
+    let path = temp_db("locked");
+    let cache = Cache::open(&path, None).unwrap();
+    let other = rusqlite::Connection::open(&path).unwrap();
+    other.execute_batch("BEGIN IMMEDIATE").unwrap();
+    let book = Book::load();
+    let mut pool = lagged_pool(2);
+    pool.set_cache(Some((cache, "fake".to_string())));
+    let mut off = Vec::new();
+    let analysis = analyze_game(
+        OPERA,
+        None,
+        None,
+        &book,
+        &mut pool,
+        &Variant::one_pass(15),
+        Some("game-1"),
+        &mut |event| {
+            if let Event::CacheOff(message) = event {
+                off.push(message);
+            }
+        },
+    )
+    .unwrap();
+    assert_eq!(off.len(), 1, "{off:?}");
+    assert_eq!(serde_json::to_value(&analysis).unwrap(), plain);
+    assert_eq!(pool.cache_keys(&[]), None);
+    assert_eq!(pool.take_cache_error(), None);
+    drop(other);
+    drop(pool);
+    remove_db(&path);
 }

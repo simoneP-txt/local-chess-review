@@ -201,6 +201,20 @@ impl<E: Engine> Engine for Lagged<E> {
     }
 }
 
+/// A cache file path in the temp dir, named by the test and the process (the tests of a binary
+/// run in parallel in one process), with no file left from an earlier run.
+pub fn temp_db(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!("review-core-{name}-{}.db", std::process::id()));
+    remove_db(&path);
+    path
+}
+
+/// The database file and its rollback journal.
+pub fn remove_db(path: &std::path::Path) {
+    let _ = std::fs::remove_file(path);
+    let _ = std::fs::remove_file(format!("{}-journal", path.display()));
+}
+
 /// analyze_pgn with the whole book, depth 15 and no Elo.
 pub fn analyze(pgn: &str, engine: &mut dyn Engine) -> Analysis {
     analyze_pgn(pgn, None, None, engine, &Book::load(), 15).unwrap()
