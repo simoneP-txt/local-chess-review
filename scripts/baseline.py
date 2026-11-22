@@ -1,4 +1,4 @@
-"""Baseline tooling. Subcommands: fetch, fixtures, replay, diff, timing."""
+"""Baseline tooling. Subcommands: fetch, fixtures, replay, diff, engine-diff, timing."""
 import argparse
 import json
 import os
@@ -82,13 +82,13 @@ def class_changes(old_moves: list[dict], new_moves: list[dict]) -> list[tuple[in
             for o, n in zip(old_moves, new_moves, strict=True) if o["classification"] != n["classification"]]
 
 
-def analyze_recorded(pgn: str, threads: int, wdl: bool) -> tuple[dict, list[dict], float, str]:
+def analyze_recorded(pgn: str, threads: int, wdl: bool, clear: bool = False) -> tuple[dict, list[dict], float, str]:
     real = chess.engine.SimpleEngine.popen_uci
     calls: list[dict] = []
     engines: list[RecordingEngine] = []
 
     def factory(path):
-        engines.append(RecordingEngine(real(str(ENGINE_PATH)), calls, wdl=wdl))
+        engines.append(RecordingEngine(real(str(ENGINE_PATH)), calls, wdl=wdl, clear=clear))
         return engines[0]
 
     analyzer = GameAnalyzer(str(ENGINE_PATH), depth=DEPTH, threads=threads, hash_mb=HASH_MB)
@@ -107,12 +107,12 @@ def _analyzer_commit() -> str:
     return f"{commit}-dirty" if git("status", "--porcelain") else commit
 
 
-def generate_fixture(game_id: str, out_dir: Path = FIXTURES_DIR, wdl: bool = True) -> dict:
+def generate_fixture(game_id: str, out_dir: Path = FIXTURES_DIR, wdl: bool = True, clear: bool = False) -> dict:
     pgn = (FIXTURES_DIR / f"{game_id}.pgn").read_text(encoding="utf-8")
-    result, calls, elapsed, engine_name = analyze_recorded(pgn, threads=1, wdl=wdl)
+    result, calls, elapsed, engine_name = analyze_recorded(pgn, threads=1, wdl=wdl, clear=clear)
     commit = _analyzer_commit()
     meta = {"date": datetime.now().astimezone().isoformat(timespec="seconds"), "engine": engine_name,
-            "threads": 1, "hash_mb": HASH_MB, "depth": DEPTH, "wdl": wdl,
+            "threads": 1, "hash_mb": HASH_MB, "depth": DEPTH, "wdl": wdl, "clear": clear,
             "python_chess": chess.__version__, "analyzer_commit": commit, "elapsed_s": round(elapsed, 1)}
     out_dir.mkdir(parents=True, exist_ok=True)
     write_engine_json(out_dir / f"{game_id}.engine.json", meta, calls)
@@ -125,10 +125,11 @@ def _write_analysis(path: Path, result: dict) -> None:
                     encoding="utf-8", newline="\n")
 
 
-def cmd_fixtures(ids: list[str]) -> None:
+def cmd_fixtures(ids: list[str], clear: bool = False, out: Path | None = None) -> None:
+    out_dir = out or FIXTURES_DIR  # the PGNs are read from FIXTURES_DIR either way
     for gid in ids or fixture_ids():
-        meta = generate_fixture(gid)
-        data = json.loads((FIXTURES_DIR / f"{gid}.analysis.json").read_text(encoding="utf-8"))
+        meta = generate_fixture(gid, out_dir, clear=clear)
+        data = json.loads((out_dir / f"{gid}.analysis.json").read_text(encoding="utf-8"))
         print(f"{gid}: {len(data['moves'])} ply, {meta['elapsed_s']} s", flush=True)
 
 
@@ -169,6 +170,44 @@ def cmd_diff(other: Path, ids: list[str]) -> None:
     print(f"total: {sum(len(r['class_changes']) for r in rows)} class changes in "
           f"{sum(1 for r in rows if r['class_changes'])} games, "
           f"{sum(1 for r in rows if r['accuracy_old'] != r['accuracy_new'])} accuracy changes")
+
+
+def _calls_by_key(path: Path) -> dict[tuple, dict]:
+    # the last call with a key wins, as in ReplayEngine
+    return {(c["fen"], c["multipv"] or 1, c["depth"]): c for c in read_engine_json(path)["calls"]}
+
+
+def first_engine_difference(a: dict[tuple, dict], b: dict[tuple, dict]) -> tuple | None:
+    """(fen, field, value in a, value in b) of the first search that differs, or None."""
+    for key in [*a, *(k for k in b if k not in a)]:
+        ca, cb = a.get(key), b.get(key)
+        if ca is None or cb is None:
+            return key[0], "call", "missing" if ca is None else "present", "missing" if cb is None else "present"
+        if len(ca["infos"]) != len(cb["infos"]):
+            return key[0], "lines", len(ca["infos"]), len(cb["infos"])
+        for k, (ia, ib) in enumerate(zip(ca["infos"], cb["infos"])):
+            for field in ("score", "pv", "nodes"):
+                if ia.get(field) != ib.get(field):
+                    return key[0], f"{field}[{k}]", ia.get(field), ib.get(field)
+    return None
+
+
+def cmd_engine_diff(dir_a: Path, dir_b: Path, ids: list[str]) -> None:
+    suffix = ".engine.json"
+    found = lambda d: {p.name[:-len(suffix)] for p in d.glob(f"*{suffix}")}
+    ids = ids or sorted(found(dir_a) & found(dir_b))
+    equal = 0
+    for gid in ids:
+        paths = [d / f"{gid}{suffix}" for d in (dir_a, dir_b)]
+        for path in paths:
+            if not path.exists():
+                raise SystemExit(f"{path}: no such file")
+        diff = first_engine_difference(*(_calls_by_key(p) for p in paths))
+        equal += diff is None
+        print(f"ok {gid}" if diff is None else f"diff {gid} {diff[0]} {diff[1]}: {diff[2]} != {diff[3]}")
+    print(f"{equal}/{len(ids)} equal")
+    if equal != len(ids) or not ids:  # a gate that compares nothing must not pass
+        raise SystemExit(1)
 
 
 def engine_seconds(calls: list[dict]) -> float:
@@ -263,11 +302,17 @@ def main(argv: list[str] | None = None) -> None:
     p = sub.add_parser("fetch", help="download the PGNs of the given games")
     p.add_argument("username")
     p.add_argument("ids", nargs="+")
-    for name, help_ in (("fixtures", "record Stockfish and freeze the analysis"),
-                        ("replay", "regenerate analysis.json from the recorded searches")):
-        sub.add_parser(name, help=help_).add_argument("ids", nargs="*")
+    p = sub.add_parser("fixtures", help="record Stockfish and freeze the analysis")
+    p.add_argument("--clear", action="store_true", help="send ucinewgame before every search")
+    p.add_argument("--out", type=Path, help="write engine.json and analysis.json here, not in tests/fixtures")
+    p.add_argument("ids", nargs="*")
+    sub.add_parser("replay", help="regenerate analysis.json from the recorded searches").add_argument("ids", nargs="*")
     p = sub.add_parser("diff", help="compare the fixture analyses with another folder")
     p.add_argument("dir", type=Path)
+    p.add_argument("ids", nargs="*")
+    p = sub.add_parser("engine-diff", help="compare the recorded searches of two folders")
+    p.add_argument("dir_a", type=Path)
+    p.add_argument("dir_b", type=Path)
     p.add_argument("ids", nargs="*")
     p = sub.add_parser("timing", help="measure speed and run-to-run noise")
     p.add_argument("--power", required=True, choices=("rete", "batteria"))
@@ -278,9 +323,11 @@ def main(argv: list[str] | None = None) -> None:
     elif args.command == "timing":
         print(cmd_timing(args.power, args.label))
     elif args.command == "fixtures":
-        cmd_fixtures(args.ids)
+        cmd_fixtures(args.ids, args.clear, args.out)
     elif args.command == "diff":
         cmd_diff(args.dir, args.ids)
+    elif args.command == "engine-diff":
+        cmd_engine_diff(args.dir_a, args.dir_b, args.ids)
     else:
         cmd_replay(args.ids)
 

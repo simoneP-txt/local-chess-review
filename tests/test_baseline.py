@@ -178,3 +178,39 @@ def test_timing_fails_before_the_laps(dirs, monkeypatch, tmp_path):
     with pytest.raises(SystemExit, match="another --label"):
         baseline.cmd_timing("rete", "prova")
     assert existing.read_text(encoding="utf-8") == "old"
+
+
+def _write_engine(folder, nodes):
+    folder.mkdir()
+    infos = [{"score": {"cp": 30}, "pv": ["e2e4"], "nodes": 100}, {"score": {"cp": 20}, "pv": ["d2d4"], "nodes": nodes}]
+    call = {"fen": "f1", "multipv": 2, "depth": 15, "infos": infos}
+    (folder / "1.engine.json").write_text(json.dumps({"meta": {"depth": 15}, "calls": [call]}), encoding="utf-8")
+
+
+def test_engine_diff_reports_the_first_difference(tmp_path, capsys):
+    a, b = tmp_path / "a", tmp_path / "b"
+    _write_engine(a, 200)
+    _write_engine(b, 201)
+    with pytest.raises(SystemExit) as stop:
+        baseline.main(["engine-diff", str(a), str(b)])
+    assert stop.value.code == 1
+    assert capsys.readouterr().out.splitlines() == ["diff 1 f1 nodes[1]: 200 != 201", "0/1 equal"]
+    _write_engine(tmp_path / "c", 200)
+    baseline.main(["engine-diff", str(a), str(tmp_path / "c")])
+    assert capsys.readouterr().out.splitlines() == ["ok 1", "1/1 equal"]
+
+
+def test_engine_diff_reports_a_call_in_one_folder_only(tmp_path, capsys):
+    a, b = tmp_path / "a", tmp_path / "b"
+    _write_engine(a, 200)
+    _write_engine(b, 200)
+    path = b / "1.engine.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["calls"].append({**data["calls"][0], "fen": "f2"})
+    path.write_text(json.dumps(data), encoding="utf-8")
+    for first, second, line in ((a, b, "diff 1 f2 call: missing != present"),
+                                (b, a, "diff 1 f2 call: present != missing")):
+        with pytest.raises(SystemExit) as stop:
+            baseline.main(["engine-diff", str(first), str(second)])
+        assert stop.value.code == 1
+        assert capsys.readouterr().out.splitlines() == [line, "0/1 equal"]

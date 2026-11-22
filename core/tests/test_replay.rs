@@ -4,6 +4,7 @@ use std::process::Command;
 
 use review_core::compare::first_difference;
 use review_core::engine::{Engine, EngineRequest, Line, Score};
+use review_core::record::Recorder;
 use review_core::replay::ReplayEngine;
 use serde_json::{Value, json};
 
@@ -279,4 +280,173 @@ fn test_replay_command_rejects_a_folder_without_engine_files() {
         format!("error: no *.engine.json in {}\n", dir.display())
     );
     fs::remove_dir_all(&dir).unwrap();
+}
+
+/// The exit code, stdout and stderr of the analyze binary.
+fn run_analyze(args: &[&str]) -> (Option<i32>, String, String) {
+    let output = Command::new(env!("CARGO_BIN_EXE_analyze"))
+        .args(args)
+        .output()
+        .unwrap();
+    let text = |bytes| String::from_utf8(bytes).unwrap();
+    (
+        output.status.code(),
+        text(output.stdout),
+        text(output.stderr),
+    )
+}
+
+#[test]
+fn test_analyze_replay_matches_the_replay_command() {
+    let out = temp_dir("test_analyze_replay_matches_the_replay_command");
+    let data = data_dir();
+    let (data, out_arg) = (data.to_str().unwrap(), out.to_str().unwrap());
+    let (code, stdout, stderr) =
+        run_analyze(&["--pgn-dir", data, "--replay", data, "--out", out_arg]);
+    assert_eq!(code, Some(0), "{stdout}{stderr}");
+    let lines: Vec<&str> = stdout.lines().collect();
+    assert!(
+        lines[0].starts_with("mini ") && lines[0].ends_with(" s engine 0.0 s"),
+        "{stdout}"
+    );
+    assert!(lines[1].starts_with("total "), "{stdout}");
+    let written = read_json(&out.join("mini.analysis.json"));
+    let stored = read_json(&data_dir().join("mini.analysis.json"));
+    assert_eq!(first_difference(&stored, &written), None);
+    fs::remove_dir_all(&out).unwrap();
+}
+
+#[test]
+fn test_analyze_names_the_game_that_fails() {
+    let out = temp_dir("test_analyze_names_the_game_that_fails");
+    let data = data_dir();
+    let (data, out_arg) = (data.to_str().unwrap(), out.to_str().unwrap());
+    let args = ["--pgn-dir", data, "--replay", data, "--out", out_arg];
+    let (code, stdout, _) = run_analyze(&[&args[..], &["absent", "mini"]].concat());
+    assert_eq!(code, Some(1), "{stdout}");
+    let lines: Vec<&str> = stdout.lines().collect();
+    assert!(
+        lines[0].starts_with("error absent: absent.pgn: "),
+        "{stdout}"
+    );
+    assert!(lines[1].starts_with("mini "), "{stdout}");
+    fs::remove_dir_all(&out).unwrap();
+}
+
+#[test]
+fn test_recorder_writes_the_python_format() {
+    let (none, one) = (vec![], vec!["e2e4".to_string()]);
+    let request = |fen, moves| EngineRequest {
+        fen,
+        start_fen: START,
+        moves,
+        depth: 15,
+        multipv: 2,
+    };
+    let mut recorder = Recorder::new();
+    // answers arrive in any order; the file lists the searches in request order
+    recorder.push(
+        &request(FOOLS_MATE, &one),
+        &[info(-10, &["g8f6"]), info(-20, &["a7a6"])],
+    );
+    recorder.push(
+        &request(START, &none),
+        &[info(30, &["e2e4"]), info(20, &["d2d4"])],
+    );
+    let text = recorder.to_json(&json!({"depth": 15, "engine": "Stub"}));
+    assert!(text.starts_with("{\"meta\":"), "{text}");
+    assert_eq!(text.lines().count(), 5, "{text}");
+    assert!(text.lines().nth(2).unwrap().contains(START), "{text}");
+    assert_eq!(read_json_text(&text)["meta"]["engine"], "Stub");
+    let (mut engine, depth) = ReplayEngine::from_json(&text).unwrap();
+    assert_eq!(depth, 15);
+    assert_eq!(
+        ask(&mut engine, START, 2, 15).unwrap(),
+        vec![
+            line(Score::Cp(30), &["e2e4"]),
+            line(Score::Cp(20), &["d2d4"])
+        ]
+    );
+    assert_eq!(
+        ask(&mut engine, FOOLS_MATE, 2, 15).unwrap(),
+        vec![
+            line(Score::Cp(-10), &["g8f6"]),
+            line(Score::Cp(-20), &["a7a6"])
+        ]
+    );
+}
+
+fn read_json_text(text: &str) -> Value {
+    serde_json::from_str(text).unwrap()
+}
+
+#[test]
+fn test_analyze_usage_errors_exit_2() {
+    let data = data_dir();
+    let data = data.to_str().unwrap();
+    let cases: [&[&str]; 7] = [
+        &["--out", data],
+        &["--pgn-dir", data],
+        &[
+            "--pgn-dir",
+            data,
+            "--out",
+            data,
+            "--engine",
+            "x",
+            "--replay",
+            data,
+        ],
+        &["--pgn-dir", data, "--out", data, "--engines", "0"],
+        &[
+            "--pgn-dir",
+            data,
+            "--out",
+            data,
+            "--replay",
+            data,
+            "--record",
+        ],
+        &[
+            "--pgn-dir",
+            data,
+            "--out",
+            data,
+            "--replay",
+            data,
+            "--depth",
+            "12",
+        ],
+        &["--pgn-dir", data, "--out", data, "--engines", "many"],
+    ];
+    for args in cases {
+        let (code, stdout, stderr) = run_analyze(args);
+        assert_eq!(code, Some(2), "{args:?}: {stdout}{stderr}");
+        assert!(stderr.contains("usage: analyze "), "{args:?}: {stderr}");
+    }
+}
+
+#[test]
+fn test_analyze_record_never_overwrites_a_recording() {
+    let out = temp_dir("test_analyze_record_never_overwrites_a_recording");
+    let existing = out.join("mini.engine.json");
+    fs::write(&existing, "old").unwrap();
+    let data = data_dir();
+    let (data, out_arg) = (data.to_str().unwrap(), out.to_str().unwrap());
+    // the engine path is bogus: the check must come before any engine starts
+    let args = [
+        "--pgn-dir",
+        data,
+        "--out",
+        out_arg,
+        "--record",
+        "--engine",
+        "no-such-engine",
+    ];
+    let (code, stdout, stderr) = run_analyze(&args);
+    assert_eq!(code, Some(2), "{stdout}{stderr}");
+    assert!(stderr.contains(&existing.display().to_string()), "{stderr}");
+    assert_eq!(fs::read(&existing).unwrap(), b"old");
+    assert!(!out.join("mini.analysis.json").exists());
+    fs::remove_dir_all(&out).unwrap();
 }

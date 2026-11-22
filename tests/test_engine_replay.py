@@ -103,3 +103,25 @@ def test_record_then_replay_gives_same_analysis():
         live = GameAnalyzer("stub", depth=15, threads=1).analyze_pgn(pgn)
     assert len(calls) == 5  # one multipv=2 search per position, P0 ... P4
     assert analyze_replayed(pgn, {"meta": {"depth": 15}, "calls": calls}) == json.loads(json.dumps(live))
+
+
+class GameCountingEngine(StubEngine):
+    """Records the `game` argument of every search, as python-chess takes it."""
+
+    def __init__(self):
+        super().__init__()
+        self.games = []
+
+    def analyse(self, board, limit, multipv=None, game=None):
+        self.games.append(game)
+        return super().analyse(board, limit, multipv=multipv)
+
+
+def test_recording_engine_clear_sends_a_new_game():
+    # python-chess sends ucinewgame whenever `game` differs from the last search's
+    for clear, searches in ((True, 3), (False, 1)):
+        stub = GameCountingEngine()
+        rec = RecordingEngine(stub, [], clear=clear)
+        for _ in range(3):
+            rec.analyse(chess.Board(), Limit(depth=15), multipv=2)
+        assert len({id(g) for g in stub.games}) == searches
