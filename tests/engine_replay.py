@@ -33,8 +33,9 @@ def info_from_json(data, turn):
 
 
 class RecordingEngine:
-    def __init__(self, engine, calls, wdl=False):
-        self._engine, self._calls = engine, calls
+    def __init__(self, engine, calls, wdl=False, clear=False):
+        # clear: a new `game` per search makes python-chess send ucinewgame before it, as the Rust core does
+        self._engine, self._calls, self._clear = engine, calls, clear
         self.id = engine.id
         if wdl:
             engine.configure({"UCI_ShowWDL": True})
@@ -43,7 +44,8 @@ class RecordingEngine:
         self._engine.configure(options)
 
     def analyse(self, board, limit, multipv=None):
-        result = self._engine.analyse(board, limit, multipv=multipv)
+        extra = {"game": object()} if self._clear else {}
+        result = self._engine.analyse(board, limit, multipv=multipv, **extra)
         infos = result if multipv is not None else [result]
         self._calls.append({"fen": board.fen(), "multipv": multipv, "depth": limit.depth,
                             "infos": [info_to_json(i) for i in infos]})

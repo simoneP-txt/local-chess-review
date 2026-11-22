@@ -9,6 +9,7 @@ pub mod pool;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub mod process;
 pub mod py;
+pub mod record;
 pub mod replay;
 pub mod scoring;
 pub mod see;
