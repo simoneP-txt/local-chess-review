@@ -311,10 +311,16 @@ from the project root with `.\.venv\Scripts\python.exe scripts\baseline.py <comm
 
 - `fetch <username> <id>...` — downloads the PGNs of the given games from the
   public API into `tests/fixtures/`. Use it to add games.
-- `fixtures [id...]` — runs Stockfish on the fixture games (depth 15, one
-  thread), records every engine answer to `<id>.engine.json` and writes the
-  analyzer output to `<id>.analysis.json`. Use it to build or refresh fixtures.
-  Slow: it needs the real engine.
+- `fixtures [--clear] [--out <dir>] [id...]` — runs Stockfish on the fixture
+  games (depth 15, one thread), records every engine answer to
+  `<id>.engine.json` and writes the analyzer output to `<id>.analysis.json`, in
+  `tests/fixtures/` or in `<dir>`. `--clear` empties the engine memory before
+  every search, as in the stored fixtures. Slow: it needs the real engine.
+- `engine-diff <dir A> <dir B> [id...]` — compares the recorded answers of two
+  folders (score, moves of the line, nodes), prints the first difference of each
+  game and ends with `<equal>/<total> equal`. Without ids it compares only the
+  games present in both folders, so check the total too. It exits with code 1
+  unless every game is equal.
 - `replay [id...]` — reruns the analyzer on the recorded engine answers (no
   Stockfish needed), prints every move whose class changed and every game
   whose accuracy changed, and overwrites `<id>.analysis.json`. Use it after
@@ -366,9 +372,34 @@ which is not tracked.
   (analyzer output).
 
 On a fresh clone the folder is missing, so the test above is skipped.
-You can rebuild the fixtures with `fetch` and `fixtures`, but they match the
-stored baseline only with the `analyzer.py`, `openings.py` and TSVs
+You can rebuild the fixtures with `fetch` and `fixtures --clear`, but they match
+the stored baseline only with the `analyzer.py`, `openings.py` and TSVs
 (`data/chess-openings/`) it was recorded with.
+
+### Recording the fixtures
+
+The Rust core records the stored engine answers with the engine memory emptied
+before every search (`ucinewgame`). An answer then depends on the position, the
+moves before it and the search settings, and not on the searches that came
+before, so the number of engines does not change it. To record the set again:
+
+```powershell
+# 1. keep the current set (138 files for 46 games) under a <name> not used yet; tests/fixtures-*/ is git-ignored
+Copy-Item tests\fixtures tests\fixtures-<name> -Recurse
+# 2. record into a new folder, then take its engine answers
+cargo run --release --manifest-path core/Cargo.toml --bin analyze -- --pgn-dir tests/fixtures --out tests/fixtures-live --record --engines 4
+Copy-Item tests\fixtures-live\*.engine.json tests\fixtures
+# 3. python-chess must get the same answers from the same engine
+.\.venv\Scripts\python.exe scripts\baseline.py fixtures --clear --out tests\fixtures-pyclear
+.\.venv\Scripts\python.exe scripts\baseline.py engine-diff tests\fixtures tests\fixtures-pyclear
+# 4. rewrite the Python analyses, then run the parity gate below
+.\.venv\Scripts\python.exe scripts\baseline.py replay
+```
+
+Step 3 must end with `46/46 equal`. `analyze --record` never replaces an
+`engine.json`: start from an empty output folder. `tests/fixtures-phase1/` is the
+set from before this protocol, recorded with the engine memory kept from one
+search to the next; `baseline.py diff tests\fixtures-phase1` shows what changed.
 
 ### `docs/measurements/`
 
@@ -383,8 +414,9 @@ with.
 `core/` holds `review-core`, a Rust library (`review_core`) that ports
 `analyzer.py` and `openings.py`. Fed the recorded Stockfish answers of a
 fixture game, it returns the same analysis as `analyzer.py`, field by
-field. The app does not use it yet: it still runs on the Python analyzer,
-and the core has no live Stockfish.
+field. The app does not use it yet: it still runs on the Python analyzer. The
+core's `analyze` command runs Stockfish on PGN files and records the fixtures
+(see [Recording the fixtures](#recording-the-fixtures)).
 
 An analysis takes three steps:
 
@@ -394,8 +426,8 @@ An analysis takes three steps:
    then one after each ply), with multipv 2.
 3. `analysis::classify`, a pure function, runs the loop of `analyze_pgn`.
 
-The engine sits behind the `Engine` trait. Its only implementation today is
-`ReplayEngine`, which answers from a recorded `<id>.engine.json`. The core
+The engine sits behind the `Engine` trait: `UciEngine` drives a Stockfish
+process, `ReplayEngine` answers from a recorded `<id>.engine.json`. The core
 keeps no global state: the caller builds the opening book once with
 `Book::load()`, from the TSVs of `data/chess-openings/` that the compiler
 embeds in the library.
@@ -462,10 +494,10 @@ After a change to `analyzer.py`, `openings.py` or the TSVs, first run
 Python `analysis.json` files from the recorded engine answers. Then run the
 gate.
 
-`tests/fixtures-rust/` and `core/target/` are git-ignored.
+Every `tests/fixtures-*/` folder and `core/target/` are git-ignored.
 `tests/fixtures-rust/` holds local per-game output, like `tests/fixtures/`.
 A fresh clone has neither of the two fixture folders: build the fixtures
-first with `fetch` and `fixtures` (see
+first with `fetch` and `fixtures --clear` (see
 [Tests and baseline](#tests-and-baseline)).
 
 ### Known limits
@@ -538,7 +570,7 @@ local-chess-review/
 ├── scripts/
 │   ├── download_puzzles.py # one-shot: downloads + filters Lichess puzzles
 │   ├── trim_puzzles.py     # one-shot: trims an existing puzzles.db
-│   └── baseline.py         # baseline: fetch, fixtures, replay, diff, timing
+│   └── baseline.py         # baseline: fetch, fixtures, engine-diff, replay, diff, timing
 ├── tests/
 │   ├── engine_replay.py    # record/replay layer for Stockfish answers
 │   ├── conftest.py         # browser tests: live server, fake engine, Chromium
@@ -555,6 +587,7 @@ local-chess-review/
 │   ├── test_review_page.py # browser test of the review page; skipped without Playwright
 │   ├── test_puzzle_page.py # browser test of the mini-puzzle rules; skipped without Playwright
 │   ├── fixtures/           # LOCAL ONLY: PGNs, recorded engine answers, analyses
+│   ├── fixtures-phase1/    # LOCAL ONLY: the fixtures before the fresh engine memory
 │   └── fixtures-rust/      # LOCAL ONLY: analyses written by the Rust replay command
 ├── data/
 │   └── chess-openings/     # a.tsv ... e.tsv (lichess-org/chess-openings, CC0) + README.md
