@@ -306,7 +306,7 @@ fn test_analyze_replay_matches_the_replay_command() {
     assert_eq!(code, Some(0), "{stdout}{stderr}");
     let lines: Vec<&str> = stdout.lines().collect();
     assert!(
-        lines[0].starts_with("mini ") && lines[0].ends_with(" s engine 0.0 s"),
+        lines[0].starts_with("mini 23 ply 24 searches ") && lines[0].ends_with(" s engine 0.0 s"),
         "{stdout}"
     );
     assert!(lines[1].starts_with("total "), "{stdout}");
@@ -384,43 +384,33 @@ fn read_json_text(text: &str) -> Value {
 fn test_analyze_usage_errors_exit_2() {
     let data = data_dir();
     let data = data.to_str().unwrap();
-    let cases: [&[&str]; 7] = [
-        &["--out", data],
-        &["--pgn-dir", data],
-        &[
-            "--pgn-dir",
-            data,
-            "--out",
-            data,
-            "--engine",
-            "x",
-            "--replay",
-            data,
-        ],
-        &["--pgn-dir", data, "--out", data, "--engines", "0"],
-        &[
-            "--pgn-dir",
-            data,
-            "--out",
-            data,
-            "--replay",
-            data,
-            "--record",
-        ],
-        &[
-            "--pgn-dir",
-            data,
-            "--out",
-            data,
-            "--replay",
-            data,
-            "--depth",
-            "12",
-        ],
-        &["--pgn-dir", data, "--out", data, "--engines", "many"],
+    fn with_dirs<'a>(data: &'a str, extra: &[&'a str]) -> Vec<&'a str> {
+        let mut args = vec!["--pgn-dir", data, "--out", data];
+        args.extend_from_slice(extra);
+        args
+    }
+    let cases = [
+        vec!["--out", data],
+        vec!["--pgn-dir", data],
+        with_dirs(data, &["--engine", "x", "--replay", data]),
+        with_dirs(data, &["--engines", "0"]),
+        with_dirs(data, &["--replay", data, "--record"]),
+        with_dirs(data, &["--replay", data, "--variant", "d12"]),
+        with_dirs(data, &["--replay", data, "--hash", "64"]),
+        with_dirs(data, &["--engines", "many"]),
+        // --depth gave way to --variant
+        with_dirs(data, &["--depth", "12"]),
+        // a label that `Variant::label` would not write, and a second pass that is not deeper
+        with_dirs(data, &["--variant", "d12-12-m0.02"]),
+        with_dirs(data, &["--variant", "d12-15-m0.020"]),
+        with_dirs(data, &["--variant", "x"]),
+        // one recorded depth cannot describe two passes
+        with_dirs(data, &["--record", "--variant", "d12-15-m0.02"]),
+        with_dirs(data, &["--hash", "0"]),
+        with_dirs(data, &["--hash", "big"]),
     ];
     for args in cases {
-        let (code, stdout, stderr) = run_analyze(args);
+        let (code, stdout, stderr) = run_analyze(&args);
         assert_eq!(code, Some(2), "{args:?}: {stdout}{stderr}");
         assert!(stderr.contains("usage: analyze "), "{args:?}: {stderr}");
     }

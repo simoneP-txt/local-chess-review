@@ -3,18 +3,22 @@ mod common;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::mpsc;
+use std::sync::{Mutex, mpsc};
 use std::thread;
 use std::time::Duration;
 
 use common::{Lagged, analyze, remove_db, scripted_with, temp_db};
-use review_core::analysis::{analyze_pgn, game_ucis, requests};
+use review_core::ByColor;
+use review_core::analysis::{
+    Analysis, Carry, MoveAnalysis, analyze_pgn, classify, classify_ply, game_ucis, requests,
+};
 use review_core::cache::Cache;
-use review_core::engine::{Engine, EngineRequest, Line};
-use review_core::game::read_game;
-use review_core::live::{Event, Variant, analyze_game};
+use review_core::engine::{Engine, EngineRequest, Line, Score};
+use review_core::game::{Game, read_game};
+use review_core::live::{Event, Variant, analyze_game, in_doubt};
 use review_core::openings::Book;
 use review_core::pool::Pool;
+use review_core::scoring::cp_to_wp;
 use serde_json::Value;
 use shakmaty::{Chess, Position};
 
@@ -30,10 +34,16 @@ const SCHOLAR: &str = "1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6 4. Qxf7# 1-0\n";
 /// tests of this binary run in parallel on few cores.
 const LIMIT: Duration = Duration::from_secs(30);
 
-/// The same answer from every engine for a position, so the engine count cannot matter.
+/// The same answer from every engine for a position, so the engine count cannot matter. The first
+/// moves are quiet (every drop is 0.146, far from a class threshold), the rest swing.
 fn cp(board: &Chess) -> i32 {
+    if board.fullmoves().get() < QUIET_MOVES {
+        return 80;
+    }
     (board.fullmoves().get() as i32 * 53 + board.legal_moves().len() as i32 * 29) % 500 - 250
 }
+
+const QUIET_MOVES: u32 = 5;
 
 fn lagged() -> Box<dyn Engine + Send> {
     Box::new(Lagged::new(scripted_with(cp)))
@@ -269,6 +279,40 @@ fn test_variant_label_round_trip() {
 }
 
 #[test]
+fn test_two_pass_variant_label_round_trip() {
+    let variant = Variant::two_pass(12, 15, 0.02);
+    assert_eq!(variant.label(), "d12-15-m0.02");
+    assert_eq!(Variant::parse("d12-15-m0.02"), Ok(variant));
+    for (first, second, margin) in [(1, 2, 0.0), (10, 22, 0.5), (12, 15, 1.0), (8, 9, 0.125)] {
+        let variant = Variant::two_pass(first, second, margin);
+        assert_eq!(Variant::parse(&variant.label()), Ok(variant), "{margin}");
+    }
+    assert_eq!(Variant::two_pass(12, 15, 1.0).label(), "d12-15-m1");
+    // only a label that `label` gives back is read
+    for label in [
+        "d0",
+        "d015",
+        "d+15",
+        "d12-15",
+        "d15-12-m0.02",
+        "d12-12-m0.02",
+        "d12-15-m0.020",
+        "d12-15-mNaN",
+        "d12-15-minf",
+        "d12-15-m-0.01",
+        "d12-15-m+0.02",
+        "d12-15-m",
+        "d0-15-m0.02",
+        "d12-15-m0.02-1",
+        "x",
+        "",
+    ] {
+        let error = Variant::parse(label).unwrap_err();
+        assert!(error.contains(&format!("{label:?}")), "{label:?}: {error}");
+    }
+}
+
+#[test]
 fn test_panicking_engine_is_an_error() {
     let book = Arc::new(Book::load());
     // As test_failing_engine_stops_without_hanging, but the first engine panics in its second
@@ -430,5 +474,563 @@ fn test_broken_cache_falls_back_to_searches() {
     assert_eq!(pool.take_cache_error(), None);
     drop(other);
     drop(pool);
+    remove_db(&path);
+}
+
+const FIRST: u32 = 12;
+const SECOND: u32 = 15;
+const MARGIN: f64 = 0.02;
+
+fn two_pass() -> Variant {
+    Variant::two_pass(FIRST, SECOND, MARGIN)
+}
+
+/// A different answer at the second depth: the same position, a few cp apart.
+fn cp_deep(board: &Chess) -> i32 {
+    if board.fullmoves().get() < QUIET_MOVES {
+        return cp(board);
+    }
+    cp(board) + (board.fullmoves().get() as i32 * 17 + board.legal_moves().len() as i32 * 13) % 41
+        - 20
+}
+
+/// Answers like `shallow` at the first depth and like `deep` at the second, and logs every
+/// request as (moves played, depth).
+struct ByDepth {
+    shallow: Box<dyn Engine + Send>,
+    deep: Box<dyn Engine + Send>,
+    asked: Arc<Mutex<Vec<(usize, u32)>>>,
+}
+
+impl Engine for ByDepth {
+    fn analyse(&mut self, request: &EngineRequest) -> Result<Vec<Line>, String> {
+        self.asked
+            .lock()
+            .unwrap()
+            .push((request.moves.len(), request.depth));
+        if request.depth == SECOND {
+            self.deep.analyse(request)
+        } else {
+            self.shallow.analyse(request)
+        }
+    }
+}
+
+fn by_depth_with(
+    shallow: Box<dyn Engine + Send>,
+    deep: Box<dyn Engine + Send>,
+    asked: &Arc<Mutex<Vec<(usize, u32)>>>,
+) -> ByDepth {
+    ByDepth {
+        shallow,
+        deep,
+        asked: Arc::clone(asked),
+    }
+}
+
+fn by_depth(asked: &Arc<Mutex<Vec<(usize, u32)>>>) -> ByDepth {
+    by_depth_with(
+        Box::new(scripted_with(cp)),
+        Box::new(scripted_with(cp_deep)),
+        asked,
+    )
+}
+
+/// What OPERA gives at each pass, worked out from the public pieces.
+struct Passes {
+    game: Game,
+    shallow: Vec<Vec<Line>>,
+    deep: Vec<Vec<Line>>,
+    /// Per ply: in doubt after the first pass.
+    doubt: Vec<bool>,
+    /// The positions the second pass searches: i and i + 1 of every ply i in doubt.
+    wanted: Vec<usize>,
+}
+
+fn passes(margin: f64) -> Passes {
+    let game = read_game(OPERA, &Book::load()).unwrap();
+    let ucis = game_ucis(&game);
+    let answers = |depth, cp_for: fn(&Chess) -> i32| -> Vec<Vec<Line>> {
+        let mut engine = scripted_with(cp_for);
+        let all = requests(&game, &ucis, depth);
+        all.iter().map(|r| engine.analyse(r).unwrap()).collect()
+    };
+    let (shallow, deep) = (answers(FIRST, cp), answers(SECOND, cp_deep));
+    let mut carry = Carry::default();
+    let mut doubt = Vec::new();
+    for i in 0..game.plies.len() {
+        let (analysis, next) = classify_ply(&game, i, &shallow[i], &shallow[i + 1], carry).unwrap();
+        carry = next;
+        doubt.push(in_doubt(&shallow[i], &analysis, margin));
+    }
+    let n = doubt.len();
+    let wanted = (0..=n)
+        .filter(|&p| (p > 0 && doubt[p - 1]) || (p < n && doubt[p]))
+        .collect();
+    Passes {
+        game,
+        shallow,
+        deep,
+        doubt,
+        wanted,
+    }
+}
+
+impl Passes {
+    /// The deepest answer of every position.
+    fn mixed(&self) -> Vec<Vec<Line>> {
+        (0..self.shallow.len())
+            .map(|p| match self.wanted.contains(&p) {
+                true => self.deep[p].clone(),
+                false => self.shallow[p].clone(),
+            })
+            .collect()
+    }
+
+    fn analysis(&self, evals: &[Vec<Line>]) -> Analysis {
+        classify(&self.game, evals, real_elo()).unwrap()
+    }
+}
+
+fn real_elo() -> ByColor<Option<i64>> {
+    ByColor {
+        white: Some(1200),
+        black: Some(1500),
+    }
+}
+
+fn json(analysis: &Analysis) -> Value {
+    serde_json::to_value(analysis).unwrap()
+}
+
+/// OPERA, two passes, on `pool`.
+fn opera_two_pass(
+    pool: &mut Pool,
+    variant: &Variant,
+    on_event: &mut dyn FnMut(Event),
+) -> Result<Analysis, String> {
+    analyze_game(
+        OPERA,
+        Some(1200),
+        Some(1500),
+        &Book::load(),
+        pool,
+        variant,
+        None,
+        on_event,
+    )
+}
+
+/// A MoveAnalysis of the scholar's mate, with the three values the rule reads.
+fn ply_with(wp_drop: f64, classification: &'static str, is_best: bool) -> MoveAnalysis {
+    let mut ply = analyze(SCHOLAR, &mut scripted_with(cp)).moves.remove(0);
+    (ply.wp_drop, ply.classification, ply.is_best) = (wp_drop, classification, is_best);
+    ply
+}
+
+fn lines(cps: &[i32]) -> Vec<Line> {
+    cps.iter()
+        .map(|&cp| Line {
+            score: Score::Cp(cp),
+            pv: vec!["e2e4".to_string()],
+        })
+        .collect()
+}
+
+#[test]
+fn test_plies_in_doubt() {
+    // a WP of about 0.80 and 0.69, and 0.80 and 0.75, for the side to move
+    let (wp80, wp69, wp75) = (377, 217, 298);
+    assert!((cp_to_wp(wp80) - 0.80).abs() < 0.001 && (cp_to_wp(wp69) - 0.69).abs() < 0.001);
+    assert!((cp_to_wp(wp75) - 0.75).abs() < 0.001);
+    let one = lines(&[wp80]);
+    let two = lines(&[wp80, wp69]);
+    let narrow = lines(&[wp80, wp75]);
+    let cases = [
+        // near a threshold, whatever the class
+        (0.01, 0.049, "inaccuracy", false, &one, true),
+        (0.01, 0.031, "good", false, &one, false),
+        (0.02, 0.031, "good", false, &one, true),
+        (0.02, 0.075, "inaccuracy", false, &one, false),
+        // the borders of the rule: |drop - t| <= margin
+        (0.01, 0.06, "inaccuracy", false, &one, true),
+        (0.01, 0.0, "best", true, &one, false),
+        (0.01, 0.21, "blunder", false, &one, true),
+        (0.01, 0.9, "blunder", false, &one, false),
+        // the best move with a second line at least 0.10 - margin below it
+        (0.01, 0.0, "best", true, &two, true),
+        (0.01, 0.0, "best", true, &narrow, false),
+        (0.01, 0.0, "best", false, &two, false),
+        // the special classes
+        (0.01, 0.0, "great", false, &one, true),
+        (0.01, 0.0, "brilliant", true, &one, true),
+        (0.01, 0.0, "miss", false, &one, true),
+    ];
+    for (margin, wp_drop, class, is_best, before, want) in cases {
+        let ply = ply_with(wp_drop, class, is_best);
+        assert_eq!(
+            in_doubt(before, &ply, margin),
+            want,
+            "margin {margin}, drop {wp_drop}, {class}, best {is_best}, {} lines",
+            before.len()
+        );
+    }
+}
+
+#[test]
+fn test_two_pass_is_the_same_with_one_and_four_engines() {
+    let (one, four, mixed) = within(|| {
+        let run = |n: usize| {
+            let asked = Arc::new(Mutex::new(Vec::new()));
+            let engines = (0..n)
+                .map(|_| Box::new(Lagged::new(by_depth(&asked))) as Box<dyn Engine + Send>)
+                .collect();
+            let mut pool = Pool::new(engines).unwrap();
+            json(&opera_two_pass(&mut pool, &two_pass(), &mut |_| {}).unwrap())
+        };
+        let passes = passes(MARGIN);
+        (run(1), run(4), json(&passes.analysis(&passes.mixed())))
+    });
+    assert_eq!(one, mixed);
+    assert_eq!(four, mixed);
+}
+
+#[test]
+fn test_two_pass_uses_the_deepest_answer() {
+    let passes = passes(MARGIN);
+    let n = passes.doubt.len();
+    let expected = passes.analysis(&passes.mixed());
+    let shallow_only = passes.analysis(&passes.shallow);
+    // a game that tests something: plies in doubt and not, and a class the second pass changes
+    assert!(passes.doubt.iter().any(|&d| d) && passes.doubt.iter().any(|&d| !d));
+    let changed = |a: &Analysis, b: &Analysis| {
+        a.moves
+            .iter()
+            .zip(&b.moves)
+            .any(|(x, y)| x.classification != y.classification)
+    };
+    assert!(changed(&expected, &shallow_only), "no class changes");
+
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let mut pool = Pool::new(vec![Box::new(by_depth(&asked))]).unwrap();
+    let analysis = opera_two_pass(&mut pool, &two_pass(), &mut |_| {}).unwrap();
+    assert_eq!(json(&analysis), json(&expected));
+
+    let asked = asked.lock().unwrap();
+    let at = |depth| -> Vec<usize> {
+        asked
+            .iter()
+            .filter(|(_, d)| *d == depth)
+            .map(|(p, _)| *p)
+            .collect()
+    };
+    assert_eq!(at(FIRST), (0..=n).collect::<Vec<_>>());
+    assert_eq!(at(SECOND), passes.wanted, "the second pass asks for these");
+    assert_eq!(asked.len(), n + 1 + passes.wanted.len());
+}
+
+#[test]
+fn test_two_pass_plies_come_out_final() {
+    let passes = passes(MARGIN);
+    let first_doubt = passes.doubt.iter().position(|&d| d).unwrap();
+    assert!(
+        first_doubt >= 3,
+        "too early to tell the order {:?}",
+        passes.doubt
+    );
+    let expected = json(&passes.analysis(&passes.mixed()));
+
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let mut pool = Pool::new(vec![Box::new(by_depth(&asked))]).unwrap();
+    // an Answer is Err((depth, done, total)), a Ply is Ok(its JSON)
+    let mut events: Vec<Result<Value, (u32, usize, usize)>> = Vec::new();
+    let analysis = opera_two_pass(&mut pool, &two_pass(), &mut |event| match event {
+        Event::Answer {
+            request,
+            done,
+            total,
+            ..
+        } => events.push(Err((request.depth, done, total))),
+        Event::Ply(ply) => events.push(Ok(serde_json::to_value(ply).unwrap())),
+        Event::CacheOff(message) => panic!("the cache is off: {message}"),
+    })
+    .unwrap();
+    assert_eq!(json(&analysis), expected);
+
+    // every ply once, in game order, as the final analysis has it
+    let plies: Vec<&Value> = events.iter().filter_map(|e| e.as_ref().ok()).collect();
+    assert_eq!(plies.len(), analysis.moves.len());
+    for (ply, last) in plies.iter().zip(expected["moves"].as_array().unwrap()) {
+        assert_eq!(*ply, last);
+    }
+
+    // done and total: n + 1 through the first pass, then total grows by the second pass's searches
+    let n = passes.doubt.len();
+    let answers: Vec<(u32, usize, usize)> = events
+        .iter()
+        .filter_map(|e| e.as_ref().err().copied())
+        .collect();
+    let all = n + 1 + passes.wanted.len();
+    let expected_counts: Vec<(u32, usize, usize)> = (0..all)
+        .map(|k| match k <= n {
+            true => (FIRST, k + 1, n + 1),
+            false => (SECOND, k + 1, all),
+        })
+        .collect();
+    assert_eq!(answers, expected_counts);
+
+    // The plies out when each answer's turn is over: those before the next Answer, or the end.
+    let mut out_after = Vec::new();
+    for event in &events {
+        match event {
+            Err(_) => out_after.push(0),
+            Ok(_) => *out_after.last_mut().unwrap() += 1,
+        }
+    }
+    let mut out = 0;
+    out_after.iter_mut().for_each(|c| {
+        out += *c;
+        *c = out;
+    });
+    // First pass: a ply goes out once the plies before and after it are known not to be in doubt,
+    // so those before the one that comes before the first in doubt are out before the second pass.
+    assert_eq!(out_after[n], first_doubt - 1);
+    // Second pass: after the j-th answer, every ply whose two positions are final is out, and
+    // no other: they do not all wait for the end.
+    let wanted = &passes.wanted;
+    for j in 0..wanted.len() {
+        let settled = |p: usize| !wanted.contains(&p) || wanted[..=j].contains(&p);
+        let ready = (0..n).take_while(|&k| settled(k) && settled(k + 1)).count();
+        assert_eq!(out_after[n + 1 + j], ready, "after second pass answer {j}");
+    }
+}
+
+#[test]
+fn test_two_pass_with_no_ply_in_doubt_never_starts_the_second() {
+    // 10 cp everywhere: every drop is 0, far from a threshold, and no ply is special
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let engine = by_depth_with(
+        Box::new(scripted_with(|_| 10)),
+        Box::new(scripted_with(|_| 10)),
+        &asked,
+    );
+    let mut pool = Pool::new(vec![Box::new(engine)]).unwrap();
+    let analysis = opera_two_pass(
+        &mut pool,
+        &Variant::two_pass(FIRST, SECOND, 0.0),
+        &mut |_| {},
+    )
+    .unwrap();
+    assert!(asked.lock().unwrap().iter().all(|(_, d)| *d == FIRST));
+    let plain = analyze_pgn(
+        OPERA,
+        Some(1200),
+        Some(1500),
+        &mut scripted_with(|_| 10),
+        &Book::load(),
+        FIRST,
+    )
+    .unwrap();
+    assert_eq!(json(&analysis), json(&plain));
+}
+
+#[test]
+fn test_two_pass_on_a_game_without_plies_searches_the_start_once() {
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let mut pool = Pool::new(vec![Box::new(by_depth(&asked))]).unwrap();
+    let analysis = analyze_game(
+        "*\n",
+        None,
+        None,
+        &Book::load(),
+        &mut pool,
+        &two_pass(),
+        None,
+        &mut |_| {},
+    )
+    .unwrap();
+    assert!(analysis.moves.is_empty());
+    assert_eq!(*asked.lock().unwrap(), vec![(0, FIRST)]);
+}
+
+#[test]
+fn test_two_pass_with_every_ply_in_doubt_is_the_second_depth_alone() {
+    // a margin of 1 reaches every threshold from every drop: all positions go to the second pass,
+    // the first and the last ply included
+    let passes = passes(1.0);
+    assert!(passes.doubt.iter().all(|&d| d));
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let mut pool = Pool::new(vec![Box::new(by_depth(&asked))]).unwrap();
+    let mut plies = 0;
+    let analysis = opera_two_pass(
+        &mut pool,
+        &Variant::two_pass(FIRST, SECOND, 1.0),
+        &mut |e| plies += usize::from(matches!(e, Event::Ply(_))),
+    )
+    .unwrap();
+    let n = analysis.moves.len();
+    assert_eq!(plies, n);
+    assert_eq!(json(&analysis), json(&passes.analysis(&passes.deep)));
+    let second: Vec<usize> = asked
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(_, d)| *d == SECOND)
+        .map(|(p, _)| *p)
+        .collect();
+    assert_eq!(second, (0..=n).collect::<Vec<_>>());
+}
+
+#[test]
+fn test_two_pass_errors_stop_before_the_next_pass() {
+    // an engine that dies in the first pass: no second pass
+    let (asked, death) = (
+        Arc::new(Mutex::new(Vec::new())),
+        Arc::new(AtomicBool::new(false)),
+    );
+    let dying = Lagged::new(scripted_with(cp)).dying_at(4, &death);
+    let mut pool = Pool::new(vec![Box::new(by_depth_with(
+        Box::new(dying),
+        Box::new(scripted_with(cp_deep)),
+        &asked,
+    ))])
+    .unwrap();
+    let result = opera_two_pass(&mut pool, &two_pass(), &mut |_| {});
+    assert_eq!(result.err(), Some("engine died at search 4".to_string()));
+    assert!(asked.lock().unwrap().iter().all(|(_, d)| *d == FIRST));
+
+    // an engine that dies in the second pass: an error, and no ply that the second pass settles
+    let (asked, death) = (
+        Arc::new(Mutex::new(Vec::new())),
+        Arc::new(AtomicBool::new(false)),
+    );
+    let dying = Lagged::new(scripted_with(cp_deep)).dying_at(1, &death);
+    let mut pool = Pool::new(vec![Box::new(by_depth_with(
+        Box::new(scripted_with(cp)),
+        Box::new(dying),
+        &asked,
+    ))])
+    .unwrap();
+    let passes = passes(MARGIN);
+    let mut plies = 0;
+    let result = opera_two_pass(&mut pool, &two_pass(), &mut |e| {
+        plies += usize::from(matches!(e, Event::Ply(_)))
+    });
+    assert_eq!(result.err(), Some("engine died at search 1".to_string()));
+    let first_doubt = passes.doubt.iter().position(|&d| d).unwrap();
+    assert_eq!(plies, first_doubt.saturating_sub(1));
+
+    // a first pass the classification cannot read: an error, no second pass
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let fen = passes.game.plies[5].fen_after.clone();
+    let hole = scripted_with(cp).with_answer(&fen, vec![]);
+    let mut pool = Pool::new(vec![Box::new(by_depth_with(
+        Box::new(hole),
+        Box::new(scripted_with(cp_deep)),
+        &asked,
+    ))])
+    .unwrap();
+    let result = opera_two_pass(&mut pool, &two_pass(), &mut |_| {});
+    assert!(
+        result
+            .unwrap_err()
+            .starts_with("no lines in the engine answer")
+    );
+    assert!(asked.lock().unwrap().iter().all(|(_, d)| *d == FIRST));
+}
+
+#[test]
+fn test_two_pass_cache_keeps_both_passes() {
+    let path = temp_db("two-pass-cache");
+    let passes = passes(MARGIN);
+    let expected = json(&passes.analysis(&passes.mixed()));
+    let total = passes.shallow.len() + passes.wanted.len();
+    let run = |searches: &Arc<AtomicUsize>| {
+        let engine = Counting(
+            ByDepth {
+                shallow: Box::new(scripted_with(cp)),
+                deep: Box::new(scripted_with(cp_deep)),
+                asked: Arc::default(),
+            },
+            Arc::clone(searches),
+        );
+        let mut pool = Pool::new(vec![Box::new(engine)]).unwrap();
+        pool.set_cache(Some((
+            Cache::open(&path, None).unwrap(),
+            "fake".to_string(),
+        )));
+        let analysis = analyze_game(
+            OPERA,
+            Some(1200),
+            Some(1500),
+            &Book::load(),
+            &mut pool,
+            &two_pass(),
+            Some("game-2"),
+            &mut |_| {},
+        )
+        .unwrap();
+        json(&analysis)
+    };
+    let searches = Arc::new(AtomicUsize::new(0));
+    assert_eq!(run(&searches), expected);
+    assert_eq!(searches.load(Ordering::SeqCst), total);
+    // the same game again: both passes come from the cache
+    assert_eq!(run(&searches), expected);
+    assert_eq!(
+        searches.load(Ordering::SeqCst),
+        total,
+        "the engine was asked again"
+    );
+
+    let mut cache = Cache::open(&path, None).unwrap();
+    let keys = cache
+        .game_positions("game-2", "d12-15-m0.02")
+        .unwrap()
+        .unwrap();
+    assert_eq!(keys.len(), total);
+    assert!(keys.iter().all(|k| cache.get(k).unwrap().is_some()));
+    drop(cache);
+    remove_db(&path);
+}
+
+#[test]
+fn test_pool_without_engines_answers_from_a_full_cache() {
+    let path = temp_db("no-engine-full-cache");
+    let (first, len, cached, uncached) = within({
+        let path = path.clone();
+        move || {
+            let book = Book::load();
+            let game = read_game(OPERA, &book).unwrap();
+            let ucis = game_ucis(&game);
+            let (deep, other) = (requests(&game, &ucis, 15), requests(&game, &ucis, 16));
+            let mut filler = Pool::new(vec![Box::new(scripted_with(cp))]).unwrap();
+            filler.set_cache(Some((
+                Cache::open(&path, None).unwrap(),
+                "fake".to_string(),
+            )));
+            let expected = filler.search_all(&deep, &mut |_, _, _| {}).unwrap();
+            drop(filler);
+
+            // an engine that dies on its first search leaves the pool empty, the cache stays
+            let death = Arc::new(AtomicBool::new(false));
+            let dying = Lagged::new(scripted_with(cp)).dying_at(1, &death);
+            let mut pool = Pool::new(vec![Box::new(dying)]).unwrap();
+            pool.set_cache(Some((
+                Cache::open(&path, None).unwrap(),
+                "fake".to_string(),
+            )));
+            let first = pool.search_all(&other, &mut |_, _, _| {});
+            let len = pool.len();
+            let mut answered = 0;
+            let cached = pool.search_all(&deep, &mut |_, _, _| answered += 1);
+            let uncached = pool.search_all(&other, &mut |_, _, _| {});
+            (first, len, (cached == Ok(expected), answered), uncached)
+        }
+    });
+    assert_eq!(first, Err("engine died at search 1".to_string()));
+    assert_eq!(len, 0);
+    assert_eq!(cached, (true, 34));
+    assert_eq!(uncached, Err("no engine left in the pool".to_string()));
     remove_db(&path);
 }

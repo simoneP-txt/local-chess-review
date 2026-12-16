@@ -87,9 +87,6 @@ impl Pool {
         requests: &[EngineRequest],
         on_done: &mut dyn FnMut(usize, &[Line], Option<&[serde_json::Value]>),
     ) -> Result<Vec<Vec<Line>>, String> {
-        if self.engines.is_empty() {
-            return Err("no engine left in the pool".to_string());
-        }
         let mut answers: Vec<Option<Vec<Line>>> = vec![None; requests.len()];
         let keys = self.cache_keys(requests);
         if let Some(keys) = &keys {
@@ -114,6 +111,10 @@ impl Pool {
         let pending: Vec<usize> = (0..requests.len())
             .filter(|&i| answers[i].is_none())
             .collect();
+        // a cache that answers everything needs no engine
+        if self.engines.is_empty() && !pending.is_empty() {
+            return Err("no engine left in the pool".to_string());
+        }
         let mut dead = vec![false; self.engines.len()];
         let mut error: Option<String> = None;
         let (done_tx, done_rx) = mpsc::channel::<Done>();
