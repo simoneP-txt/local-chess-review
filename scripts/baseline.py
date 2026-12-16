@@ -252,7 +252,7 @@ def _write_new(path: Path, text: str) -> None:
         raise SystemExit(f"{path} already exists: pick another --label") from None
 
 
-def cmd_timing(power: str, label: str) -> Path:
+def cmd_timing(power: str, label: str, threads: int = 2) -> Path:
     today = datetime.now().strftime("%Y-%m-%d")
     out = _new_measurement(f"{today}-tempi-{label}.md")
     ids = fixture_ids()
@@ -264,7 +264,7 @@ def cmd_timing(power: str, label: str) -> Path:
     engine_name = ""
     for lap in (1, 2):
         for gid in ids:
-            result, calls, elapsed, engine_name = analyze_recorded(pgns[gid], threads=2, wdl=False)
+            result, calls, elapsed, engine_name = analyze_recorded(pgns[gid], threads=threads, wdl=False)
             runs[gid].append({"elapsed_s": elapsed, "engine_s": engine_seconds(calls), "result": result})
             print(f"giro {lap} {gid}: {elapsed:.1f} s", flush=True)
     rows = [(gid, timing_row(fixtures[gid], metas[gid], runs[gid])) for gid in ids]
@@ -274,7 +274,7 @@ def cmd_timing(power: str, label: str) -> Path:
              f"- Thread logici: {os.cpu_count()}", f"- Alimentazione: {power}",
              f"- Stockfish: {engine_name}", f"- python-chess: {chess.__version__}",
              f"- Commit di analyzer.py e del Book: {_analyzer_commit()}",
-             f"- Configurazione: Threads=2, Hash={HASH_MB}, depth {DEPTH}, due giri completi", "",
+             f"- Configurazione: Threads={threads}, Hash={HASH_MB}, depth {DEPTH}, due giri completi", "",
              "| Partita | Semimosse | Giro 1 (s) | Giro 2 (s) | s/semimossa | Quota Stockfish "
              "| Classi diverse giro 1 vs 2 | Classi diverse vs fixture (giro 1, giro 2) "
              "| Delta accuracy bianco | Delta accuracy nero |",
@@ -291,7 +291,7 @@ def cmd_timing(power: str, label: str) -> Path:
                  f"| {sum(r['engine_share'] for r in rs) / len(rs):.0%} | {sum(r['changed_runs'] for r in rs)} "
                  f"| {sum(r['changed_vs_fixture'][0] for r in rs)}, {sum(r['changed_vs_fixture'][1] for r in rs)} "
                  f"| | |")
-    lines += ["", f"Generazione delle fixture (Threads=1): {fixture_total:.1f} s", ""]
+    lines += ["", f"Registrazione delle fixture (elapsed_s nei meta, con i motori usati allora): {fixture_total:.1f} s", ""]
     _write_new(out, "\n".join(lines))
     return out
 
@@ -317,11 +317,12 @@ def main(argv: list[str] | None = None) -> None:
     p = sub.add_parser("timing", help="measure speed and run-to-run noise")
     p.add_argument("--power", required=True, choices=("rete", "batteria"))
     p.add_argument("--label", required=True, help="goes in the file name, e.g. fase1")
+    p.add_argument("--threads", type=int, default=2, help="Stockfish Threads, default 2")
     args = parser.parse_args(argv)
     if args.command == "fetch":
         cmd_fetch(args.username, args.ids)
     elif args.command == "timing":
-        print(cmd_timing(args.power, args.label))
+        print(cmd_timing(args.power, args.label, args.threads))
     elif args.command == "fixtures":
         cmd_fixtures(args.ids, args.clear, args.out)
     elif args.command == "diff":
