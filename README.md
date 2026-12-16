@@ -330,10 +330,11 @@ from the project root with `.\.venv\Scripts\python.exe scripts\baseline.py <comm
   both folders): prints per game the moves whose class changed and the old and
   new accuracy, then the totals. Writes nothing. Use it to measure a change
   against an older copy of the fixtures.
-- `timing --power rete|batteria --label <label>` — analyzes all fixtures twice
-  with the real engine (2 threads) and writes seconds per ply, engine share and
-  run-to-run noise to `docs/measurements/<date>-tempi-<label>.md`. Run it only
-  with the PC idle and on AC power; it takes about an hour.
+- `timing --power rete|batteria --label <label> [--threads <n>]` — analyzes all
+  fixtures twice with the real engine (2 threads by default) and writes seconds
+  per ply, engine share and run-to-run noise to
+  `docs/measurements/<date>-tempi-<label>.md`. Run it only with the PC idle and
+  on AC power; it takes about an hour.
 
 `timing` never overwrites a measurement: if the file exists it stops and asks
 for another label (e.g. `fase1`). The report goes to `docs/measurements/`,

@@ -180,6 +180,29 @@ def test_timing_fails_before_the_laps(dirs, monkeypatch, tmp_path):
     assert existing.read_text(encoding="utf-8") == "old"
 
 
+def test_timing_uses_the_given_threads(dirs, monkeypatch, capsys):
+    result = {"moves": [{"ply": 1, "classification": "best"}], "accuracy": {"white": 80.0, "black": 90.0}}
+    dirs.mkdir()
+    (dirs / "1.pgn").write_text("1. e4 *\n", encoding="utf-8")
+    (dirs / "1.analysis.json").write_text(json.dumps(result), encoding="utf-8")
+    (dirs / "1.engine.json").write_text(json.dumps({"meta": {"elapsed_s": 1.0}, "calls": []}), encoding="utf-8")
+    seen = []
+
+    def analyze_recorded(pgn, threads, wdl):
+        seen.append(threads)
+        return result, [], 1.0, "Stub"
+
+    monkeypatch.setattr(baseline, "analyze_recorded", analyze_recorded)
+    monkeypatch.setattr(baseline, "_analyzer_commit", lambda: "abc")
+    for label, options, threads in (("uno", ["--threads", "1"], 1), ("predefinito", [], 2)):
+        seen.clear()
+        baseline.main(["timing", "--power", "rete", "--label", label, *options])
+        assert seen == [threads, threads]  # two laps of one game
+        report = capsys.readouterr().out.splitlines()[-1]
+        with open(report, encoding="utf-8") as f:
+            assert f"- Configurazione: Threads={threads}, Hash=128, depth 15, due giri completi\n" in f.read()
+
+
 def _write_engine(folder, nodes):
     folder.mkdir()
     infos = [{"score": {"cp": 30}, "pv": ["e2e4"], "nodes": 100}, {"score": {"cp": 20}, "pv": ["d2d4"], "nodes": nodes}]
