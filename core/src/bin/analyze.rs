@@ -18,10 +18,9 @@ use review_core::uci::UciEngine;
 use serde_json::json;
 
 const USAGE: &str = "usage: analyze --pgn-dir <dir> --out <dir> [--engine <exe> | --replay <dir>] \
-                     [--engines N] [--depth 15] [--record] \
+                     [--engines N] [--variant d15 | d12-15-m0.02] [--hash <MB>] [--record] \
                      [--cache <file> [--cache-limit-mb <n>]] [id ...]";
 const HASH_MB: u32 = 128;
-const DEFAULT_DEPTH: u32 = 15;
 
 struct Args {
     pgn_dir: PathBuf,
@@ -29,7 +28,8 @@ struct Args {
     engine: Option<PathBuf>,
     replay: Option<PathBuf>,
     engines: usize,
-    depth: Option<u32>,
+    variant: Variant,
+    hash_mb: u32,
     record: bool,
     cache: Option<PathBuf>,
     cache_limit_mb: Option<u64>,
@@ -43,7 +43,8 @@ fn number<T: FromStr>(option: &str, text: &str) -> Result<T, String> {
 
 fn parse_args(args: &[String]) -> Result<Args, String> {
     let (mut pgn_dir, mut out, mut engine, mut replay) = (None, None, None, None);
-    let (mut engines, mut depth, mut record, mut ids) = (1, None, false, Vec::new());
+    let (mut engines, mut variant, mut hash_mb) = (1, None, None);
+    let (mut record, mut ids) = (false, Vec::new());
     let (mut cache, mut cache_limit_mb) = (None, None);
     let mut rest = args.iter();
     while let Some(arg) = rest.next() {
@@ -54,7 +55,8 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
             "--engine" => engine = Some(PathBuf::from(value()?)),
             "--replay" => replay = Some(PathBuf::from(value()?)),
             "--engines" => engines = number(arg, value()?)?,
-            "--depth" => depth = Some(number(arg, value()?)?),
+            "--variant" => variant = Some(Variant::parse(value()?)?),
+            "--hash" => hash_mb = Some(number(arg, value()?)?),
             "--record" => record = true,
             "--cache" => cache = Some(PathBuf::from(value()?)),
             "--cache-limit-mb" => cache_limit_mb = Some(number(arg, value()?)?),
@@ -62,12 +64,16 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
             id => ids.push(id.to_string()),
         }
     }
-    if engines == 0 || depth == Some(0) {
-        return Err("--engines and --depth need a value of at least 1".to_string());
+    if engines == 0 || hash_mb == Some(0) {
+        return Err("--engines and --hash need a value of at least 1".to_string());
     }
-    if replay.is_some() && (engine.is_some() || record || depth.is_some()) {
+    if replay.is_some() && (engine.is_some() || record || variant.is_some() || hash_mb.is_some()) {
         // the recorded answers exist at the depth of their meta and carry no infos
-        return Err("--replay excludes --engine, --depth and --record".to_string());
+        return Err("--replay excludes --engine, --variant, --hash and --record".to_string());
+    }
+    if record && variant.is_some_and(|v| v.is_two_pass()) {
+        // meta.depth is one number, and a replay uses it for every position
+        return Err("--record needs a one pass variant".to_string());
     }
     if cache_limit_mb.is_some() && cache.is_none() {
         return Err("--cache-limit-mb needs --cache".to_string());
@@ -85,7 +91,8 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
         engine,
         replay,
         engines,
-        depth,
+        variant: variant.unwrap_or_else(Variant::reference),
+        hash_mb: hash_mb.unwrap_or(HASH_MB),
         record,
         cache,
         cache_limit_mb,
@@ -124,7 +131,7 @@ fn main() -> ExitCode {
     if args.replay.is_none() {
         let default = format!("engine/stockfish{}", env::consts::EXE_SUFFIX);
         let exe = args.engine.as_deref().unwrap_or(Path::new(&default));
-        match start_pool(exe, args.engines) {
+        match start_pool(exe, args.engines, args.hash_mb) {
             Ok((mut pool, name)) => {
                 if let Some(path) = &args.cache {
                     let limit = args.cache_limit_mb.map(|mb| mb.saturating_mul(1024 * 1024));
@@ -132,7 +139,7 @@ fn main() -> ExitCode {
                     match Cache::open(path, limit) {
                         Ok(cache) => {
                             // Hash changes what a search finds, so it is part of the id
-                            pool.set_cache(Some((cache, format!("{name} hash {HASH_MB}"))))
+                            pool.set_cache(Some((cache, format!("{name} hash {}", args.hash_mb))))
                         }
                         Err(e) => eprintln!("cache off: {e}"),
                     }
@@ -149,9 +156,11 @@ fn main() -> ExitCode {
     let (mut failed, mut total) = (false, 0.0);
     for id in &ids {
         match run_game(&args, id, &book, &mut live) {
-            Ok((plies, seconds, engine_seconds)) => {
+            Ok((plies, searches, seconds, engine_seconds)) => {
                 total += seconds;
-                println!("{id} {plies} ply {seconds:.1} s engine {engine_seconds:.1} s");
+                println!(
+                    "{id} {plies} ply {searches} searches {seconds:.1} s engine {engine_seconds:.1} s"
+                );
             }
             Err(e) => {
                 failed = true;
@@ -192,11 +201,11 @@ fn game_ids(args: &Args) -> Result<Vec<String>, String> {
 }
 
 /// `n` Stockfish processes in a pool, and the name the first one gives itself.
-fn start_pool(exe: &Path, n: usize) -> Result<(Pool, String), String> {
+fn start_pool(exe: &Path, n: usize, hash_mb: u32) -> Result<(Pool, String), String> {
     let mut engines: Vec<Box<dyn Engine + Send>> = Vec::new();
     let mut name = String::new();
     for _ in 0..n {
-        let engine = UciEngine::start(ProcessIo::spawn(exe)?, HASH_MB)?;
+        let engine = UciEngine::start(ProcessIo::spawn(exe)?, hash_mb)?;
         if name.is_empty() {
             name = engine.id_name().to_string();
         }
@@ -223,29 +232,29 @@ fn write(path: &Path, text: String) -> Result<(), String> {
     fs::write(path, text).map_err(|e| format!("{}: {e}", path.display()))
 }
 
-/// Analyzes game `id` and writes its files; gives the plies, the seconds and the seconds in the
-/// engines (the highest `time` of each answer, summed).
+/// Analyzes game `id` and writes its files; gives the plies, the searches (answers, the cache's
+/// included), the seconds and the seconds in the engines (the highest `time` of each answer, summed).
 fn run_game(
     args: &Args,
     id: &str,
     book: &Book,
     live: &mut Option<(Pool, String)>,
-) -> Result<(usize, f64, f64), String> {
+) -> Result<(usize, usize, f64, f64), String> {
     let name = format!("{id}.pgn");
     let pgn = fs::read_to_string(args.pgn_dir.join(&name)).map_err(|e| format!("{name}: {e}"))?;
     let engine_name = live.as_ref().map(|(_, n)| n.clone()).unwrap_or_default();
     let mut replayed = None;
-    let (pool, depth) = match (live.as_mut(), &args.replay) {
-        (Some((pool, _)), _) => (pool, args.depth.unwrap_or(DEFAULT_DEPTH)),
+    let (pool, variant) = match (live.as_mut(), &args.replay) {
+        (Some((pool, _)), _) => (pool, args.variant),
         (None, Some(dir)) => {
             let (pool, depth) = replay_pool(dir, id, args.engines)?;
-            (replayed.insert(pool), depth)
+            (replayed.insert(pool), Variant::one_pass(depth))
         }
         (None, None) => return Err("no engine".to_string()),
     };
 
     let mut recorder = args.record.then(Recorder::new);
-    let mut engine_seconds = 0.0;
+    let (mut engine_seconds, mut searches) = (0.0, 0);
     let mut missing_infos = false;
     let start = Instant::now();
     let analysis = analyze_game(
@@ -254,10 +263,11 @@ fn run_game(
         None,
         book,
         pool,
-        &Variant::one_pass(depth),
+        &variant,
         Some(id),
         &mut |event| match event {
             Event::Answer { request, infos, .. } => {
+                searches += 1;
                 let infos = infos.unwrap_or(&[]);
                 missing_infos |= recorder.is_some() && infos.is_empty();
                 // an answer from the cache counts the time it took when it was searched, so a
@@ -287,8 +297,8 @@ fn run_game(
             "date": utc_date(SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())),
             "engine": engine_name,
             "threads": 1,
-            "hash_mb": HASH_MB,
-            "depth": depth,
+            "hash_mb": args.hash_mb,
+            "depth": variant.depth(),
             "core": concat!("review-core ", env!("CARGO_PKG_VERSION")),
             "elapsed_s": (elapsed * 10.0).round() / 10.0,
         });
@@ -297,7 +307,7 @@ fn run_game(
             recorder.to_json(&meta),
         )?;
     }
-    Ok((analysis.moves.len(), elapsed, engine_seconds))
+    Ok((analysis.moves.len(), searches, elapsed, engine_seconds))
 }
 
 /// `YYYY-MM-DDTHH:MM:SSZ` of a Unix time, in UTC (days to date as Howard Hinnant's civil_from_days).
