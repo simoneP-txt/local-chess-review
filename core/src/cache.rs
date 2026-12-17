@@ -119,7 +119,7 @@ impl Cache {
     /// has another schema version, is an error and stays untouched.
     pub fn open(path: &Path, limit_bytes: Option<u64>) -> Result<Cache, String> {
         let fail = |e: String| format!("{}: {e}", path.display());
-        let conn = Connection::open(path).map_err(|e| fail(db(e)))?;
+        let mut conn = Connection::open(path).map_err(|e| fail(db(e)))?;
         let (tables, metas): (i64, Option<i64>) = conn
             .query_row(
                 "SELECT count(*), sum(name = 'meta') FROM sqlite_master WHERE type = 'table'",
@@ -149,11 +149,29 @@ impl Cache {
         } else if tables > 0 {
             return Err(fail("a database that is not a review cache".to_string()));
         }
+        if tables == 0 {
+            // only on a new file, after the checks, and before the first table exists
+            conn.execute_batch("PRAGMA auto_vacuum = INCREMENTAL")
+                .map_err(|e| fail(db(e)))?;
+        }
         conn.execute_batch(&format!(
             "BEGIN; {SCHEMA} INSERT OR IGNORE INTO meta (key, value) \
              VALUES ('schema_version', '{SCHEMA_VERSION}'); COMMIT;"
         ))
         .map_err(|e| fail(db(e)))?;
+        if let Some(limit) = limit_bytes.filter(|&l| used(&conn).is_ok_and(|u| u > l)) {
+            // shortcut: one transaction for all, so 1 GB to 500 MB takes 34 s on the PC and a 379 MB
+            // journal; drop in batches when the app lets the user lower the limit.
+            let tx = conn.transaction().map_err(|e| fail(db(e)))?;
+            trim(&tx, limit).map_err(&fail)?;
+            tx.commit().map_err(|e| fail(db(e)))?;
+            // step the pragma to its end: it frees a page per step, so give the pages back to the disk
+            let mut vacuum = conn
+                .prepare("PRAGMA incremental_vacuum")
+                .map_err(|e| fail(db(e)))?;
+            let mut rows = vacuum.query([]).map_err(|e| fail(db(e)))?;
+            while rows.next().map_err(|e| fail(db(e)))?.is_some() {}
+        }
         Ok(Cache {
             conn,
             limit: limit_bytes,
@@ -190,30 +208,20 @@ impl Cache {
         infos: &[serde_json::Value],
     ) -> Result<(), String> {
         let infos = serde_json::to_string(infos).map_err(|e| e.to_string())?;
+        let lines = lines_to_text(lines)?;
+        let limit = self.limit;
+        // one transaction: an error rolls the insert back when `tx` drops
+        let tx = self.conn.transaction().map_err(db)?;
         // REPLACE deletes the old row and inserts a new id: a repeated key becomes the newest
-        self.conn
-            .execute(
-                "INSERT OR REPLACE INTO positions (key, lines, infos) VALUES (?1, ?2, ?3)",
-                params![key, lines_to_text(lines)?, infos],
-            )
-            .map_err(db)?;
-        let Some(limit) = self.limit else {
-            return Ok(());
-        };
-        // Stops when no position is left, even over the limit: the schema takes pages too.
-        while self.used_bytes()? > limit {
-            let dropped = self
-                .conn
-                .execute(
-                    "DELETE FROM positions WHERE id = (SELECT MIN(id) FROM positions)",
-                    [],
-                )
-                .map_err(db)?;
-            if dropped == 0 {
-                break;
-            }
+        tx.execute(
+            "INSERT OR REPLACE INTO positions (key, lines, infos) VALUES (?1, ?2, ?3)",
+            params![key, lines, infos],
+        )
+        .map_err(db)?;
+        if let Some(limit) = limit {
+            trim(&tx, limit)?;
         }
-        Ok(())
+        tx.commit().map_err(db)
     }
 
     /// Replaces the entry of (game_key, variant).
@@ -257,12 +265,32 @@ impl Cache {
 
     /// page_count minus freelist_count, times page_size.
     pub fn used_bytes(&mut self) -> Result<u64, String> {
-        let pragma = |name: &str| -> Result<u64, String> {
-            self.conn
-                .query_row(&format!("PRAGMA {name}"), [], |row| row.get::<_, i64>(0))
-                .map(|n| n as u64)
-                .map_err(db)
-        };
-        Ok((pragma("page_count")? - pragma("freelist_count")?) * pragma("page_size")?)
+        used(&self.conn)
     }
+}
+
+fn used(conn: &Connection) -> Result<u64, String> {
+    let pragma = |name: &str| -> Result<u64, String> {
+        conn.query_row(&format!("PRAGMA {name}"), [], |row| row.get::<_, i64>(0))
+            .map(|n| n as u64)
+            .map_err(db)
+    };
+    Ok((pragma("page_count")? - pragma("freelist_count")?) * pragma("page_size")?)
+}
+
+/// Drops the oldest positions, first in first out, while the used size is over the limit.
+fn trim(conn: &Connection, limit: u64) -> Result<(), String> {
+    // Stops when no position is left, even over the limit: the schema takes pages too.
+    while used(conn)? > limit {
+        let dropped = conn
+            .execute(
+                "DELETE FROM positions WHERE id = (SELECT MIN(id) FROM positions)",
+                [],
+            )
+            .map_err(db)?;
+        if dropped == 0 {
+            break;
+        }
+    }
+    Ok(())
 }

@@ -17,6 +17,8 @@ pub struct ProcessIo {
 
 impl ProcessIo {
     pub fn spawn(exe: &Path) -> Result<ProcessIo, String> {
+        // shortcut: no CREATE_NO_WINDOW, so on Windows an app without a console would open one per engine;
+        // set it when the app shell starts the engines.
         let mut child = Command::new(exe)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
