@@ -37,9 +37,15 @@ impl Variant {
         }
     }
 
-    /// `one_pass(15)`.
+    /// `one_pass(15)`, the variant of the fixtures.
     pub fn reference() -> Variant {
         Variant::one_pass(15)
+    }
+
+    /// `one_pass(14)`, the same on every device so that a game has one review: 40% less time than
+    /// depth 15 on the PC and on the phone.
+    pub fn default_for_app() -> Variant {
+        Variant::one_pass(14)
     }
 
     /// The depth of the first (or only) pass.
@@ -108,7 +114,7 @@ pub fn in_doubt(before: &[Line], analysis: &MoveAnalysis, margin: f64) -> bool {
 }
 
 pub enum Event<'a> {
-    /// One engine answer, from an engine or (task 5) from the cache. done and total count the
+    /// One engine answer, from an engine or from the cache. done and total count the
     /// searches of the game (backlog B3); with two passes total grows when the second starts.
     Answer {
         request: &'a EngineRequest<'a>,
@@ -119,7 +125,7 @@ pub enum Event<'a> {
     },
     /// A final ply, in game order.
     Ply(&'a MoveAnalysis),
-    /// The cache failed and is off for the rest of the game (task 5).
+    /// The cache failed and stays off, for the next games too, until `Pool::set_cache`.
     CacheOff(String),
 }
 
@@ -250,7 +256,7 @@ impl Stream<'_> {
     }
 }
 
-/// game_key names the game in the cache index (task 5); None: not recorded.
+/// game_key names the game in the cache index; None: not recorded.
 #[allow(clippy::too_many_arguments)] // the signature of the brief
 pub fn analyze_game(
     pgn: &str,
