@@ -74,3 +74,6 @@ docs/phase-2/
 docs/phase-4/
 docs/measurements/
 .superpowers/
+
+# --- Stockfish sources and net for the Android build (scripts/fetch_stockfish.py) ---
+core/vendor/

@@ -4,6 +4,8 @@ pub mod cache;
 pub mod compare;
 pub mod engine;
 pub mod game;
+#[cfg(target_os = "android")]
+pub mod linked;
 pub mod live;
 pub mod openings;
 pub mod pool;
