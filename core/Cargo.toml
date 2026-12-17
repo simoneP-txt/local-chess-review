@@ -14,3 +14,11 @@ rusqlite = { version = "0.43.0", features = ["bundled"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = { version = "1.0.154", features = ["preserve_order", "float_roundtrip"] }
 shakmaty = "0.30.3"
+
+# Not target-specific: Cargo reads cfg(target_os) of the target, so a Windows build would compile build.rs without cc.
+[build-dependencies]
+cc = "1.11.3"
+
+[features]
+# One copy of the network for all the engines of the process, on Android (task 9, spec 6.2)
+shared-network = []

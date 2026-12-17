@@ -1,5 +1,6 @@
 //! analyze: analyzes the games of a folder on a pool of Stockfish engines (or on recorded answers),
-//! writes <out>/<id>.analysis.json and, with --record, <out>/<id>.engine.json.
+//! writes <out>/<id>.analysis.json and, with --record, <out>/<id>.engine.json. On Windows the
+//! engines are exe processes (--engine), on Android they are linked into the binary (--linked).
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::str::FromStr;
@@ -8,24 +9,39 @@ use std::{env, fs};
 
 use review_core::cache::Cache;
 use review_core::engine::Engine;
+#[cfg(target_os = "android")]
+use review_core::linked::LinkedIo;
 use review_core::live::{Event, Variant, analyze_game};
 use review_core::openings::Book;
 use review_core::pool::Pool;
+#[cfg(not(target_os = "android"))]
 use review_core::process::ProcessIo;
 use review_core::record::Recorder;
 use review_core::replay::ReplayEngine;
-use review_core::uci::UciEngine;
+use review_core::uci::{EngineIo, UciEngine};
 use serde_json::json;
 
+#[cfg(not(target_os = "android"))]
 const USAGE: &str = "usage: analyze --pgn-dir <dir> --out <dir> [--engine <exe> | --replay <dir>] \
                      [--engines N] [--variant d15 | d12-15-m0.02] [--hash <MB>] [--record] \
                      [--cache <file> [--cache-limit-mb <n>]] [id ...]";
+#[cfg(target_os = "android")]
+const USAGE: &str = "usage: analyze --pgn-dir <dir> --out <dir> (--linked N | --replay <dir>) \
+                     [--variant d15 | d12-15-m0.02] [--hash <MB>] [--record] \
+                     [--cache <file> [--cache-limit-mb <n>]] [id ...]";
 const HASH_MB: u32 = 128;
+
+/// What --engine names on Windows (the exe); --linked names no file on Android.
+#[cfg(not(target_os = "android"))]
+type EngineSource = PathBuf;
+#[cfg(target_os = "android")]
+type EngineSource = ();
 
 struct Args {
     pgn_dir: PathBuf,
     out: PathBuf,
-    engine: Option<PathBuf>,
+    #[cfg(not(target_os = "android"))]
+    engine: Option<EngineSource>,
     replay: Option<PathBuf>,
     engines: usize,
     variant: Variant,
@@ -42,8 +58,10 @@ fn number<T: FromStr>(option: &str, text: &str) -> Result<T, String> {
 }
 
 fn parse_args(args: &[String]) -> Result<Args, String> {
-    let (mut pgn_dir, mut out, mut engine, mut replay) = (None, None, None, None);
+    let (mut pgn_dir, mut out, mut replay) = (None, None, None);
+    let mut engine: Option<EngineSource> = None;
     let (mut engines, mut variant, mut hash_mb) = (1, None, None);
+    let mut engines_given = false;
     let (mut record, mut ids) = (false, Vec::new());
     let (mut cache, mut cache_limit_mb) = (None, None);
     let mut rest = args.iter();
@@ -52,9 +70,18 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
         match arg.as_str() {
             "--pgn-dir" => pgn_dir = Some(PathBuf::from(value()?)),
             "--out" => out = Some(PathBuf::from(value()?)),
+            #[cfg(not(target_os = "android"))]
             "--engine" => engine = Some(PathBuf::from(value()?)),
+            #[cfg(target_os = "android")]
+            "--linked" => {
+                engines = number(arg, value()?)?;
+                engine = Some(());
+            }
             "--replay" => replay = Some(PathBuf::from(value()?)),
-            "--engines" => engines = number(arg, value()?)?,
+            "--engines" => {
+                engines = number(arg, value()?)?;
+                engines_given = true;
+            }
             "--variant" => variant = Some(Variant::parse(value()?)?),
             "--hash" => hash_mb = Some(number(arg, value()?)?),
             "--record" => record = true,
@@ -67,9 +94,18 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
     if engines == 0 || hash_mb == Some(0) {
         return Err("--engines and --hash need a value of at least 1".to_string());
     }
+    if cfg!(target_os = "android") && engine.is_some() && engines_given {
+        // both write the same count: the last one would win without a word
+        return Err("--engines does not go with --linked".to_string());
+    }
+    if cfg!(target_os = "android") && engine.is_none() && replay.is_none() {
+        return Err("--linked or --replay is required".to_string());
+    }
     if replay.is_some() && (engine.is_some() || record || variant.is_some() || hash_mb.is_some()) {
         // the recorded answers exist at the depth of their meta and carry no infos
-        return Err("--replay excludes --engine, --variant, --hash and --record".to_string());
+        return Err(
+            "--replay excludes --engine (--linked), --variant, --hash and --record".to_string(),
+        );
     }
     if record && variant.is_some_and(|v| v.is_two_pass()) {
         // meta.depth is one number, and a replay uses it for every position
@@ -88,6 +124,7 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
     Ok(Args {
         pgn_dir: pgn_dir.ok_or("--pgn-dir is required")?,
         out: out.ok_or("--out is required")?,
+        #[cfg(not(target_os = "android"))]
         engine,
         replay,
         engines,
@@ -129,9 +166,15 @@ fn main() -> ExitCode {
     let book = Book::load();
     let mut live = None;
     if args.replay.is_none() {
-        let default = format!("engine/stockfish{}", env::consts::EXE_SUFFIX);
-        let exe = args.engine.as_deref().unwrap_or(Path::new(&default));
-        match start_pool(exe, args.engines, args.hash_mb) {
+        #[cfg(not(target_os = "android"))]
+        let started = {
+            let default = format!("engine/stockfish{}", env::consts::EXE_SUFFIX);
+            let exe = args.engine.as_deref().unwrap_or(Path::new(&default));
+            start_pool(args.engines, args.hash_mb, || ProcessIo::spawn(exe))
+        };
+        #[cfg(target_os = "android")]
+        let started = start_pool(args.engines, args.hash_mb, LinkedIo::new);
+        match started {
             Ok((mut pool, name)) => {
                 if let Some(path) = &args.cache {
                     let limit = args.cache_limit_mb.map(|mb| mb.saturating_mul(1024 * 1024));
@@ -168,6 +211,9 @@ fn main() -> ExitCode {
             }
         }
     }
+    if let Some(mib) = peak_memory_mib() {
+        println!("peak memory {mib} MiB");
+    }
     println!("total {total:.1} s");
     if failed {
         ExitCode::FAILURE
@@ -200,12 +246,17 @@ fn game_ids(args: &Args) -> Result<Vec<String>, String> {
     Ok(ids)
 }
 
-/// `n` Stockfish processes in a pool, and the name the first one gives itself.
-fn start_pool(exe: &Path, n: usize, hash_mb: u32) -> Result<(Pool, String), String> {
+/// `n` Stockfish engines, each on the line pair that `open` makes, in a pool, and the name the
+/// first one gives itself.
+fn start_pool<I: EngineIo + 'static>(
+    n: usize,
+    hash_mb: u32,
+    mut open: impl FnMut() -> Result<I, String>,
+) -> Result<(Pool, String), String> {
     let mut engines: Vec<Box<dyn Engine + Send>> = Vec::new();
     let mut name = String::new();
     for _ in 0..n {
-        let engine = UciEngine::start(ProcessIo::spawn(exe)?, hash_mb)?;
+        let engine = UciEngine::start(open()?, hash_mb)?;
         if name.is_empty() {
             name = engine.id_name().to_string();
         }
@@ -226,6 +277,20 @@ fn replay_pool(dir: &Path, id: &str, n: usize) -> Result<(Pool, u32), String> {
         engines.push(Box::new(engine));
     }
     Ok((Pool::new(engines)?, depth))
+}
+
+/// The peak resident memory of this process in MiB (`VmHWM` of /proc/self/status); None where
+/// there is no such file.
+fn peak_memory_mib() -> Option<u64> {
+    let status = fs::read_to_string("/proc/self/status").ok()?;
+    let kib: u64 = status
+        .lines()
+        .find_map(|line| line.strip_prefix("VmHWM:"))?
+        .split_whitespace()
+        .next()?
+        .parse()
+        .ok()?;
+    Some(kib / 1024)
 }
 
 fn write(path: &Path, text: String) -> Result<(), String> {
