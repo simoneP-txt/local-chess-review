@@ -148,6 +148,32 @@ fn test_oldest_positions_go_first_over_the_limit() {
 }
 
 #[test]
+fn test_reopening_with_a_lower_limit_trims_and_shrinks_the_file() {
+    let path = temp_db("shrink");
+    let mut cache = Cache::open(&path, None).unwrap();
+    let infos = vec![json!({"pv": "x".repeat(1500)})];
+    for i in 0..1500 {
+        cache.put(&format!("key{i}"), &lines(i), &infos).unwrap();
+    }
+    drop(cache);
+    let before = std::fs::metadata(&path).unwrap().len();
+    let limit = before / 2;
+    let mut cache = Cache::open(&path, Some(limit)).unwrap();
+    assert!(cache.used_bytes().unwrap() <= limit);
+    let after = std::fs::metadata(&path).unwrap().len();
+    assert!(after <= limit + 64 * 1024, "file {after}, limit {limit}");
+    assert!(after < before * 6 / 10, "file {after}, before {before}");
+    assert_eq!(cache.get("key0").unwrap(), None);
+    assert!(cache.get("key1499").unwrap().is_some());
+    // a put after that keeps the size within the limit
+    cache.put("more", &lines(1), &infos).unwrap();
+    assert!(cache.used_bytes().unwrap() <= limit);
+    assert!(cache.get("more").unwrap().is_some());
+    drop(cache);
+    common::remove_db(&path);
+}
+
+#[test]
 fn test_game_index_returns_its_positions() {
     let path = temp_db("games");
     let mut cache = Cache::open(&path, None).unwrap();
