@@ -269,7 +269,7 @@ fn test_variant_label_round_trip() {
     assert_eq!(Variant::parse("d12"), Ok(Variant::one_pass(12)));
     assert_eq!(Variant::reference(), Variant::one_pass(15));
     assert_eq!(Variant::reference().label(), "d15");
-    assert_eq!(Variant::default_for_app().label(), "d14");
+    assert_eq!(Variant::default_for_app().label(), "d15");
     for depth in [10, 15, 22] {
         let variant = Variant::one_pass(depth);
         assert_eq!(Variant::parse(&variant.label()), Ok(variant));
