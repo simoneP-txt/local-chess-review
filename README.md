@@ -361,6 +361,8 @@ which is not tracked.
   temporary DB. Needs no engine; always runs.
 - `test_chess_api.py` — `get_current_month_games` on a stubbed archive, with
   no network request: it skips the variant games. Always runs.
+- `test_fetch_stockfish.py`, `test_online_eval.py` — the two scripts on fake downloads and fake
+  answers, with no network request. Always run.
 - `test_fixtures.py` — checks the stored fixtures; skipped when `tests/fixtures/`
   is missing.
 - `conftest.py`, `test_review_page.py`, `test_puzzle_page.py`,
@@ -427,15 +429,88 @@ An analysis takes three steps:
    then one after each ply), with multipv 2.
 3. `analysis::classify`, a pure function, runs the loop of `analyze_pgn`.
 
-The engine sits behind the `Engine` trait: `UciEngine` drives a Stockfish
-process, `ReplayEngine` answers from a recorded `<id>.engine.json`. The core
+The engine sits behind the `Engine` trait: `UciEngine` drives Stockfish,
+`ReplayEngine` answers from a recorded `<id>.engine.json`. The core
 keeps no global state: the caller builds the opening book once with
 `Book::load()`, from the TSVs of `data/chess-openings/` that the compiler
 embeds in the library.
 
 Toolchain: Rust 1.100 (stable, MSVC), edition 2024. Dependencies:
-`shakmaty`, `pgn-reader`, `serde` and `serde_json`, with their versions in
-`core/Cargo.toml`.
+`shakmaty`, `pgn-reader`, `serde`, `serde_json` and `rusqlite` (`bundled`), plus
+`cc` to build Stockfish for Android, with their versions in `core/Cargo.toml`.
+
+### Engines, pool and cache
+
+- `uci.rs`: `UciEngine` speaks UCI over a line pipe (`EngineIo`) and reads the answers as
+  python-chess does. One Thread, `Hash` 128 MB, and `ucinewgame` before every search, so an answer
+  does not depend on the searches before it. The pipe is `ProcessIo` (`process.rs`) on the desktop,
+  which runs the Stockfish exe, and `LinkedIo` (`linked.rs`) on Android, where Stockfish is in the
+  binary.
+- `pool.rs`: `Pool` hands the positions of a game to N engines, in game order, each to the first
+  free one. The review does not depend on N. The engines stay on from one game to the next; one
+  whose search fails leaves the pool.
+- `cache.rs`: `Cache` keeps every answer in a SQLite file, with an index of the analyzed games. The
+  key is what the answer depends on: the position, the moves since the last capture or pawn move,
+  depth, number of lines, Stockfish version and `Hash`. With a size limit the oldest positions go
+  first. A cache that fails turns itself off and the analysis goes on.
+- `live.rs`: `analyze_game` analyzes a game on a pool and reports each ply as soon as it is final,
+  with a count of the searches done. A `Variant` says how deep to search: `d14` is one pass at
+  depth 14, `d12-15-m0.02` searches everything at 12 and then, at 15, the positions of the plies
+  whose drop is within 0.02 of a class threshold, or that are special or clearly best.
+
+### Analyze command
+
+```powershell
+cargo run --release --manifest-path core/Cargo.toml --bin analyze -- --pgn-dir <dir> --out <dir> [options] [id ...]
+```
+
+It analyzes `<dir>/<id>.pgn` (without ids, every PGN of the folder) and writes
+`<out>/<id>.analysis.json`, replacing the one that is there. Never use `tests/fixtures` as `--out`: its
+analyses come from Python, and the parity gate would then compare Rust with Rust (`baseline.py replay`
+writes them again). Options:
+
+- `--engine <exe>` (default `engine/stockfish.exe`) and `--engines N` (default 1). On Android
+  `--linked N` takes the place of both.
+- `--variant <label>`: default `d15`, the variant of the fixtures. The app will use `d14`
+  (`Variant::default_for_app`).
+- `--hash <MB>`: default 128. Another value can change the answers.
+- `--record`: also writes `<out>/<id>.engine.json`. It stops with code 2 if one of those files
+  exists, and needs a one pass variant.
+- `--cache <file>` and `--cache-limit-mb <n>`: the SQLite cache; without the second, no limit.
+- `--replay <dir>`: reads the recorded answers of `<dir>` and starts no engine.
+
+It prints `<id> <plies> ply <searches> searches <seconds> s engine <seconds> s` for each game, then
+`total <seconds> s`. Exit codes: 0, 1 if a game failed, 2 for wrong usage.
+
+### Android build
+
+On Android the engines are Stockfish 19 linked into the binary (`LinkedIo`, `analyze --linked N`),
+not exe processes. Only `aarch64-linux-android` is built, with NDK r29 (`%NDK_HOME%`), API level 24.
+From PowerShell, in the project root:
+
+```powershell
+rustup target add aarch64-linux-android                 # once
+.\.venv\Scripts\python.exe scripts\fetch_stockfish.py   # once: sources and net into core\vendor\
+$bin = "$env:NDK_HOME\toolchains\llvm\prebuilt\windows-x86_64\bin"
+$env:CC_aarch64_linux_android = "$bin\aarch64-linux-android24-clang.cmd"
+$env:CXX_aarch64_linux_android = "$bin\aarch64-linux-android24-clang++.cmd"
+$env:AR_aarch64_linux_android = "$bin\llvm-ar.exe"
+$env:CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER = "$bin\aarch64-linux-android24-clang.cmd"
+cargo build --release --manifest-path core/Cargo.toml --target aarch64-linux-android --features shared-network --bin analyze
+```
+
+The binary is `core\target\aarch64-linux-android\release\analyze` (about 100 MB: the net is in
+it); `llvm-readelf -lW` should show `0x4000` for the `LOAD` alignment (16 KB pages). The variables
+live in the session only. Build flags are those of `ARCH=armv8-dotprod` in the Stockfish Makefile
+plus `-DNO_TABLEBASES`: `ucinewgame` runs `Tablebases::init`, process state that two engines must
+not rewrite while searching. `--features shared-network` also defines `SF_SHARED_NETWORK`, which
+turns on a patch of `src/shm.h` (written in `fetch_stockfish.py`, with its SHA-256) that makes the
+engines of the process share one copy of the network: on the test phone 4 engines go 1.26 times
+faster, in 846 MiB against 1176. Without the feature the compiled code is that of sf_19. The test
+phone uses 4 engines. `analyze --linked N` takes the place of `--engine` and `--engines`, and prints
+`peak memory <MiB> MiB` (`VmHWM`) before the `total` line. `cc` is a plain build dependency: Cargo
+reads `cfg(target_os)` of a build dependency from the target, so a Windows build would compile
+`build.rs` without it.
 
 ### Tests
 
@@ -445,7 +520,8 @@ From the project root:
 cargo test --manifest-path core/Cargo.toml
 ```
 
-The tests need no engine and no fixtures.
+The tests need no fixtures. `test_stockfish.rs` runs `engine/stockfish.exe` and skips
+without it; add `--no-fail-fast`, or cargo stops at the first test file that fails.
 
 ### Replay command
 
@@ -545,6 +621,9 @@ local-chess-review/
 ├── core/                   # Rust port of analyzer.py and openings.py (package review-core)
 │   ├── Cargo.toml          # package review-core, library review_core, dependencies
 │   ├── Cargo.lock
+│   ├── build.rs            # Android only: compiles vendor/Stockfish and cpp/sfshim.cpp
+│   ├── cpp/sfshim.cpp      # Stockfish's Engine class behind a C line API (Android)
+│   ├── vendor/             # git-ignored: sf_19 sources and net, from scripts/fetch_stockfish.py
 │   ├── src/
 │   │   ├── lib.rs          # modules, ByColor<T>, pub use of analyze_pgn
 │   │   ├── engine.rs       # Score, Line, EngineRequest, trait Engine
@@ -559,6 +638,14 @@ local-chess-review/
 │   │   ├── analysis.rs     # steps 2 and 3, output structs, analyze_pgn
 │   │   ├── replay.rs       # ReplayEngine: recorded Stockfish answers
 │   │   ├── compare.rs      # first_difference between two analyses
+│   │   ├── uci.rs          # UciEngine over a line pipe, trait EngineIo
+│   │   ├── process.rs      # ProcessIo: the Stockfish exe (desktop)
+│   │   ├── linked.rs       # LinkedIo: the linked Stockfish as an EngineIo (Android only)
+│   │   ├── pool.rs         # Pool: N engines on the positions of a game
+│   │   ├── cache.rs        # Cache: engine answers per position, in SQLite
+│   │   ├── live.rs         # Variant, analyze_game: plies as soon as they are final
+│   │   ├── record.rs       # Recorder: writes <id>.engine.json
+│   │   ├── bin/analyze.rs  # the analyze command
 │   │   └── bin/replay.rs   # the replay command (parity gate)
 │   └── tests/
 │       ├── common/mod.rs   # ScriptedEngine, analyze
@@ -567,8 +654,14 @@ local-chess-review/
 │       ├── test_openings.rs # port of tests/test_openings.py
 │       ├── test_parity.rs  # Rust/Python divergence points without a Python test
 │       ├── test_replay.rs  # ReplayEngine, first_difference, the replay command
+│       ├── test_uci.rs     # UciEngine on a scripted pipe
+│       ├── test_pool.rs    # Pool, variants, the plies and their order
+│       ├── test_cache.rs   # Cache: keys, limit, files it refuses
+│       ├── test_stockfish.rs # the real engine; skipped without engine/stockfish.exe
 │       └── data/           # mini.pgn + its engine answers and analysis: an invented game
 ├── scripts/
+│   ├── fetch_stockfish.py  # downloads sf_19 and its net into core/vendor/, checks the hashes
+│   ├── online_eval.py      # answers of Lichess cloud-eval and chess-api.com for the fixtures
 │   ├── download_puzzles.py # one-shot: downloads + filters Lichess puzzles
 │   ├── trim_puzzles.py     # one-shot: trims an existing puzzles.db
 │   └── baseline.py         # baseline: fetch, fixtures, engine-diff, replay, diff, timing
@@ -583,6 +676,8 @@ local-chess-review/
 │   ├── test_chess_api.py   # get_current_month_games on a stubbed archive: the variant filter
 │   ├── test_engine_replay.py
 │   ├── test_baseline.py
+│   ├── test_fetch_stockfish.py # fetch_stockfish.py on a fake download
+│   ├── test_online_eval.py # online_eval.py on fake answers
 │   ├── test_fixtures.py    # skipped without fixtures/
 │   ├── test_dashboard_page.py # browser test of the engine panel; skipped without Playwright
 │   ├── test_review_page.py # browser test of the review page; skipped without Playwright
