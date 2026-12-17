@@ -454,8 +454,8 @@ Toolchain: Rust 1.100 (stable, MSVC), edition 2024. Dependencies:
   depth, number of lines, Stockfish version and `Hash`. With a size limit the oldest positions go
   first. A cache that fails turns itself off and the analysis goes on.
 - `live.rs`: `analyze_game` analyzes a game on a pool and reports each ply as soon as it is final,
-  with a count of the searches done. A `Variant` says how deep to search: `d14` is one pass at
-  depth 14, `d12-15-m0.02` searches everything at 12 and then, at 15, the positions of the plies
+  with a count of the searches done. A `Variant` says how deep to search: `d15` is one pass at
+  depth 15, `d12-15-m0.02` searches everything at 12 and then, at 15, the positions of the plies
   whose drop is within 0.02 of a class threshold, or that are special or clearly best.
 
 ### Analyze command
@@ -471,7 +471,7 @@ writes them again). Options:
 
 - `--engine <exe>` (default `engine/stockfish.exe`) and `--engines N` (default 1). On Android
   `--linked N` takes the place of both.
-- `--variant <label>`: default `d15`, the variant of the fixtures. The app will use `d14`
+- `--variant <label>`: default `d15`, the variant of the fixtures. The app will use `d15` too
   (`Variant::default_for_app`).
 - `--hash <MB>`: default 128. Another value can change the answers.
 - `--record`: also writes `<out>/<id>.engine.json`. It stops with code 2 if one of those files

@@ -42,10 +42,10 @@ impl Variant {
         Variant::one_pass(15)
     }
 
-    /// `one_pass(14)`, the same on every device so that a game has one review: 40% less time than
-    /// depth 15 on the PC and on the phone.
+    /// `one_pass(15)`, the same on every device so that a game has one review: the most accurate
+    /// depth that stays under 10 s a game on the PC. Apart from `reference`, which the fixtures fix.
     pub fn default_for_app() -> Variant {
-        Variant::one_pass(14)
+        Variant::one_pass(15)
     }
 
     /// The depth of the first (or only) pass.
