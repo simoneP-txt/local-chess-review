@@ -345,7 +345,8 @@ fn test_analyze_model_changes_the_analysis() {
     );
     fs::write(
         &model,
-        r#"{"excellent_max": 0.0, "good_max": 0.0, "inaccuracy_max": 0.0, "mistake_max": 0.0}"#,
+        r#"{"excellent_max": 0.0, "good_max": 0.0, "inaccuracy_max": 0.0, "mistake_max": 0.0,
+            "acc_decay": 0.2}"#,
     )
     .unwrap();
     let data = data_dir();
@@ -371,7 +372,11 @@ fn test_analyze_model_changes_the_analysis() {
     assert_eq!(code, Some(0), "{stdout}{stderr}");
     let before = read_json(&plain.join("mini.analysis.json"));
     let after = read_json(&strict.join("mini.analysis.json"));
-    assert_ne!(first_difference(&before, &after), None);
+    // the drops do not change, so only the steeper decay can lower the accuracy
+    for color in ["white", "black"] {
+        let accuracy = |analysis: &Value| analysis["accuracy"][color].as_f64().unwrap();
+        assert!(accuracy(&after) < accuracy(&before), "{color}");
+    }
     for played in after["moves"].as_array().unwrap() {
         if played["is_best"] == json!(false) && played["wp_drop"].as_f64().unwrap() > 0.0 {
             let class = played["classification"].as_str().unwrap();

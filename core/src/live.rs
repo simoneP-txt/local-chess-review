@@ -354,5 +354,5 @@ pub fn analyze_game(
             on_event(Event::CacheOff(message));
         }
     }
-    Ok(summarize(&game, stream.moves, real_elo))
+    Ok(summarize(&game, stream.moves, real_elo, model))
 }

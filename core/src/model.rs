@@ -1,8 +1,9 @@
-//! The numbers of the classification: thresholds on the WP drop, the Great and the Brilliant
-//! rules, the WP slope by rating and the cost of a mate that moves. The thresholds and the
-//! Brilliant WP floor and tolerance default to the Phase 1 constants of scoring.rs; the rest of
-//! the Brilliant rule, the Great rule, the rating curve, the mate rule and the miss rule default
-//! to the Phase 3 calibration. A JSON file overrides them.
+//! The numbers of the classification and of the accuracy: thresholds on the WP drop, the Great and
+//! the Brilliant rules, the WP slope by rating, the cost of a mate that moves and the accuracy
+//! decay and mean. The thresholds and the Brilliant WP floor and tolerance default to the Phase 1
+//! constants of scoring.rs; the rest of the Brilliant rule, the Great rule, the rating curve, the
+//! mate rule, the miss rule and the accuracy numbers default to the Phase 3 calibration. A JSON
+//! file overrides them.
 use crate::scoring::{
     BRILLIANT_TOLERANCE, BRILLIANT_WP_FLOOR, EXCELLENT_MAX, GOOD_MAX, INACCURACY_MAX, MISTAKE_MAX,
 };
@@ -48,6 +49,12 @@ pub struct Model {
     pub miss_opponent_drop: f64,
     /// The WP drop this move needs, when it is not on line 1, to be a miss.
     pub miss_min_drop: f64,
+    /// Decay of the accuracy of a move: a drop of d win points leaves exp(-acc_decay * d) of the
+    /// accuracy scale.
+    pub acc_decay: f64,
+    /// Weight of the harmonic mean in the accuracy of a colour; the volatility-weighted mean gets
+    /// 1 minus this.
+    pub acc_harmonic_weight: f64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, serde::Deserialize)]
@@ -84,6 +91,8 @@ impl Default for Model {
             mate_stretch_drop: 0.01,
             miss_opponent_drop: 0.10,
             miss_min_drop: 0.10,
+            acc_decay: 0.055,
+            acc_harmonic_weight: 0.1,
         }
     }
 }

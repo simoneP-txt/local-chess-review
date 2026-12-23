@@ -580,7 +580,7 @@ fn test_analyze_accuracy_series() {
         // ScriptedEngine scores 10 cp for the side to move, Mate(0) for the mated side, 0 for stalemate
         assert_eq!(
             analyze(pgn, &mut scripted()).accuracy,
-            game_accuracy_lichess(white_starts, cps_white),
+            game_accuracy_lichess(white_starts, cps_white, &Model::default()),
             "{case}"
         );
     }

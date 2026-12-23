@@ -1,6 +1,7 @@
 //! Game accuracy ported from lila: modules/analyse AccuracyPercent.scala (lichess-org/lila 2e3e641).
 use review_core::ByColor;
 use review_core::accuracy::*;
+use review_core::model::Model;
 
 /// pytest.approx(expected, abs=tolerance)
 fn assert_close(actual: f64, expected: f64, tolerance: f64, case: &str) {
@@ -8,6 +9,18 @@ fn assert_close(actual: f64, expected: f64, tolerance: f64, case: &str) {
         (actual - expected).abs() <= tolerance,
         "{case}: {actual} != {expected} +- {tolerance}"
     );
+}
+
+/// The decay of lila's accuracy formula.
+const LILA_DECAY: f64 = 0.04354415386753951;
+
+/// lila's decay and an even mean of the volatility-weighted and the harmonic one.
+fn lila() -> Model {
+    Model {
+        acc_decay: LILA_DECAY,
+        acc_harmonic_weight: 0.5,
+        ..Model::default()
+    }
 }
 
 type LilaCase = (&'static str, bool, Vec<i32>, (f64, f64), (f64, f64));
@@ -125,7 +138,7 @@ fn test_game_accuracy_passes_lila_tests() {
     ];
     for (case, white_starts, cps, white, black) in cases {
         // unrounded, as lila's isCloseTo sees it
-        let acc = game_accuracy(white_starts, &[vec![15], cps].concat());
+        let acc = game_accuracy(white_starts, &[vec![15], cps].concat(), &lila());
         assert_close(acc.white, white.0, white.1, &format!("{case}, white"));
         assert_close(acc.black, black.0, black.1, &format!("{case}, black"));
     }
@@ -142,7 +155,7 @@ fn test_game_accuracy_of_a_colour_without_moves() {
         (false, &[15, 15], (0.0, 100.0)),
     ];
     for (white_starts, cps, expected) in cases {
-        let acc = game_accuracy(white_starts, cps);
+        let acc = game_accuracy(white_starts, cps, &lila());
         assert_eq!(
             (acc.white, acc.black),
             expected,
@@ -188,7 +201,7 @@ fn test_move_accuracy_lichess() {
     ];
     for (before, after, expected) in cases {
         assert_close(
-            move_accuracy_lichess(before, after),
+            move_accuracy_lichess(before, after, &lila()),
             expected,
             1e-6,
             &format!("{before} -> {after}"),
@@ -214,11 +227,11 @@ fn test_game_accuracy_of_a_short_series_by_hand() {
     // Black: weighted (45.7298671917 * 8.8105818743 + 17.1777297662 * 12) / 20.8105818743 = 29.2658561815,
     //   harmonic 2 / (1/45.7298671917 + 1/17.1777297662) = 24.9742587175, mean 27.1200574495
     let cps = [0, 0, 200, 100, 10000];
-    let acc = game_accuracy(true, &cps);
+    let acc = game_accuracy(true, &cps, &lila());
     assert_close(acc.white, 76.9786495522, 1e-6, "white");
     assert_close(acc.black, 27.1200574495, 1e-6, "black");
     assert_eq!(
-        game_accuracy_lichess(true, &cps),
+        game_accuracy_lichess(true, &cps, &lila()),
         ByColor {
             white: 77.0,
             black: 27.1
@@ -240,11 +253,11 @@ fn test_game_accuracy_with_a_window_of_three_by_hand() {
     // Black, moves 1, 3, ..., 29: weighted (67.2397212280 * 4.2910019445 + 14 * 100 * 0.5) / (4.2910019445 + 7)
     //   = 87.5498719596, same harmonic, mean 92.2019736252
     let cps = [vec![0, -100], vec![0; 29]].concat();
-    let acc = game_accuracy(true, &cps);
+    let acc = game_accuracy(true, &cps, &lila());
     assert_close(acc.white, 93.7667013616, 1e-6, "white");
     assert_close(acc.black, 92.2019736252, 1e-6, "black");
     assert_eq!(
-        game_accuracy_lichess(true, &cps),
+        game_accuracy_lichess(true, &cps, &lila()),
         ByColor {
             white: 93.8,
             black: 92.2

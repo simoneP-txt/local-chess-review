@@ -1,9 +1,10 @@
-//! Model: the thresholds default to the Phase 1 constants, the rating curve to the Phase 3
-//! calibration, and a JSON file overrides them field by field.
+//! Model: its defaults (the Phase 1 thresholds and the Phase 3 calibration), the JSON file that
+//! overrides them field by field, and every rule that reads them.
 mod common;
 
 use common::{ScriptedEngine, analyze, scripted, scripted_with};
 use review_core::ByColor;
+use review_core::accuracy::{game_accuracy, move_accuracy_lichess};
 use review_core::analysis::Analysis;
 use review_core::engine::{Engine, Line, Score};
 use review_core::model::{Model, RatingSource};
@@ -808,4 +809,102 @@ fn test_miss_reads_the_model() {
     assert_eq!(class_of(0.15, &lenient), "good");
     // the default model needs 0.10 from the mover too
     assert_eq!(class_of(0.25, &Model::default()), "good");
+}
+
+/// The decay of lila's accuracy formula; the default model uses a calibrated decay instead.
+const LILA_DECAY: f64 = 0.04354415386753951;
+
+/// The model with lila's accuracy numbers: its decay, and an even mean of the two means.
+fn lila_accuracy() -> Model {
+    Model {
+        acc_decay: LILA_DECAY,
+        acc_harmonic_weight: 0.5,
+        ..Model::default()
+    }
+}
+
+/// Equal to the expected value within 1e-9.
+fn assert_close(actual: f64, expected: f64, case: &str) {
+    assert!(
+        (actual - expected).abs() < 1e-9,
+        "{case}: {actual} != {expected}"
+    );
+}
+
+#[test]
+fn test_model_default_accuracy() {
+    let model = Model::default();
+    assert_eq!(model.acc_decay, 0.055);
+    assert_eq!(model.acc_harmonic_weight, 0.1);
+}
+
+#[test]
+fn test_accuracy_weight_moves_the_mean() {
+    // White's accuracy on the 5-position series of test_accuracy (cp 0, 0, 200, 100, 10000) at the
+    // default decay: 76.8533299664 from the harmonic mean alone, 66.3572991734 from the
+    // volatility-weighted mean alone, their half and half 71.6053145699 (computed with Python)
+    let cps = [0, 0, 200, 100, 10000];
+    let white = |weight: f64| {
+        let model = Model {
+            acc_harmonic_weight: weight,
+            ..Model::default()
+        };
+        game_accuracy(true, &cps, &model).white
+    };
+    assert_close(white(1.0), 76.85332996643365, "harmonic only");
+    assert_close(white(0.0), 66.35729917337201, "weighted only");
+    assert_close(white(0.5), 71.60531456990283, "half and half");
+    // a colour without moves stays at 0.0 at either end of the weight
+    for weight in [0.0, 1.0] {
+        let model = Model {
+            acc_harmonic_weight: weight,
+            ..Model::default()
+        };
+        let acc = game_accuracy(true, &[15], &model);
+        assert_eq!((acc.white, acc.black), (0.0, 0.0), "weight {weight}");
+    }
+}
+
+#[test]
+fn test_accuracy_decay_makes_a_drop_cheaper_or_dearer() {
+    // a drop of 20 win points: 41.0168187414 with lila's decay, 32.1743231299 with 0.055 (Python)
+    let drop = |decay: f64| {
+        let model = Model {
+            acc_decay: decay,
+            ..Model::default()
+        };
+        move_accuracy_lichess(60.0, 40.0, &model)
+    };
+    assert_close(drop(LILA_DECAY), 41.016818741417126, "lila");
+    assert_close(drop(0.055), 32.1743231298712, "0.055");
+    assert!(drop(0.055) < drop(LILA_DECAY));
+    // no drop is 100 with any decay
+    for decay in [LILA_DECAY, 0.055] {
+        let model = Model {
+            acc_decay: decay,
+            ..Model::default()
+        };
+        assert_eq!(move_accuracy_lichess(60.0, 60.0, &model), 100.0);
+    }
+}
+
+#[test]
+fn test_analysis_accuracy_reads_the_model() {
+    // the same game under lila's numbers and under the defaults: the accuracies differ, the
+    // classes do not
+    let analyze_with = |model: &Model| {
+        let mut engine = two_plies(0.15, false, 0.035, false);
+        analyze_rated(H3_PGN, None, None, &mut engine, model)
+    };
+    let lila = analyze_with(&lila_accuracy());
+    let default = analyze_with(&Model::default());
+    assert_ne!(lila.accuracy, default.accuracy);
+    let classes = |analysis: &Analysis| {
+        analysis
+            .moves
+            .iter()
+            .map(|m| m.classification)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(classes(&lila), classes(&default));
 }

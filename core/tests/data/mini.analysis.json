@@ -764,16 +764,16 @@
   }
  ],
  "accuracy": {
-  "white": 38.3,
-  "black": 45.8
+  "white": 41.6,
+  "black": 49.9
  },
  "acpl": {
   "white": 278,
   "black": 226
  },
  "performance_elo": {
-  "white": 205,
-  "black": 266
+  "white": 227,
+  "black": 348
  },
  "wp_series": [
   {

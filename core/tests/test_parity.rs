@@ -561,7 +561,7 @@ fn test_classify_ply_matches_classify() {
         moves.push(m);
         carry = next;
     }
-    let by_ply = summarize(&game, moves, real_elo);
+    let by_ply = summarize(&game, moves, real_elo, &Model::default());
     assert_eq!(
         serde_json::to_value(by_ply).unwrap(),
         serde_json::to_value(whole).unwrap()
@@ -722,7 +722,8 @@ fn test_json_types_match_python() {
 }
 
 // Python 3.11.9 math.exp on Windows, on the arguments cp_to_wp and lichess_win_pct pass for cp
-// -2000..=2000 step 50, then those of move_accuracy_lichess for drops 0..=100 step 1.3.
+// -2000..=2000 step 50, then those of lila's move accuracy (decay 0.04354415386753951) for drops
+// 0..=100 step 1.3.
 const EXP_CASES: [(u64, u64); 158] = [
     (0x401d74e65bea0ba2, 0x4098a98e5bf93d94),
     (0x401cb860999dcb57, 0x409483ed589104b3),

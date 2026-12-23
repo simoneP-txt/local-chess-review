@@ -1,5 +1,7 @@
-//! Accuracy (lila's AccuracyPercent, ported one to one).
+//! Accuracy: lila's AccuracyPercent, with the move decay and the weight of the two means taken
+//! from the Model (calibrated in Phase 3).
 use crate::ByColor;
+use crate::model::Model;
 use crate::py::py_round;
 use crate::scoring::WP_K;
 
@@ -9,13 +11,14 @@ pub fn lichess_win_pct(cp: i32) -> f64 {
     50.0 + 50.0 * (2.0 / (1.0 + (-WP_K * cp as f64).exp()) - 1.0)
 }
 
-/// Accuracy 0-100 of a move from the mover's win% before and after it.
-pub fn move_accuracy_lichess(before_pct: f64, after_pct: f64) -> f64 {
+/// Accuracy 0-100 of a move from the mover's win% before and after it: lila's formula with the
+/// decay of the model (calibrated in Phase 3, see Model::acc_decay).
+pub fn move_accuracy_lichess(before_pct: f64, after_pct: f64, model: &Model) -> f64 {
     if after_pct >= before_pct {
         return 100.0;
     }
-    let raw = 103.1668100711649 * (-0.04354415386753951 * (before_pct - after_pct)).exp()
-        - 3.166924740191411;
+    let raw =
+        103.1668100711649 * (-model.acc_decay * (before_pct - after_pct)).exp() - 3.166924740191411;
     // lila's +1 "uncertainty bonus" for the imperfect analysis
     (raw + 1.0).clamp(0.0, 100.0)
 }
@@ -30,17 +33,17 @@ pub fn harmonic_mean(values: &[f64]) -> f64 {
 
 // shortcut: plain f64, while Python 3.11 statistics.pstdev is exact and rounds once; on the 46
 // fixtures (2026-11-20) it moves the last bits of some window weights and no rounded accuracy;
-// port _ss and _float_sqrt_of_frac if a parity gate shows an accuracy difference.
+// port _ss and _float_sqrt_of_frac if a rounded accuracy ever differs from Python's.
 pub fn pstdev(values: &[f64]) -> f64 {
     let n = values.len() as f64;
     let mean = values.iter().sum::<f64>() / n;
     (values.iter().map(|x| (x - mean) * (x - mean)).sum::<f64>() / n).sqrt()
 }
 
-/// lila's gameAccuracy, unrounded. cps_white holds P0 ... Pn from White's side.
-/// Per colour: mean of the volatility-weighted and the harmonic mean of its
-/// move accuracies; 0.0 for a colour without moves.
-pub fn game_accuracy(white_starts: bool, cps_white: &[i32]) -> ByColor<f64> {
+/// lila's gameAccuracy, unrounded, with the calibrated numbers of the model. cps_white holds P0 ...
+/// Pn from White's side. Per colour: the volatility-weighted mean of its move accuracies and their
+/// harmonic mean, mixed by model.acc_harmonic_weight; 0.0 for a colour without moves.
+pub fn game_accuracy(white_starts: bool, cps_white: &[i32], model: &Model) -> ByColor<f64> {
     let pcts: Vec<f64> = cps_white.iter().map(|&cp| lichess_win_pct(cp)).collect();
     // saturating_sub: Python's (0 - 1) // 10 is -1, and max(2, ...) gives 2 all the same
     let window = (pcts.len().saturating_sub(1) / 10).clamp(2, 8);
@@ -58,9 +61,9 @@ pub fn game_accuracy(white_starts: bool, cps_white: &[i32]) -> ByColor<f64> {
         let white = (i % 2 == 0) == white_starts;
         // lila swaps the pair for Black: the same drop as Black's own 100 - pct
         let acc = if white {
-            move_accuracy_lichess(prev, nxt)
+            move_accuracy_lichess(prev, nxt, model)
         } else {
-            move_accuracy_lichess(nxt, prev)
+            move_accuracy_lichess(nxt, prev, model)
         };
         let pairs = if white {
             &mut white_pairs
@@ -76,7 +79,8 @@ pub fn game_accuracy(white_starts: bool, cps_white: &[i32]) -> ByColor<f64> {
         let weighted = pairs.iter().map(|(a, w)| a * w).sum::<f64>()
             / pairs.iter().map(|(_, w)| w).sum::<f64>();
         let accs: Vec<f64> = pairs.iter().map(|&(a, _)| a).collect();
-        (weighted + harmonic_mean(&accs)) / 2.0
+        let harmonic_weight = model.acc_harmonic_weight;
+        (1.0 - harmonic_weight) * weighted + harmonic_weight * harmonic_mean(&accs)
     };
     ByColor {
         white: color_accuracy(&white_pairs),
@@ -85,8 +89,8 @@ pub fn game_accuracy(white_starts: bool, cps_white: &[i32]) -> ByColor<f64> {
 }
 
 /// Game accuracy per colour, one decimal (see game_accuracy).
-pub fn game_accuracy_lichess(white_starts: bool, cps_white: &[i32]) -> ByColor<f64> {
-    let acc = game_accuracy(white_starts, cps_white);
+pub fn game_accuracy_lichess(white_starts: bool, cps_white: &[i32], model: &Model) -> ByColor<f64> {
+    let acc = game_accuracy(white_starts, cps_white, model);
     ByColor {
         white: py_round(acc.white, 1),
         black: py_round(acc.black, 1),

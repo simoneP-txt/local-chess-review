@@ -1,5 +1,5 @@
 //! Steps 2 and 3 of the analysis: ask the engine for every position, then classify every move
-//! as GameAnalyzer.analyze_pgn does (analyzer.py:650-848).
+//! and sum up the game.
 use serde_json::{Map, Value};
 use shakmaty::san::SanPlus;
 use shakmaty::uci::UciMove;
@@ -154,7 +154,7 @@ pub fn classify(
         moves.push(analysis);
         carry = next;
     }
-    Ok(summarize(game, moves, real_elo))
+    Ok(summarize(game, moves, real_elo, model))
 }
 
 /// Ply i of the game from its BEFORE (evals[i]) and AFTER (evals[i + 1]) answers. The WP that
@@ -327,8 +327,9 @@ pub fn summarize(
     game: &Game,
     moves: Vec<MoveAnalysis>,
     real_elo: ByColor<Option<i64>>,
+    model: &Model,
 ) -> Analysis {
-    let accuracy = compute_accuracy(&moves);
+    let accuracy = compute_accuracy(&moves, model);
     let acpl = compute_acpl(&moves);
     let performance_elo = ByColor {
         white: estimate_performance_elo(accuracy.white, real_elo.white),
@@ -434,8 +435,9 @@ fn compute_acpl(moves: &[MoveAnalysis]) -> ByColor<i64> {
     }
 }
 
-/// Per-player game accuracy (lila's) on every position of the game, P0 included, from White's side.
-fn compute_accuracy(moves: &[MoveAnalysis]) -> ByColor<f64> {
+/// Per-player game accuracy on every position of the game, P0 included, from White's side: lila's
+/// formula with the calibrated numbers of the model.
+fn compute_accuracy(moves: &[MoveAnalysis], model: &Model) -> ByColor<f64> {
     let Some(first) = moves.first() else {
         return ByColor {
             white: 0.0,
@@ -451,5 +453,5 @@ fn compute_accuracy(moves: &[MoveAnalysis]) -> ByColor<f64> {
     let cps_white: Vec<i32> = std::iter::once(p0)
         .chain(moves.iter().map(|m| m.eval_white_cp))
         .collect();
-    game_accuracy_lichess(white_starts, &cps_white)
+    game_accuracy_lichess(white_starts, &cps_white, model)
 }
