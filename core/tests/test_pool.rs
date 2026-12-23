@@ -21,7 +21,7 @@ use review_core::openings::Book;
 use review_core::pool::Pool;
 use review_core::scoring::{WP_K, classification_k, cp_to_wp};
 use serde_json::Value;
-use shakmaty::{Chess, Position};
+use shakmaty::{Chess, Color, Position};
 
 /// The Opera Game (Morphy, Paris 1858), public domain: 33 plies, ending in mate.
 const OPERA: &str = "1. e4 e5 2. Nf3 d6 3. d4 Bg4 4. dxe5 Bxf3 5. Qxf3 dxe5 6. Bc4 Nf6 \
@@ -36,10 +36,18 @@ const SCHOLAR: &str = "1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6 4. Qxf7# 1-0\n";
 const LIMIT: Duration = Duration::from_secs(30);
 
 /// The same answer from every engine for a position, so the engine count cannot matter. The first
-/// moves are quiet (every drop is 0.146, far from a class threshold), the rest swing.
+/// three plies are quiet: their drops are 0.150, 0.075 and 0.150, none near a threshold, and no
+/// Miss, since each two neighbouring drops include one under 0.10. One value cannot do it: White's
+/// WP slope is 0.82 times Black's at the test ratings, so with 41 cp everywhere White's drop is
+/// 0.062, near 0.05. The other positions of moves 1 to 4 are at 41 cp; from move 5 the
+/// scores swing.
 fn cp(board: &Chess) -> i32 {
     if board.fullmoves().get() < QUIET_MOVES {
-        return 80;
+        let high = matches!(
+            (board.fullmoves().get(), board.turn()),
+            (1, Color::White) | (2, Color::Black)
+        );
+        return if high { 161 } else { 41 };
     }
     (board.fullmoves().get() as i32 * 53 + board.legal_moves().len() as i32 * 29) % 500 - 250
 }
@@ -828,6 +836,18 @@ fn test_two_pass_plies_come_out_final() {
     // First pass: a ply goes out once the plies before and after it are known not to be in doubt,
     // so those before the one that comes before the first in doubt are out before the second pass.
     assert_eq!(out_after[n], first_doubt - 1);
+    // and during it: after its k-th answer, ply i is classified once answers 0..=i+1 are in, and
+    // position p is final once its answer is in and the doubt of the plies around it is known
+    let doubt = &passes.doubt;
+    let final_at = |p: usize, k: usize| {
+        p <= k && (p == 0 || (p - 1 < k && !doubt[p - 1])) && (p == n || (p < k && !doubt[p]))
+    };
+    for k in 0..=n {
+        let ready = (0..n)
+            .take_while(|&i| final_at(i, k) && final_at(i + 1, k))
+            .count();
+        assert_eq!(out_after[k], ready, "after first pass answer {k}");
+    }
     // Second pass: after the j-th answer, every ply whose two positions are final is out, and
     // no other: they do not all wait for the end.
     let wanted = &passes.wanted;

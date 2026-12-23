@@ -515,3 +515,106 @@ fn test_mate_forms_stay_in_range() {
         }
     }
 }
+
+#[test]
+fn test_model_default_miss() {
+    let model = Model::default();
+    assert_eq!(model.miss_opponent_drop, 0.10);
+    assert_eq!(model.miss_min_drop, 0.10);
+}
+
+const START_P0: &str = "4k3/8/8/8/8/8/PPPPPPPP/4K3 w - - 0 1";
+const AFTER_H3: &str = "4k3/8/8/8/8/7P/PPPPPPP1/4K3 b - - 0 1";
+const AFTER_KE7: &str = "8/4k3/8/8/8/7P/PPPPPPP1/4K3 w - - 1 2";
+const AFTER_KD1: &str = "8/4k3/8/8/8/7P/PPPPPPP1/3K4 b - - 2 2";
+
+/// The cp of a side to move with this WP, on the mover's slope (no rating: WP_K).
+fn cp_at(wp: f64) -> i32 {
+    ((wp / (1.0 - wp)).ln() / WP_K).round() as i32
+}
+
+/// 1. h3 (White, the opponent) and Ke7 (Black, the mover), the drops set by the scores: the
+/// opponent's WP goes from 0.5 to 0.5 - opponent_drop, the mover's from there down by mover_drop.
+/// A move on line 1 is the first line of its search.
+fn two_plies(
+    opponent_drop: f64,
+    opponent_best: bool,
+    mover_drop: f64,
+    mover_best: bool,
+) -> ScriptedEngine<fn(&Chess) -> i32> {
+    let start: &[&str] = if opponent_best { &["h2h3"] } else { &["a2a3"] };
+    let after_h3: &[&str] = if mover_best { &["e8e7"] } else { &["e8d7"] };
+    answers(&[
+        (START_P0, start, Score::Cp(0)),
+        (AFTER_H3, after_h3, Score::Cp(cp_at(0.5 + opponent_drop))),
+        (
+            AFTER_KE7,
+            &[],
+            Score::Cp(cp_at(0.5 - opponent_drop + mover_drop)),
+        ),
+    ])
+}
+
+const H3_PGN: &str =
+    "[SetUp \"1\"]\n[FEN \"4k3/8/8/8/8/8/PPPPPPPP/4K3 w - - 0 1\"]\n\n1. h3 Ke7 *\n";
+
+#[test]
+fn test_miss_needs_two_mistakes() {
+    // (the opponent's drop, on line 1, the mover's drop, on line 1, the mover's class): a miss
+    // needs both drops at 0.10 or more and neither move on line 1
+    let cases = [
+        (0.095, false, 0.105, false, "mistake"),
+        (0.105, false, 0.095, false, "inaccuracy"),
+        (0.095, false, 0.095, false, "inaccuracy"),
+        (0.105, false, 0.105, false, "miss"),
+        // the opponent's move is line 1: no miss, though its drop is above 0.10
+        (0.105, true, 0.105, false, "mistake"),
+        // the mover's move is line 1: best
+        (0.105, false, 0.105, true, "best"),
+    ];
+    for (opponent_drop, opponent_best, mover_drop, mover_best, expected) in cases {
+        let mut engine = two_plies(opponent_drop, opponent_best, mover_drop, mover_best);
+        let analysis = analyze_rated(H3_PGN, None, None, &mut engine, &Model::default());
+        assert_eq!(
+            analysis.moves[1].classification, expected,
+            "opponent {opponent_drop} best {opponent_best}, mover {mover_drop} best {mover_best}"
+        );
+    }
+}
+
+#[test]
+fn test_miss_after_a_miss() {
+    // 1. h3 Ke7 2. Kd1: each move is a blunder, dropping at least 0.20 (0.22, 0.31, 0.31), and
+    // none is on line 1. The third is a miss after a miss; before the rule, only a blunder before
+    // it counted, so it was a blunder
+    let pgn =
+        "[SetUp \"1\"]\n[FEN \"4k3/8/8/8/8/8/PPPPPPPP/4K3 w - - 0 1\"]\n\n1. h3 Ke7 2. Kd1 *\n";
+    let mut engine = answers(&[
+        (START_P0, &["a2a3"], Score::Cp(0)),
+        (AFTER_H3, &["e8d7"], Score::Cp(260)),
+        (AFTER_KE7, &["a2a3"], Score::Cp(100)),
+        (AFTER_KD1, &[], Score::Cp(260)),
+    ]);
+    let analysis = analyze_rated(pgn, None, None, &mut engine, &Model::default());
+    let classes: Vec<&str> = analysis.moves.iter().map(|m| m.classification).collect();
+    assert_eq!(classes, ["blunder", "miss", "miss"]);
+}
+
+#[test]
+fn test_miss_reads_the_model() {
+    // the same game with the model's 0.20 after the opponent and 0.02 for the mover: a good move
+    // (drop 0.035) after a blunder is a miss, and after a mistake (0.15) it stays good
+    let lenient = Model {
+        miss_opponent_drop: 0.20,
+        miss_min_drop: 0.02,
+        ..Model::default()
+    };
+    let class_of = |opponent_drop: f64, model: &Model| {
+        let mut engine = two_plies(opponent_drop, false, 0.035, false);
+        analyze_rated(H3_PGN, None, None, &mut engine, model).moves[1].classification
+    };
+    assert_eq!(class_of(0.25, &lenient), "miss");
+    assert_eq!(class_of(0.15, &lenient), "good");
+    // the default model needs 0.10 from the mover too
+    assert_eq!(class_of(0.25, &Model::default()), "good");
+}

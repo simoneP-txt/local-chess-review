@@ -83,7 +83,8 @@ pub struct Analysis {
 #[derive(Clone, Copy, Default)]
 pub struct Carry {
     pub wp_before_opponent_move: Option<f64>,
-    pub previous_blunder: bool,
+    /// The WP drop of the previous move, 0 when it was on line 1.
+    pub opponent_drop: f64,
 }
 
 /// The UCI moves of the game, the slices the requests borrow.
@@ -240,8 +241,8 @@ pub fn classify_ply(
 
     // ===== ASSIGNMENT HIERARCHY =====
     // Forced (the only legal move) > Brilliant > Great > Book (except a base mistake or blunder:
-    // the database holds trap lines) > Miss (the opponent's previous move was a blunder and ours
-    // does not take advantage) > base class
+    // the database holds trap lines) > Miss (two errors in a row, neither on line 1: see
+    // Model::miss_min_drop) > base class
     let final_class = if ply.before.legal_moves().len() == 1 {
         "forced"
     } else if is_brilliant(
@@ -267,7 +268,10 @@ pub fn classify_ply(
         "great"
     } else if ply.in_book && !matches!(base_class, "mistake" | "blunder") {
         "book"
-    } else if !matches!(base_class, "best" | "excellent") && carry.previous_blunder {
+    } else if !is_best
+        && wp_drop >= model.miss_min_drop
+        && carry.opponent_drop >= model.miss_opponent_drop
+    {
         "miss"
     } else {
         base_class
@@ -281,7 +285,8 @@ pub fn classify_ply(
             let k_next = classification_k(model, real_elo, !color_to_move);
             Some(1.0 - score_to_wp(score_best, color_to_move, color_to_move, k_next))
         },
-        previous_blunder: final_class == "blunder",
+        // Unrounded, as the Miss rule compares it; 0 on line 1, so a line-1 move never counts.
+        opponent_drop: if is_best { 0.0 } else { wp_drop },
     };
 
     let comment = make_comment(

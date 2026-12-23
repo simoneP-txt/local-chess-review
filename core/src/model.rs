@@ -1,7 +1,7 @@
 //! The numbers of the classification: thresholds on the WP drop, the Great and the Brilliant
 //! rules, the WP slope by rating and the cost of a mate that moves. The thresholds and rules default
-//! to the Phase 1 constants of scoring.rs; the rating curve and the mate rule default to the Phase 3
-//! calibration. A JSON file overrides them.
+//! to the Phase 1 constants of scoring.rs; the rating curve, the mate rule and the miss rule default
+//! to the Phase 3 calibration. A JSON file overrides them.
 use crate::scoring::{
     BRILLIANT_2ND_GAP, BRILLIANT_SEE_MAX, BRILLIANT_TOLERANCE, BRILLIANT_WP_CEILING,
     BRILLIANT_WP_FLOOR, EXCELLENT_MAX, GOOD_MAX, GREAT_ONLY_2ND_DROP, GREAT_TURNAROUND_FROM,
@@ -38,6 +38,10 @@ pub struct Model {
     pub mate_stretch: i32,
     /// The WP drop of such a move: a mate saturates the WP, so the distance does not show in it.
     pub mate_stretch_drop: f64,
+    /// WP drop of the opponent's previous move (not on line 1) that makes this move a miss.
+    pub miss_opponent_drop: f64,
+    /// The WP drop this move needs, when it is not on line 1, to be a miss.
+    pub miss_min_drop: f64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, serde::Deserialize)]
@@ -71,6 +75,8 @@ impl Default for Model {
             rating_source: RatingSource::Mover,
             mate_stretch: 1,
             mate_stretch_drop: 0.01,
+            miss_opponent_drop: 0.10,
+            miss_min_drop: 0.10,
         }
     }
 }

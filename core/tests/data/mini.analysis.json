@@ -292,12 +292,12 @@
    "wp_white_after": 0.4724,
    "wp_drop": 0.2118,
    "cp_loss": 240,
-   "classification": "blunder",
+   "classification": "miss",
    "is_best": false,
    "phase": "opening",
    "see_played": -1,
    "comment": {
-    "key": "exchanges_lose_minor",
+    "key": "miss_default",
     "params": {}
    },
    "pv_uci": [
@@ -586,15 +586,13 @@
    "wp_white_after": 0.5276,
    "wp_drop": 0.2095,
    "cp_loss": 240,
-   "classification": "blunder",
+   "classification": "miss",
    "is_best": false,
    "phase": "opening",
    "see_played": -3,
    "comment": {
-    "key": "hanging_severe",
-    "params": {
-     "piece": "queen"
-    }
+    "key": "miss_default",
+    "params": {}
    },
    "pv_uci": [
     "h8g8"
@@ -829,7 +827,7 @@
   {
    "ply": 9,
    "wp_white": 47.2,
-   "classification": "blunder",
+   "classification": "miss",
    "color": "white"
   },
   {
@@ -883,7 +881,7 @@
   {
    "ply": 18,
    "wp_white": 52.8,
-   "classification": "blunder",
+   "classification": "miss",
    "color": "black"
   },
   {
@@ -920,19 +918,19 @@
  "move_counts": {
   "white": {
    "book": 2,
-   "blunder": 2,
+   "blunder": 1,
    "great": 2,
    "mistake": 2,
    "best": 2,
-   "miss": 1,
+   "miss": 2,
    "forced": 1
   },
   "black": {
    "mistake": 3,
    "book": 2,
-   "miss": 1,
+   "miss": 2,
    "great": 2,
-   "blunder": 2,
+   "blunder": 1,
    "best": 1
   }
  },
