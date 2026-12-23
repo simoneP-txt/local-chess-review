@@ -7,11 +7,10 @@ use crate::analysis::{
 };
 use crate::engine::{EngineRequest, Line};
 use crate::game::{Game, read_game};
+use crate::model::Model;
 use crate::openings::Book;
 use crate::pool::Pool;
-use crate::scoring::{
-    BRILLIANT_2ND_GAP, EXCELLENT_MAX, GOOD_MAX, INACCURACY_MAX, MISTAKE_MAX, score_to_wp,
-};
+use crate::scoring::score_to_wp;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Variant {
@@ -99,17 +98,22 @@ impl Variant {
 /// Ply i of the first pass asks for a deeper search of positions i and i + 1: its drop is within
 /// `margin` of a class threshold, or it is Brilliant, Great or Miss, or it is the best move and
 /// line 2 is at least 0.10 - `margin` of WP below line 1. `before` are the lines of position i.
-pub fn in_doubt(before: &[Line], analysis: &MoveAnalysis, margin: f64) -> bool {
-    let near = [EXCELLENT_MAX, GOOD_MAX, INACCURACY_MAX, MISTAKE_MAX]
-        .iter()
-        .any(|threshold| (analysis.wp_drop - threshold).abs() <= margin);
+pub fn in_doubt(before: &[Line], analysis: &MoveAnalysis, margin: f64, model: &Model) -> bool {
+    let near = [
+        model.excellent_max,
+        model.good_max,
+        model.inaccuracy_max,
+        model.mistake_max,
+    ]
+    .iter()
+    .any(|threshold| (analysis.wp_drop - threshold).abs() <= margin);
     let special = matches!(analysis.classification, "brilliant" | "great" | "miss");
     // both lines are from the side to move, so the colour only has to be the same twice
     let wp = |line: &Line| score_to_wp(line.score, Color::White, Color::White);
     let clear_best = analysis.is_best
         && before
             .get(1)
-            .is_some_and(|second| wp(&before[0]) - wp(second) >= BRILLIANT_2ND_GAP - margin);
+            .is_some_and(|second| wp(&before[0]) - wp(second) >= model.brilliant_2nd_gap - margin);
     near || special || clear_best
 }
 
@@ -134,6 +138,7 @@ pub enum Event<'a> {
 /// searched. `first` and `second` hold the answers of each pass by position.
 struct Stream<'a> {
     game: &'a Game,
+    model: &'a Model,
     margin: Option<f64>,
     first: Vec<Option<Vec<Line>>>,
     second: Vec<Option<Vec<Line>>>,
@@ -230,10 +235,11 @@ impl Stream<'_> {
                 let (Some(before), Some(after)) = (&self.first[i], &self.first[i + 1]) else {
                     break;
                 };
-                match classify_ply(self.game, i, before, after, self.trial) {
+                match classify_ply(self.game, i, before, after, self.trial, self.model) {
                     Ok((analysis, next)) => {
                         self.trial = next;
-                        self.doubt.push(in_doubt(before, &analysis, margin));
+                        self.doubt
+                            .push(in_doubt(before, &analysis, margin, self.model));
                     }
                     Err(message) => self.error = Some(message),
                 }
@@ -244,7 +250,7 @@ impl Stream<'_> {
             let (Some(before), Some(after)) = (self.settled(i), self.settled(i + 1)) else {
                 break;
             };
-            match classify_ply(self.game, i, before, after, self.carry) {
+            match classify_ply(self.game, i, before, after, self.carry, self.model) {
                 Ok((analysis, next)) => {
                     self.carry = next;
                     self.moves.push(analysis);
@@ -265,6 +271,7 @@ pub fn analyze_game(
     book: &Book,
     pool: &mut Pool,
     variant: &Variant,
+    model: &Model,
     game_key: Option<&str>,
     on_event: &mut dyn FnMut(Event),
 ) -> Result<Analysis, String> {
@@ -277,6 +284,7 @@ pub fn analyze_game(
     let first = requests(&game, &ucis, variant.depth);
     let mut stream = Stream {
         game: &game,
+        model,
         margin: variant.second.map(|(_, margin)| margin),
         first: vec![None; first.len()],
         second: vec![None; first.len()],

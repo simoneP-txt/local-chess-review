@@ -334,6 +334,105 @@ fn test_analyze_names_the_game_that_fails() {
 }
 
 #[test]
+fn test_analyze_model_changes_the_analysis() {
+    let base = temp_dir("test_analyze_model_changes_the_analysis");
+    let (plain, strict, model) = (
+        base.join("plain"),
+        base.join("strict"),
+        base.join("model.json"),
+    );
+    fs::write(
+        &model,
+        r#"{"excellent_max": 0.0, "good_max": 0.0, "inaccuracy_max": 0.0, "mistake_max": 0.0}"#,
+    )
+    .unwrap();
+    let data = data_dir();
+    let data = data.to_str().unwrap();
+    let (plain_arg, model_arg, strict_arg) = (
+        plain.to_str().unwrap(),
+        model.to_str().unwrap(),
+        strict.to_str().unwrap(),
+    );
+    let (code, stdout, stderr) =
+        run_analyze(&["--pgn-dir", data, "--replay", data, "--out", plain_arg]);
+    assert_eq!(code, Some(0), "{stdout}{stderr}");
+    let (code, stdout, stderr) = run_analyze(&[
+        "--pgn-dir",
+        data,
+        "--replay",
+        data,
+        "--model",
+        model_arg,
+        "--out",
+        strict_arg,
+    ]);
+    assert_eq!(code, Some(0), "{stdout}{stderr}");
+    let before = read_json(&plain.join("mini.analysis.json"));
+    let after = read_json(&strict.join("mini.analysis.json"));
+    assert_ne!(first_difference(&before, &after), None);
+    for played in after["moves"].as_array().unwrap() {
+        if played["is_best"] == json!(false) && played["wp_drop"].as_f64().unwrap() > 0.0 {
+            let class = played["classification"].as_str().unwrap();
+            assert!(class == "blunder" || class == "miss", "{played}");
+        }
+    }
+    fs::remove_dir_all(&base).unwrap();
+}
+
+#[test]
+fn test_analyze_model_usage_errors() {
+    let base = temp_dir("test_analyze_model_usage_errors");
+    let out = base.join("out");
+    let bad = base.join("bad.json");
+    fs::write(&bad, r#"{"goodmax": 0.06}"#).unwrap();
+    let absent = base.join("absent.json");
+    let data = data_dir();
+    let data = data.to_str().unwrap();
+    let out_arg = out.to_str().unwrap();
+    let (bad_arg, absent_arg) = (bad.to_str().unwrap(), absent.to_str().unwrap());
+    let cases = [
+        // --model without --replay: the engine is not started
+        (
+            vec!["--pgn-dir", data, "--out", out_arg, "--model", bad_arg],
+            "--model needs --replay",
+        ),
+        (
+            vec![
+                "--pgn-dir",
+                data,
+                "--replay",
+                data,
+                "--out",
+                out_arg,
+                "--model",
+                absent_arg,
+            ],
+            "absent.json",
+        ),
+        (
+            vec![
+                "--pgn-dir",
+                data,
+                "--replay",
+                data,
+                "--out",
+                out_arg,
+                "--model",
+                bad_arg,
+            ],
+            "unknown field",
+        ),
+    ];
+    for (args, message) in cases {
+        let (code, stdout, stderr) = run_analyze(&args);
+        assert_eq!(code, Some(2), "{args:?}: {stdout}{stderr}");
+        assert!(stderr.contains(message), "{args:?}: {stderr}");
+        assert!(!out.exists(), "{args:?} wrote to --out");
+    }
+    fs::remove_dir_all(&base).unwrap();
+}
+
+#[test]
 fn test_recorder_writes_the_python_format() {
     let (none, one) = (vec![], vec!["e2e4".to_string()]);
     let request = |fen, moves| EngineRequest {

@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 //! Fake engine for the analysis tests, as tests/engine_replay.py ScriptedEngine.
+use review_core::model::Model;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -217,5 +218,14 @@ pub fn remove_db(path: &std::path::Path) {
 
 /// analyze_pgn with the whole book, depth 15 and no Elo.
 pub fn analyze(pgn: &str, engine: &mut dyn Engine) -> Analysis {
-    analyze_pgn(pgn, None, None, engine, &Book::load(), 15).unwrap()
+    analyze_pgn(
+        pgn,
+        None,
+        None,
+        engine,
+        &Book::load(),
+        15,
+        &Model::default(),
+    )
+    .unwrap()
 }

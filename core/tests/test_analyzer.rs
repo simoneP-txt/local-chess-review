@@ -1,5 +1,6 @@
 mod common;
 
+use review_core::model::Model;
 use std::collections::HashSet;
 
 use common::{analyze, scripted, scripted_with};
@@ -105,7 +106,7 @@ fn test_classify_standard() {
     ];
     for (drop, is_best, expected) in cases {
         assert_eq!(
-            classify_standard(drop, is_best),
+            classify_standard(drop, is_best, &Model::default()),
             expected,
             "drop {drop}, is_best {is_best}"
         );
@@ -117,7 +118,7 @@ fn test_blunder_implies_drop_at_least_mistake_max() {
     // Miss relies on this: it needs no drop check of its own on the opponent's blunder
     for i in 0..=1000 {
         let drop = i as f64 / 1000.0;
-        if classify_standard(drop, false) == "blunder" {
+        if classify_standard(drop, false, &Model::default()) == "blunder" {
             assert!(drop >= MISTAKE_MAX, "drop {drop}");
         }
     }
@@ -219,7 +220,15 @@ fn test_is_great_move() {
     ];
     for (is_best, base, before, after, second, before_opponent, expected) in cases {
         assert_eq!(
-            is_great_move(is_best, base, before, after, second, before_opponent),
+            is_great_move(
+                is_best,
+                base,
+                before,
+                after,
+                second,
+                before_opponent,
+                &Model::default()
+            ),
             expected,
             "{is_best} {base} {before} {after} {second:?} {before_opponent:?}"
         );
@@ -251,6 +260,7 @@ fn brilliant((fen, uci): (&str, &str), inputs: BrilliantInputs) -> bool {
         eval_after_cp,
         second_best_wp,
         is_best,
+        &Model::default(),
     )
 }
 

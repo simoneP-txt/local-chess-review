@@ -2,11 +2,8 @@ use serde_json::{Value, json};
 use shakmaty::uci::UciMove;
 use shakmaty::{Chess, Move, Position, Square};
 
-use crate::scoring::{
-    BRILLIANT_2ND_GAP, BRILLIANT_SEE_MAX, BRILLIANT_TOLERANCE, BRILLIANT_WP_CEILING,
-    BRILLIANT_WP_FLOOR, GREAT_ONLY_2ND_DROP, GREAT_TURNAROUND_FROM, GREAT_TURNAROUND_TO,
-    INACCURACY_MAX, piece_key,
-};
+use crate::model::Model;
+use crate::scoring::piece_key;
 use crate::see::sacrifice_balance;
 
 /// A structured comment `{"key", "params"}` for an inaccuracy, mistake, blunder or miss, else
@@ -73,19 +70,20 @@ pub fn is_brilliant(
     eval_after_cp: i32,
     second_best_wp: Option<f64>,
     is_best: bool,
+    model: &Model,
 ) -> bool {
     if !is_best
-        || wp_after < wp_before - BRILLIANT_TOLERANCE
-        || wp_after < BRILLIANT_WP_FLOOR
-        || wp_before > BRILLIANT_WP_CEILING
+        || wp_after < wp_before - model.brilliant_tolerance
+        || wp_after < model.brilliant_wp_floor
+        || wp_before > model.brilliant_wp_ceiling
         // an |eval_after_cp| of 9000 or more is a forced mate
         || eval_after_cp.abs() >= 9000
         // no 2nd line (an only legal move, no choice to praise) or one too close to the best
-        || second_best_wp.is_none_or(|second| wp_before - second < BRILLIANT_2ND_GAP)
+        || second_best_wp.is_none_or(|second| wp_before - second < model.brilliant_2nd_gap)
     {
         return false;
     }
-    sacrifice_balance(board_before, played) <= BRILLIANT_SEE_MAX
+    sacrifice_balance(board_before, played) <= model.brilliant_see_max
 }
 
 /// Great, checked only when the move is not Brilliant: (a) a turnaround after an opponent's
@@ -97,17 +95,18 @@ pub fn is_great_move(
     wp_after: f64,
     second_best_wp: Option<f64>,
     wp_before_opponent_move: Option<f64>,
+    model: &Model,
 ) -> bool {
     if let Some(before_opponent) = wp_before_opponent_move
         && second_best_wp.is_some()
-        && before_opponent < GREAT_TURNAROUND_FROM
+        && before_opponent < model.great_turnaround_from
         // without an opponent mistake the jump over 0.50 is search noise
-        && wp_before - before_opponent >= INACCURACY_MAX
-        && wp_after > GREAT_TURNAROUND_TO
+        && wp_before - before_opponent >= model.inaccuracy_max
+        && wp_after > model.great_turnaround_to
         && matches!(base_class, "best" | "excellent")
     {
         return true;
     }
     // wp_before is the best line, from the same search as second_best_wp
-    is_best && second_best_wp.is_some_and(|second| wp_before - second >= GREAT_ONLY_2ND_DROP)
+    is_best && second_best_wp.is_some_and(|second| wp_before - second >= model.great_only_2nd_drop)
 }

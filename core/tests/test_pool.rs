@@ -1,6 +1,7 @@
 //! Pool and live::analyze_game on fake engines that answer after a different delay per position.
 mod common;
 
+use review_core::model::Model;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Mutex, mpsc};
@@ -80,6 +81,7 @@ fn game_on(
             &book,
             &mut pool,
             &Variant::one_pass(15),
+            &Model::default(),
             None,
             &mut on_event,
         );
@@ -135,6 +137,7 @@ fn test_analyze_game_does_not_depend_on_engine_count() {
                 &book,
                 &mut pool,
                 &Variant::one_pass(15),
+                &Model::default(),
                 None,
                 &mut |_| {},
             )
@@ -148,6 +151,7 @@ fn test_analyze_game_does_not_depend_on_engine_count() {
             &mut scripted_with(cp),
             &book,
             15,
+            &Model::default(),
         )
         .unwrap();
         (run(1), run(4), serde_json::to_value(&plain).unwrap())
@@ -391,6 +395,7 @@ fn opera_cached(
         &book,
         &mut pool,
         &Variant::one_pass(15),
+        &Model::default(),
         Some("game-1"),
         &mut |event| match event {
             Event::Answer { .. } => answers += 1,
@@ -461,6 +466,7 @@ fn test_broken_cache_falls_back_to_searches() {
         &book,
         &mut pool,
         &Variant::one_pass(15),
+        &Model::default(),
         Some("game-1"),
         &mut |event| {
             if let Event::CacheOff(message) = event {
@@ -560,9 +566,17 @@ fn passes(margin: f64) -> Passes {
     let mut carry = Carry::default();
     let mut doubt = Vec::new();
     for i in 0..game.plies.len() {
-        let (analysis, next) = classify_ply(&game, i, &shallow[i], &shallow[i + 1], carry).unwrap();
+        let (analysis, next) = classify_ply(
+            &game,
+            i,
+            &shallow[i],
+            &shallow[i + 1],
+            carry,
+            &Model::default(),
+        )
+        .unwrap();
         carry = next;
-        doubt.push(in_doubt(&shallow[i], &analysis, margin));
+        doubt.push(in_doubt(&shallow[i], &analysis, margin, &Model::default()));
     }
     let n = doubt.len();
     let wanted = (0..=n)
@@ -589,7 +603,7 @@ impl Passes {
     }
 
     fn analysis(&self, evals: &[Vec<Line>]) -> Analysis {
-        classify(&self.game, evals, real_elo()).unwrap()
+        classify(&self.game, evals, real_elo(), &Model::default()).unwrap()
     }
 }
 
@@ -617,6 +631,7 @@ fn opera_two_pass(
         &Book::load(),
         pool,
         variant,
+        &Model::default(),
         None,
         on_event,
     )
@@ -670,7 +685,7 @@ fn test_plies_in_doubt() {
     for (margin, wp_drop, class, is_best, before, want) in cases {
         let ply = ply_with(wp_drop, class, is_best);
         assert_eq!(
-            in_doubt(before, &ply, margin),
+            in_doubt(before, &ply, margin, &Model::default()),
             want,
             "margin {margin}, drop {wp_drop}, {class}, best {is_best}, {} lines",
             before.len()
@@ -830,6 +845,7 @@ fn test_two_pass_with_no_ply_in_doubt_never_starts_the_second() {
         &mut scripted_with(|_| 10),
         &Book::load(),
         FIRST,
+        &Model::default(),
     )
     .unwrap();
     assert_eq!(json(&analysis), json(&plain));
@@ -846,6 +862,7 @@ fn test_two_pass_on_a_game_without_plies_searches_the_start_once() {
         &Book::load(),
         &mut pool,
         &two_pass(),
+        &Model::default(),
         None,
         &mut |_| {},
     )
@@ -967,6 +984,7 @@ fn test_two_pass_cache_keeps_both_passes() {
             &Book::load(),
             &mut pool,
             &two_pass(),
+            &Model::default(),
             Some("game-2"),
             &mut |_| {},
         )

@@ -7,6 +7,7 @@ pub mod game;
 #[cfg(target_os = "android")]
 pub mod linked;
 pub mod live;
+pub mod model;
 pub mod openings;
 pub mod pool;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]

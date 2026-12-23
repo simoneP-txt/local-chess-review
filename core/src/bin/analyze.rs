@@ -12,6 +12,7 @@ use review_core::engine::Engine;
 #[cfg(target_os = "android")]
 use review_core::linked::LinkedIo;
 use review_core::live::{Event, Variant, analyze_game};
+use review_core::model::Model;
 use review_core::openings::Book;
 use review_core::pool::Pool;
 #[cfg(not(target_os = "android"))]
@@ -22,11 +23,11 @@ use review_core::uci::{EngineIo, UciEngine};
 use serde_json::json;
 
 #[cfg(not(target_os = "android"))]
-const USAGE: &str = "usage: analyze --pgn-dir <dir> --out <dir> [--engine <exe> | --replay <dir>] \
+const USAGE: &str = "usage: analyze --pgn-dir <dir> --out <dir> [--engine <exe> | --replay <dir> [--model <file>]] \
                      [--engines N] [--variant d15 | d12-15-m0.02] [--hash <MB>] [--record] \
                      [--cache <file> [--cache-limit-mb <n>]] [id ...]";
 #[cfg(target_os = "android")]
-const USAGE: &str = "usage: analyze --pgn-dir <dir> --out <dir> (--linked N | --replay <dir>) \
+const USAGE: &str = "usage: analyze --pgn-dir <dir> --out <dir> (--linked N | --replay <dir> [--model <file>]) \
                      [--variant d15 | d12-15-m0.02] [--hash <MB>] [--record] \
                      [--cache <file> [--cache-limit-mb <n>]] [id ...]";
 const HASH_MB: u32 = 128;
@@ -43,6 +44,7 @@ struct Args {
     #[cfg(not(target_os = "android"))]
     engine: Option<EngineSource>,
     replay: Option<PathBuf>,
+    model: Option<PathBuf>,
     engines: usize,
     variant: Variant,
     hash_mb: u32,
@@ -58,7 +60,7 @@ fn number<T: FromStr>(option: &str, text: &str) -> Result<T, String> {
 }
 
 fn parse_args(args: &[String]) -> Result<Args, String> {
-    let (mut pgn_dir, mut out, mut replay) = (None, None, None);
+    let (mut pgn_dir, mut out, mut replay, mut model) = (None, None, None, None);
     let mut engine: Option<EngineSource> = None;
     let (mut engines, mut variant, mut hash_mb) = (1, None, None);
     let mut engines_given = false;
@@ -78,6 +80,7 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
                 engine = Some(());
             }
             "--replay" => replay = Some(PathBuf::from(value()?)),
+            "--model" => model = Some(PathBuf::from(value()?)),
             "--engines" => {
                 engines = number(arg, value()?)?;
                 engines_given = true;
@@ -107,6 +110,10 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
             "--replay excludes --engine (--linked), --variant, --hash and --record".to_string(),
         );
     }
+    if model.is_some() && replay.is_none() {
+        // the numbers only change the replay: a live engine would search again
+        return Err("--model needs --replay".to_string());
+    }
     if record && variant.is_some_and(|v| v.is_two_pass()) {
         // meta.depth is one number, and a replay uses it for every position
         return Err("--record needs a one pass variant".to_string());
@@ -127,6 +134,7 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
         #[cfg(not(target_os = "android"))]
         engine,
         replay,
+        model,
         engines,
         variant: variant.unwrap_or_else(Variant::reference),
         hash_mb: hash_mb.unwrap_or(HASH_MB),
@@ -163,6 +171,20 @@ fn main() -> ExitCode {
         eprintln!("error: {} exists, not overwriting it", path.display());
         return ExitCode::from(2);
     }
+    // the file is read before any engine starts or any output is written
+    let model = match &args.model {
+        None => Model::default(),
+        Some(path) => match fs::read_to_string(path)
+            .map_err(|e| e.to_string())
+            .and_then(|text| Model::from_json(&text))
+        {
+            Ok(model) => model,
+            Err(e) => {
+                eprintln!("{}: {e}", path.display());
+                return ExitCode::from(2);
+            }
+        },
+    };
     let book = Book::load();
     let mut live = None;
     if args.replay.is_none() {
@@ -198,7 +220,7 @@ fn main() -> ExitCode {
     // total sums the seconds of the games that succeeded; starting the engines and the book are out
     let (mut failed, mut total) = (false, 0.0);
     for id in &ids {
-        match run_game(&args, id, &book, &mut live) {
+        match run_game(&args, id, &book, &mut live, &model) {
             Ok((plies, searches, seconds, engine_seconds)) => {
                 total += seconds;
                 println!(
@@ -304,6 +326,7 @@ fn run_game(
     id: &str,
     book: &Book,
     live: &mut Option<(Pool, String)>,
+    model: &Model,
 ) -> Result<(usize, usize, f64, f64), String> {
     let name = format!("{id}.pgn");
     let pgn = fs::read_to_string(args.pgn_dir.join(&name)).map_err(|e| format!("{name}: {e}"))?;
@@ -329,6 +352,7 @@ fn run_game(
         book,
         pool,
         &variant,
+        model,
         Some(id),
         &mut |event| match event {
             Event::Answer { request, infos, .. } => {

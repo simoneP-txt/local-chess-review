@@ -9,6 +9,7 @@ use crate::ByColor;
 use crate::accuracy::game_accuracy_lichess;
 use crate::engine::{Engine, EngineRequest, Line};
 use crate::game::{Game, read_game};
+use crate::model::Model;
 use crate::openings::Book;
 use crate::py::{py_round, py_round_int};
 use crate::scoring::{
@@ -128,6 +129,7 @@ pub fn classify(
     game: &Game,
     evals: &[Vec<Line>],
     real_elo: ByColor<Option<i64>>,
+    model: &Model,
 ) -> Result<Analysis, String> {
     if evals.len() != game.plies.len() + 1 {
         return Err(format!(
@@ -147,7 +149,7 @@ pub fn classify(
     let mut moves = Vec::new();
     let mut carry = Carry::default();
     for (i, pair) in evals.windows(2).enumerate() {
-        let (analysis, next) = classify_ply(game, i, &pair[0], &pair[1], carry)?;
+        let (analysis, next) = classify_ply(game, i, &pair[0], &pair[1], carry, model)?;
         moves.push(analysis);
         carry = next;
     }
@@ -161,6 +163,7 @@ pub fn classify_ply(
     before: &[Line],
     after: &[Line],
     carry: Carry,
+    model: &Model,
 ) -> Result<(MoveAnalysis, Carry), String> {
     let ply = &game.plies[i];
     let color_to_move = ply.before.turn();
@@ -222,7 +225,7 @@ pub fn classify_ply(
     let is_best = best_pv.first() == Some(&ply.uci);
     let see_played = static_exchange_evaluation(&ply.before, ply.played);
 
-    let base_class = classify_standard(wp_drop, is_best);
+    let base_class = classify_standard(wp_drop, is_best, model);
 
     // ===== ASSIGNMENT HIERARCHY =====
     // Brilliant > Great > Book (except a base mistake or blunder: the database holds trap
@@ -236,6 +239,7 @@ pub fn classify_ply(
         eval_after_cp,
         second_best_wp,
         is_best,
+        model,
     ) {
         "brilliant"
     } else if is_great_move(
@@ -245,6 +249,7 @@ pub fn classify_ply(
         wp_after,
         second_best_wp,
         carry.wp_before_opponent_move,
+        model,
     ) {
         "great"
     } else if ply.in_book && !matches!(base_class, "mistake" | "blunder") {
@@ -364,6 +369,7 @@ pub fn analyze_pgn(
     engine: &mut dyn Engine,
     book: &Book,
     depth: u32,
+    model: &Model,
 ) -> Result<Analysis, String> {
     let game = read_game(pgn, book)?;
     let real_elo = ByColor {
@@ -371,7 +377,7 @@ pub fn analyze_pgn(
         black: black_elo.or(game.black_elo),
     };
     let evals = evaluate(&game, engine, depth)?;
-    classify(&game, &evals, real_elo)
+    classify(&game, &evals, real_elo, model)
 }
 
 /// Per colour, in order of first appearance, as Python's dict.

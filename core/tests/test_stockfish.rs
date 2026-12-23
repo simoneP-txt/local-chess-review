@@ -2,6 +2,7 @@
 //! engine/stockfish.exe.
 #![cfg(not(any(target_os = "android", target_os = "ios")))]
 
+use review_core::model::Model;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, mpsc};
 use std::thread;
@@ -122,6 +123,7 @@ fn pool_infos_on(mut pool: Pool) -> Vec<Vec<Value>> {
             &book,
             &mut pool,
             &Variant::one_pass(10),
+            &Model::default(),
             None,
             &mut |event| {
                 if let Event::Answer {

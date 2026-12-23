@@ -478,6 +478,8 @@ writes them again). Options:
   exists, and needs a one pass variant.
 - `--cache <file>` and `--cache-limit-mb <n>`: the SQLite cache; without the second, no limit.
 - `--replay <dir>`: reads the recorded answers of `<dir>` and starts no engine.
+- `--model <file>`: a JSON file of the classification numbers (the fields of `Model` in `model.rs`);
+  a missing field keeps its default, an unknown field stops with code 2. Only with `--replay`.
 
 It prints `<id> <plies> ply <searches> searches <seconds> s engine <seconds> s` for each game, then
 `total <seconds> s`. Exit codes: 0, 1 if a game failed, 2 for wrong usage.
@@ -644,6 +646,7 @@ local-chess-review/
 │   │   ├── pool.rs         # Pool: N engines on the positions of a game
 │   │   ├── cache.rs        # Cache: engine answers per position, in SQLite
 │   │   ├── live.rs         # Variant, analyze_game: plies as soon as they are final
+│   │   ├── model.rs        # Model: the classification numbers, defaults are the Phase 1 constants
 │   │   ├── record.rs       # Recorder: writes <id>.engine.json
 │   │   ├── bin/analyze.rs  # the analyze command
 │   │   └── bin/replay.rs   # the replay command (parity gate)
@@ -655,6 +658,7 @@ local-chess-review/
 │       ├── test_parity.rs  # Rust/Python divergence points without a Python test
 │       ├── test_replay.rs  # ReplayEngine, first_difference, the replay command
 │       ├── test_uci.rs     # UciEngine on a scripted pipe
+│       ├── test_calibration.rs # Model: the defaults, a JSON file overrides them
 │       ├── test_pool.rs    # Pool, variants, the plies and their order
 │       ├── test_cache.rs   # Cache: keys, limit, files it refuses
 │       ├── test_stockfish.rs # the real engine; skipped without engine/stockfish.exe

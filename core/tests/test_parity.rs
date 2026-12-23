@@ -1,5 +1,6 @@
 mod common;
 
+use review_core::model::Model;
 use std::fs;
 use std::path::Path;
 
@@ -425,7 +426,16 @@ fn test_elo_argument_wins_over_the_header() {
     // Elo 2900, so each cap binds; from the headers alone White would get 2000
     let pgn = "[WhiteElo \"500\"]\n[BlackElo \"900\"]\n\n1. e4 e5 *\n";
     let mut engine = scripted_with(|_| 0);
-    let analysis = analyze_pgn(pgn, Some(1200), None, &mut engine, &Book::load(), 15).unwrap();
+    let analysis = analyze_pgn(
+        pgn,
+        Some(1200),
+        None,
+        &mut engine,
+        &Book::load(),
+        15,
+        &Model::default(),
+    )
+    .unwrap();
     let real_elo = ByColor {
         white: Some(1200),
         black: Some(900),
@@ -443,7 +453,16 @@ const START_FEN: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 
 #[test]
 fn test_empty_engine_answer_is_an_error() {
     let mut engine = scripted().with_answer(START_FEN, vec![]);
-    let error = analyze_pgn("1. e4 *", None, None, &mut engine, &Book::load(), 15).unwrap_err();
+    let error = analyze_pgn(
+        "1. e4 *",
+        None,
+        None,
+        &mut engine,
+        &Book::load(),
+        15,
+        &Model::default(),
+    )
+    .unwrap_err();
     assert_eq!(error, format!("no lines in the engine answer: {START_FEN}"));
 }
 
@@ -456,12 +475,12 @@ fn test_classify_checks_the_engine_answers() {
         white: None,
         black: None,
     };
-    let error = classify(&game, &evals[..1], no_elo).unwrap_err();
+    let error = classify(&game, &evals[..1], no_elo, &Model::default()).unwrap_err();
     assert_eq!(error, "expected 2 engine answers, got 1");
     for (i, fen) in [(0, START_FEN), (1, after_e4)] {
         let mut evals = evals.clone();
         evals[i].clear();
-        let error = classify(&game, &evals, no_elo).unwrap_err();
+        let error = classify(&game, &evals, no_elo, &Model::default()).unwrap_err();
         assert_eq!(error, format!("no lines in the engine answer: {fen}"));
     }
 }
@@ -524,12 +543,13 @@ fn test_classify_ply_matches_classify() {
         white: game.white_elo,
         black: game.black_elo,
     };
-    let whole = classify(&game, &evals, real_elo).unwrap();
+    let whole = classify(&game, &evals, real_elo, &Model::default()).unwrap();
 
     let mut moves = Vec::new();
     let mut carry = Carry::default();
     for i in 0..game.plies.len() {
-        let (m, next) = classify_ply(&game, i, &evals[i], &evals[i + 1], carry).unwrap();
+        let (m, next) =
+            classify_ply(&game, i, &evals[i], &evals[i + 1], carry, &Model::default()).unwrap();
         moves.push(m);
         carry = next;
     }
@@ -550,7 +570,7 @@ fn test_classify_ply_empty_answer_is_an_error() {
         (&[][..], &evals[1][..], START_FEN),
         (&evals[0], &[], after_e4),
     ] {
-        let error = classify_ply(&game, 0, before, after, carry).err();
+        let error = classify_ply(&game, 0, before, after, carry, &Model::default()).err();
         assert_eq!(error, Some(format!("no lines in the engine answer: {fen}")));
     }
 }
@@ -563,7 +583,16 @@ fn test_unreadable_best_move_is_an_error() {
         pv: vec!["e2e5".into()],
     };
     let mut engine = scripted().with_answer(START_FEN, vec![line]);
-    let error = analyze_pgn("1. e4 *", None, None, &mut engine, &Book::load(), 15).unwrap_err();
+    let error = analyze_pgn(
+        "1. e4 *",
+        None,
+        None,
+        &mut engine,
+        &Book::load(),
+        15,
+        &Model::default(),
+    )
+    .unwrap_err();
     assert_eq!(error, format!("unreadable best move e2e5 in {START_FEN}"));
 }
 

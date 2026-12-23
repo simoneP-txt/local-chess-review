@@ -6,6 +6,7 @@ use std::{env, fs};
 
 use review_core::analyze_pgn;
 use review_core::compare::first_difference;
+use review_core::model::Model;
 use review_core::openings::Book;
 use review_core::replay::ReplayEngine;
 use serde_json::Value;
@@ -80,7 +81,15 @@ fn replay(fixtures: &Path, out: &Path, id: &str, book: &Book) -> Result<Option<S
     let pgn = read(format!("{id}.pgn"))?;
     let (mut engine, depth) = ReplayEngine::from_json(&read(format!("{id}.engine.json"))?)
         .map_err(|e| format!("{id}.engine.json: {e}"))?;
-    let analysis = analyze_pgn(&pgn, None, None, &mut engine, book, depth)?;
+    let analysis = analyze_pgn(
+        &pgn,
+        None,
+        None,
+        &mut engine,
+        book,
+        depth,
+        &Model::default(),
+    )?;
     let written = out.join(format!("{id}.analysis.json"));
     let text = serde_json::to_string_pretty(&analysis).map_err(|e| e.to_string())?;
     fs::create_dir_all(out)

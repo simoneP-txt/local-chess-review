@@ -1,6 +1,7 @@
 use shakmaty::{Chess, Color, Position, Role};
 
 use crate::engine::Score;
+use crate::model::Model;
 
 // Classification thresholds on the Win Probability drop (0..1), Expected Points Model;
 // a drop of MISTAKE_MAX or more is a blunder.
@@ -120,16 +121,16 @@ pub fn detect_phase(board_before: &Chess, ply: u32) -> &'static str {
     }
 }
 
-pub fn classify_standard(wp_drop: f64, is_best: bool) -> &'static str {
+pub fn classify_standard(wp_drop: f64, is_best: bool, model: &Model) -> &'static str {
     if is_best || wp_drop <= 0.0 {
         "best"
-    } else if wp_drop < EXCELLENT_MAX {
+    } else if wp_drop < model.excellent_max {
         "excellent"
-    } else if wp_drop < GOOD_MAX {
+    } else if wp_drop < model.good_max {
         "good"
-    } else if wp_drop < INACCURACY_MAX {
+    } else if wp_drop < model.inaccuracy_max {
         "inaccuracy"
-    } else if wp_drop < MISTAKE_MAX {
+    } else if wp_drop < model.mistake_max {
         "mistake"
     } else {
         "blunder"
