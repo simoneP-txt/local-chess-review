@@ -86,27 +86,22 @@ pub fn is_brilliant(
     sacrifice_balance(board_before, played) <= model.brilliant_see_max
 }
 
-/// Great, checked only when the move is not Brilliant: (a) a turnaround after an opponent's
-/// mistake, or (b) the only saving move.
+/// Great, checked only when the move is not Brilliant: the only saving move, on line 1 with a 2nd
+/// line at least great_only_2nd_drop below, in a position the mover is not losing (WP after at
+/// least great_wp_floor) nor already winning (WP before at most great_wp_ceiling). A recapture
+/// is no Great.
 pub fn is_great_move(
     is_best: bool,
-    base_class: &str,
     wp_before: f64,
     wp_after: f64,
     second_best_wp: Option<f64>,
-    wp_before_opponent_move: Option<f64>,
+    recapture: bool,
     model: &Model,
 ) -> bool {
-    if let Some(before_opponent) = wp_before_opponent_move
-        && second_best_wp.is_some()
-        && before_opponent < model.great_turnaround_from
-        // without an opponent mistake the jump over 0.50 is search noise
-        && wp_before - before_opponent >= model.inaccuracy_max
-        && wp_after > model.great_turnaround_to
-        && matches!(base_class, "best" | "excellent")
-    {
-        return true;
-    }
     // wp_before is the best line, from the same search as second_best_wp
-    is_best && second_best_wp.is_some_and(|second| wp_before - second >= model.great_only_2nd_drop)
+    is_best
+        && !recapture
+        && second_best_wp.is_some_and(|second| wp_before - second >= model.great_only_2nd_drop)
+        && wp_after >= model.great_wp_floor
+        && wp_before <= model.great_wp_ceiling
 }

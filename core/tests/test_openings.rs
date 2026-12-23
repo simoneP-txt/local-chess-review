@@ -271,8 +271,8 @@ fn test_analyze_great_in_theory_keeps_the_book_going() {
         ("1. e4 e5 2. Nf3", &["book", "great", "book"]),
     ];
     for (line, expected) in cases {
-        // Python stubs is_great_move; here line 2 after 1. e4 makes 1... e5 Great by rule (b),
-        // 0.5092 - 0.2489 >= 0.20, and not Brilliant: wp_after 0.4908 < 0.55
+        // Python stubs is_great_move; here line 2 after 1. e4 makes 1... e5 Great as the only saving
+        // move, 0.5092 - 0.2489 >= 0.10, and not Brilliant: wp_after 0.4908 < 0.55
         let mut engine = scripted().with_answer(
             AFTER_E4,
             vec![

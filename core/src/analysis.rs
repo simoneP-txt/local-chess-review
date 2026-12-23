@@ -79,10 +79,9 @@ pub struct Analysis {
     pub start_fen: String,
 }
 
-/// What ply i needs from the plies before it (Great (a) and Miss read the previous move).
+/// What ply i needs from the plies before it (Miss reads the previous move).
 #[derive(Clone, Copy, Default)]
 pub struct Carry {
-    pub wp_before_opponent_move: Option<f64>,
     /// The WP drop of the previous move, 0 when it was on line 1.
     pub opponent_drop: f64,
 }
@@ -238,6 +237,11 @@ pub fn classify_ply(
     let see_played = static_exchange_evaluation(&ply.before, ply.played);
 
     let base_class = classify_standard(wp_drop, is_best, model);
+    // a capture on the square the opponent's last move captured on (or landed on, en passant)
+    let recapture = i > 0 && {
+        let previous = game.plies[i - 1].played;
+        previous.is_capture() && ply.played.is_capture() && ply.played.to() == previous.to()
+    };
 
     // ===== ASSIGNMENT HIERARCHY =====
     // Forced (the only legal move) > Brilliant > Great > Book (except a base mistake or blunder:
@@ -258,11 +262,10 @@ pub fn classify_ply(
         "brilliant"
     } else if is_great_move(
         is_best,
-        base_class,
         wp_before_best,
         wp_after,
         second_best_wp,
-        carry.wp_before_opponent_move,
+        recapture,
         model,
     ) {
         "great"
@@ -277,14 +280,6 @@ pub fn classify_ply(
         base_class
     };
     let carry = Carry {
-        // The next mover's WP in this BEFORE position, unrounded, for its Great (a).
-        // A line-1 move is no error, even if the next search sees it worse (horizon effect).
-        wp_before_opponent_move: if is_best {
-            None
-        } else {
-            let k_next = classification_k(model, real_elo, !color_to_move);
-            Some(1.0 - score_to_wp(score_best, color_to_move, color_to_move, k_next))
-        },
         // Unrounded, as the Miss rule compares it; 0 on line 1, so a line-1 move never counts.
         opponent_drop: if is_best { 0.0 } else { wp_drop },
     };

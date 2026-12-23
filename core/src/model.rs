@@ -1,11 +1,10 @@
 //! The numbers of the classification: thresholds on the WP drop, the Great and the Brilliant
-//! rules, the WP slope by rating and the cost of a mate that moves. The thresholds and rules default
-//! to the Phase 1 constants of scoring.rs; the rating curve, the mate rule and the miss rule default
-//! to the Phase 3 calibration. A JSON file overrides them.
+//! rules, the WP slope by rating and the cost of a mate that moves. The thresholds and the
+//! Brilliant rule default to the Phase 1 constants of scoring.rs; the Great rule, the rating curve,
+//! the mate rule and the miss rule default to the Phase 3 calibration. A JSON file overrides them.
 use crate::scoring::{
     BRILLIANT_2ND_GAP, BRILLIANT_SEE_MAX, BRILLIANT_TOLERANCE, BRILLIANT_WP_CEILING,
-    BRILLIANT_WP_FLOOR, EXCELLENT_MAX, GOOD_MAX, GREAT_ONLY_2ND_DROP, GREAT_TURNAROUND_FROM,
-    GREAT_TURNAROUND_TO, INACCURACY_MAX, MISTAKE_MAX,
+    BRILLIANT_WP_FLOOR, EXCELLENT_MAX, GOOD_MAX, INACCURACY_MAX, MISTAKE_MAX,
 };
 
 #[derive(Clone, Debug, PartialEq, serde::Deserialize)]
@@ -15,9 +14,13 @@ pub struct Model {
     pub good_max: f64,
     pub inaccuracy_max: f64,
     pub mistake_max: f64,
-    pub great_turnaround_from: f64,
-    pub great_turnaround_to: f64,
+    /// The 2nd-best move would drop WP by at least this: the only saving move.
     pub great_only_2nd_drop: f64,
+    /// The WP of the mover after its move must reach this: finding the least bad move of a lost
+    /// position is no Great.
+    pub great_wp_floor: f64,
+    /// The WP of the mover before its move must stay at or below this: no Great in a won position.
+    pub great_wp_ceiling: f64,
     pub brilliant_wp_floor: f64,
     pub brilliant_wp_ceiling: f64,
     pub brilliant_tolerance: f64,
@@ -59,9 +62,10 @@ impl Default for Model {
             good_max: GOOD_MAX,
             inaccuracy_max: INACCURACY_MAX,
             mistake_max: MISTAKE_MAX,
-            great_turnaround_from: GREAT_TURNAROUND_FROM,
-            great_turnaround_to: GREAT_TURNAROUND_TO,
-            great_only_2nd_drop: GREAT_ONLY_2ND_DROP,
+            // calibrated in Phase 3
+            great_only_2nd_drop: 0.10,
+            great_wp_floor: 0.40,
+            great_wp_ceiling: 0.90,
             brilliant_wp_floor: BRILLIANT_WP_FLOOR,
             brilliant_wp_ceiling: BRILLIANT_WP_CEILING,
             brilliant_tolerance: BRILLIANT_TOLERANCE,

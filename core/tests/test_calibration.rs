@@ -10,9 +10,10 @@ use review_core::model::{Model, RatingSource};
 use review_core::openings::Book;
 use review_core::scoring::{
     BRILLIANT_2ND_GAP, BRILLIANT_SEE_MAX, BRILLIANT_TOLERANCE, BRILLIANT_WP_CEILING,
-    BRILLIANT_WP_FLOOR, EXCELLENT_MAX, GOOD_MAX, GREAT_ONLY_2ND_DROP, GREAT_TURNAROUND_FROM,
-    GREAT_TURNAROUND_TO, INACCURACY_MAX, MISTAKE_MAX, WP_K, classification_k, mate_moves_lost,
+    BRILLIANT_WP_FLOOR, EXCELLENT_MAX, GOOD_MAX, INACCURACY_MAX, MISTAKE_MAX, WP_K,
+    classification_k, mate_moves_lost,
 };
+use review_core::special::is_great_move;
 use shakmaty::{Chess, Color};
 
 #[test]
@@ -22,14 +23,19 @@ fn test_model_default_is_phase_1() {
     assert_eq!(model.good_max, GOOD_MAX);
     assert_eq!(model.inaccuracy_max, INACCURACY_MAX);
     assert_eq!(model.mistake_max, MISTAKE_MAX);
-    assert_eq!(model.great_turnaround_from, GREAT_TURNAROUND_FROM);
-    assert_eq!(model.great_turnaround_to, GREAT_TURNAROUND_TO);
-    assert_eq!(model.great_only_2nd_drop, GREAT_ONLY_2ND_DROP);
     assert_eq!(model.brilliant_wp_floor, BRILLIANT_WP_FLOOR);
     assert_eq!(model.brilliant_wp_ceiling, BRILLIANT_WP_CEILING);
     assert_eq!(model.brilliant_tolerance, BRILLIANT_TOLERANCE);
     assert_eq!(model.brilliant_see_max, BRILLIANT_SEE_MAX);
     assert_eq!(model.brilliant_2nd_gap, BRILLIANT_2ND_GAP);
+}
+
+#[test]
+fn test_model_default_great() {
+    let model = Model::default();
+    assert_eq!(model.great_only_2nd_drop, 0.10);
+    assert_eq!(model.great_wp_floor, 0.40);
+    assert_eq!(model.great_wp_ceiling, 0.90);
 }
 
 #[test]
@@ -278,44 +284,130 @@ fn test_bar_and_series_ignore_rating() {
     );
 }
 
-/// Scores [100, 100, -100] from the side to move of each position: 1. c8=N is not line 1 and
-/// Black's Kg8 is line 1 (the knight case of test_analyzer).
-fn knight_turnaround() -> ScriptedEngine<impl FnMut(&Chess) -> i32> {
-    let mut scores = [100, 100, -100].into_iter();
-    scripted_with(move |_| scores.next().unwrap()).with_lines(&[
-        ("7k/2P5/8/8/8/6q1/8/7K w - - 0 1", &["c7c8q", "c7c8r"]),
-        ("2N4k/8/8/8/8/6q1/8/7K b - - 0 1", &["h8g8", "h8h7"]),
-        ("2N3k1/8/8/8/8/6q1/8/7K w - - 1 2", &["c8e7", "c8a7"]),
-    ])
+/// Line 1 plays `first` at +50 and line 2 `second` at -250, from the side to move.
+fn two_lines(first: &str, second: &str) -> Vec<Line> {
+    vec![
+        Line {
+            score: Score::Cp(50),
+            pv: vec![first.to_string()],
+        },
+        Line {
+            score: Score::Cp(-250),
+            pv: vec![second.to_string()],
+        },
+    ]
 }
 
 #[test]
-fn test_turnaround_reads_the_curve_of_the_mover() {
-    let pgn = format!(
-        "{}1. c8=N Kg8 *\n",
-        "[SetUp \"1\"]\n[FEN \"7k/2P5/8/8/8/6q1/8/7K w - - 0 1\"]\n\n"
-    );
-    let classes = |analysis: Analysis| -> Vec<&'static str> {
-        analysis.moves.iter().map(|m| m.classification).collect()
+fn test_great_floor_and_ceiling() {
+    // (is_best, WP before, WP after, 2nd line, recaptured, expected): one row per condition
+    let cases = [
+        (true, 0.6, 0.6, Some(0.51), false, false), // 2nd line 0.09 below
+        (true, 0.6, 0.6, Some(0.49), false, true),  // 2nd line 0.11 below
+        (true, 0.6, 0.39, Some(0.4), false, false), // WP after 0.39 is below the floor
+        (true, 0.6, 0.40, Some(0.4), false, true),  // on the floor
+        (true, 0.6, 0.41, Some(0.4), false, true),
+        (true, 0.91, 0.6, Some(0.5), false, false), // already won
+        (true, 0.90, 0.6, Some(0.5), false, true),  // on the ceiling
+        (true, 0.89, 0.6, Some(0.5), false, true),
+        (false, 0.6, 0.6, Some(0.4), false, false), // not line 1
+        (true, 0.6, 0.6, None, false, false),       // no 2nd line
+        (true, 0.6, 0.6, Some(0.4), true, false),   // a recapture
+        (true, 0.6, 0.6, Some(0.4), false, true),
+    ];
+    for (is_best, before, after, second, recapture, expected) in cases {
+        assert_eq!(
+            is_great_move(is_best, before, after, second, recapture, &Model::default()),
+            expected,
+            "{is_best} {before} {after} {second:?} {recapture}"
+        );
+    }
+}
+
+/// 1. Kg2 Bd4 captures nothing: the bishop only arrives on d4, so 2. Rxd4 takes it there and is no
+/// recapture.
+const QUIET_ARRIVAL: &str =
+    "[SetUp \"1\"]\n[FEN \"4k3/8/1b6/8/8/8/7p/3R3K w - - 0 1\"]\n\n1. Kg2 Bd4 2. Rxd4 *\n";
+
+fn quiet_arrival_engine() -> ScriptedEngine<impl FnMut(&Chess) -> i32> {
+    scripted_with(|_| 0).with_answer(
+        "4k3/8/8/8/3b4/8/6Kp/3R4 w - - 2 2",
+        two_lines("d1d4", "g2h2"),
+    )
+}
+
+#[test]
+fn test_great_reads_the_model() {
+    // Rxd4 is Great with the defaults; each field moved past the position moves it out
+    let class_with = |model: Model| {
+        let analysis = analyze_rated(
+            QUIET_ARRIVAL,
+            None,
+            None,
+            &mut quiet_arrival_engine(),
+            &model,
+        );
+        analysis.moves[2].classification
     };
-    let plain = analyze_rated(&pgn, None, None, &mut knight_turnaround(), &steep());
-    assert_eq!(classes(plain), ["mistake", "best"]);
-    // White's 1000 makes c8=N a mistake; Black's 2600 makes the curve after 1. c8=N steep enough
-    // for the Great, while the White curve would read 0.438 and no Great
-    let rated = analyze_rated(
-        &pgn,
-        Some(1000),
-        Some(2600),
-        &mut knight_turnaround(),
-        &steep(),
+    assert_eq!(class_with(Model::default()), "great");
+    // the 2nd line is 0.26 below
+    let gap = Model {
+        great_only_2nd_drop: 0.30,
+        ..Model::default()
+    };
+    assert_eq!(class_with(gap), "best");
+    // WP after 0.50
+    let floor = Model {
+        great_wp_floor: 0.55,
+        ..Model::default()
+    };
+    assert_eq!(class_with(floor), "best");
+    // WP before 0.546
+    let ceiling = Model {
+        great_wp_ceiling: 0.50,
+        ..Model::default()
+    };
+    assert_eq!(class_with(ceiling), "best");
+}
+
+#[test]
+fn test_recapture_is_not_great() {
+    // 1. Kg2 Bxd4 2. Rxd4: the rook takes back on d4, the 2nd line (Kxh2) is 0.26 below
+    let recapture =
+        "[SetUp \"1\"]\n[FEN \"4k3/8/1b6/8/3N4/8/7p/3R3K w - - 0 1\"]\n\n1. Kg2 Bxd4 2. Rxd4 *\n";
+    let engine = |first: &str, second: &str| {
+        scripted_with(|_| 0).with_answer(
+            "4k3/8/8/8/3b4/8/6Kp/3R4 w - - 0 2",
+            two_lines(first, second),
+        )
+    };
+    let class_of = |pgn: &str, engine: &mut dyn Engine| {
+        analyze_rated(pgn, None, None, engine, &Model::default()).moves[2].classification
+    };
+    assert_eq!(class_of(recapture, &mut engine("d1d4", "g2h2")), "best");
+    // same position, but line 1 is a capture on another square (the king takes on h2): Great
+    let other_square =
+        "[SetUp \"1\"]\n[FEN \"4k3/8/1b6/8/3N4/8/7p/3R3K w - - 0 1\"]\n\n1. Kg2 Bxd4 2. Kxh2 *\n";
+    assert_eq!(class_of(other_square, &mut engine("g2h2", "d1d4")), "great");
+    // the opponent's move is no capture: taking the bishop on d4 is no recapture
+    assert_eq!(
+        class_of(QUIET_ARRIVAL, &mut quiet_arrival_engine()),
+        "great"
     );
-    assert_eq!(classes(rated), ["mistake", "great"]);
+    // en passant lands on e3, and the pawn on f2 takes back there
+    let en_passant =
+        "[SetUp \"1\"]\n[FEN \"4k3/8/8/8/3p4/8/4PP2/4K3 w - - 0 1\"]\n\n1. e4 dxe3 2. fxe3 *\n";
+    let mut en_passant_engine = scripted_with(|_| 0).with_answer(
+        "4k3/8/8/8/8/4p3/5P2/4K3 w - - 0 2",
+        two_lines("f2e3", "e1e2"),
+    );
+    assert_eq!(class_of(en_passant, &mut en_passant_engine), "best");
 }
 
 #[test]
 fn test_only_saving_move_reads_the_curve_of_the_mover() {
-    // 1. c8=Q+ is best, and line 2 (c8=R) is 200 cp down: the gap is 0.176 on WP_K and 0.280 at
-    // White's 2600, above GREAT_ONLY_2ND_DROP (0.20)
+    // 1. c8=Q+ is best, and line 2 (c8=R) is 80 cp down: the gap is 0.073 on WP_K, below
+    // great_only_2nd_drop (0.10), and 0.124 at White's 2600, above it
     let fen = "7k/2P5/8/8/8/6q1/8/7K w - - 0 1";
     let pgn = format!("[SetUp \"1\"]\n[FEN \"{fen}\"]\n\n1. c8=Q+ *\n");
     let engine = || {
@@ -327,7 +419,7 @@ fn test_only_saving_move_reads_the_curve_of_the_mover() {
                     pv: vec!["c7c8q".to_string()],
                 },
                 Line {
-                    score: Score::Cp(-200),
+                    score: Score::Cp(-80),
                     pv: vec!["c7c8r".to_string()],
                 },
             ],

@@ -14,12 +14,6 @@ pub const MISTAKE_MAX: f64 = 0.20;
 /// Lichess sigmoid coefficient cp -> WP.
 pub const WP_K: f64 = 0.00368208;
 
-/// The mover's WP before the opponent's last move below this: it was losing.
-pub const GREAT_TURNAROUND_FROM: f64 = 0.40;
-pub const GREAT_TURNAROUND_TO: f64 = 0.50;
-/// The 2nd-best move would drop WP by at least this: the only saving move.
-pub const GREAT_ONLY_2ND_DROP: f64 = 0.20;
-
 pub const PV_PLIES_TO_KEEP: usize = 6;
 
 /// Per-move cap on cp loss, so one mate does not dominate the ACPL.

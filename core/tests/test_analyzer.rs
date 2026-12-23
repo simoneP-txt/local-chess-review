@@ -192,52 +192,6 @@ fn test_see_keeps_loss_limiting_recapture() {
     }
 }
 
-#[test]
-fn test_is_great_move() {
-    // (is_best, base, before, after, second, before_opponent, expected)
-    let cases = [
-        // (a): before_opponent is the mover's WP before the opponent's last move
-        (false, "best", 0.6, 0.6, Some(0.55), Some(0.35), true),
-        (false, "excellent", 0.61, 0.6, Some(0.55), Some(0.35), true),
-        (false, "best", 0.6, 0.6, Some(0.55), Some(0.45), false),
-        (false, "best", 0.6, 0.6, Some(0.55), Some(0.40), false),
-        (false, "best", 0.5, 0.5, Some(0.45), Some(0.35), false),
-        (false, "good", 0.63, 0.6, Some(0.55), Some(0.35), false),
-        (false, "best", 0.6, 0.6, Some(0.55), None, false), // first move of the game
-        // the opponent did not err: 0.51 is search noise
-        (false, "best", 0.39, 0.51, Some(0.35), Some(0.39), false),
-        // the opponent gave away 0.09: an inaccuracy, not a mistake
-        (false, "best", 0.44, 0.51, Some(0.40), Some(0.35), false),
-        // just above 0.10: 0.45 - 0.35 is 0.10000000000000003, so this row does not tell >= from >
-        (false, "best", 0.45, 0.51, Some(0.40), Some(0.35), true),
-        // only legal move, always line 1: no choice to praise
-        (true, "best", 0.6, 0.6, None, Some(0.35), false),
-        // (b): the only saving move
-        (true, "best", 0.6, 0.6, Some(0.39), None, true),
-        (true, "best", 0.6, 0.6, Some(0.41), None, false),
-        (false, "best", 0.6, 0.6, Some(0.30), None, false),
-        (true, "best", 0.6, 0.6, None, None, false),
-        // 2nd line 0.10 below the best line; wp_after plays no part
-        (true, "best", 0.5, 0.75, Some(0.4), None, false),
-        (true, "best", 0.65, 0.6, Some(0.44), None, true), // 2nd line 0.21 below the best line
-    ];
-    for (is_best, base, before, after, second, before_opponent, expected) in cases {
-        assert_eq!(
-            is_great_move(
-                is_best,
-                base,
-                before,
-                after,
-                second,
-                before_opponent,
-                &Model::default()
-            ),
-            expected,
-            "{is_best} {base} {before} {after} {second:?} {before_opponent:?}"
-        );
-    }
-}
-
 const SAC: (&str, &str) = ("4k3/8/3p4/8/8/5N2/8/4K3 w - - 0 1", "f3e5"); // knight sacrifice, SEE -3
 // the queen stays en prise to c5
 const QUEEN_EN_PRISE: (&str, &str) = ("4k3/8/8/2p5/3Q4/8/8/1N2K3 w - - 0 1", "b1c3");
@@ -496,7 +450,7 @@ fn test_analyze_reuses_after_eval_as_next_before() {
 }
 
 #[test]
-fn test_analyze_great_turnaround_after_the_opponent_blunder() {
+fn test_analyze_turnaround_after_the_opponent_blunder() {
     // side to move, P0-P4: White +200 until 2. Nd6?? hands it to Black
     let mut scores = [200, -200, 200, 200, -200].into_iter();
     let mut engine = scripted_with(|_| scores.next().unwrap()).with_lines(&[
@@ -508,8 +462,9 @@ fn test_analyze_great_turnaround_after_the_opponent_blunder() {
     ]);
     let pgn = format!("{OFF_THEORY}1. c8=N Qg4 2. Nd6 Kg8 *\n");
     let moves = analyze(&pgn, &mut engine).moves;
-    // 1. c8=N keeps 0.68 but has no move before it; 1... Qg4 stays at 0.32; 2... Kg8 goes from 0.32 to 0.68
-    assert_eq!(classes(&moves), ["best", "best", "blunder", "great"]);
+    // 1. c8=N keeps 0.68 but has no move before it; 1... Qg4 stays at 0.32; 2... Kg8 goes from 0.32 to 0.68.
+    // A turnaround alone is no Great: both lines of 2... Kg8 score alike, so no 2nd line is 0.10 below
+    assert_eq!(classes(&moves), ["best", "best", "blunder", "best"]);
     // Review Focus 2: the best move is a promotion
     assert_eq!(
         (
@@ -518,37 +473,6 @@ fn test_analyze_great_turnaround_after_the_opponent_blunder() {
         ),
         ("c7c8q", "c8=Q+")
     );
-}
-
-#[test]
-fn test_analyze_no_great_turnaround_after_an_opponent_line_one() {
-    let classes_of = |movetext: &str, lines: &[(&str, &[&str])]| {
-        // side to move, P0-P2: Black goes 0.35, 0.47, then 0.55 after its reply
-        let mut scores = [168, -33, -54].into_iter();
-        let mut engine = scripted_with(|_| scores.next().unwrap()).with_lines(lines);
-        classes(&analyze(&format!("{OFF_THEORY}{movetext}"), &mut engine).moves)
-    };
-
-    // c8=Q is the first legal move, so line 1: only the next search gives Black the 0.12 (horizon effect)
-    let queen = classes_of(
-        "1. c8=Q+ Kh7 *\n",
-        &[
-            ("7k/2P5/8/8/8/6q1/8/7K w - - 0 1", &["c7c8q", "c7c8r"]),
-            ("2Q4k/8/8/8/8/6q1/8/7K b - - 0 1", &["h8h7", "h8g7"]),
-            ("2Q5/7k/8/8/8/6q1/8/7K w - - 1 2", &["c8h8", "c8g8"]),
-        ],
-    );
-    assert_eq!(queen, ["best", "best"]);
-    // same scores, but c8=N is not line 1: a real mistake, and the reply punishes it
-    let knight = classes_of(
-        "1. c8=N Kg8 *\n",
-        &[
-            ("7k/2P5/8/8/8/6q1/8/7K w - - 0 1", &["c7c8q", "c7c8r"]),
-            ("2N4k/8/8/8/8/6q1/8/7K b - - 0 1", &["h8g8", "h8h7"]),
-            ("2N3k1/8/8/8/8/6q1/8/7K w - - 1 2", &["c8e7", "c8a7"]),
-        ],
-    );
-    assert_eq!(knight, ["mistake", "great"]);
 }
 
 #[test]

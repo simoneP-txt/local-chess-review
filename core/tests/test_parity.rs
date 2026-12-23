@@ -530,8 +530,8 @@ fn test_engine_requests_carry_start_fen_and_moves() {
 
 #[test]
 fn test_classify_ply_matches_classify() {
-    // ply by ply with the returned Carry, then summarize: the mini game has Great, Miss and
-    // blunders, so a Carry that drops the previous move shows here
+    // ply by ply with the returned Carry, then summarize: the mini game has Miss and blunders,
+    // so a Carry that drops the previous move shows here
     let data = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests")
         .join("data");

@@ -225,7 +225,7 @@
    "wp_white_after": 0.5368,
    "wp_drop": 0.0,
    "cp_loss": 0,
-   "classification": "great",
+   "classification": "book",
    "is_best": false,
    "phase": "opening",
    "see_played": 0,
@@ -326,7 +326,7 @@
    "wp_white_after": 0.477,
    "wp_drop": 0.0045,
    "cp_loss": 5,
-   "classification": "great",
+   "classification": "book",
    "is_best": false,
    "phase": "opening",
    "see_played": 1,
@@ -521,7 +521,7 @@
    "wp_white_after": 0.4632,
    "wp_drop": 0.0,
    "cp_loss": 0,
-   "classification": "great",
+   "classification": "best",
    "is_best": false,
    "phase": "opening",
    "see_played": 3,
@@ -620,7 +620,7 @@
    "wp_white_after": 0.523,
    "wp_drop": 0.0046,
    "cp_loss": 5,
-   "classification": "great",
+   "classification": "excellent",
    "is_best": false,
    "phase": "opening",
    "see_played": 0,
@@ -815,7 +815,7 @@
   {
    "ply": 7,
    "wp_white": 53.7,
-   "classification": "great",
+   "classification": "book",
    "color": "white"
   },
   {
@@ -833,7 +833,7 @@
   {
    "ply": 10,
    "wp_white": 47.7,
-   "classification": "great",
+   "classification": "book",
    "color": "black"
   },
   {
@@ -869,7 +869,7 @@
   {
    "ply": 16,
    "wp_white": 46.3,
-   "classification": "great",
+   "classification": "best",
    "color": "black"
   },
   {
@@ -887,7 +887,7 @@
   {
    "ply": 19,
    "wp_white": 52.3,
-   "classification": "great",
+   "classification": "excellent",
    "color": "white"
   },
   {
@@ -917,21 +917,20 @@
  ],
  "move_counts": {
   "white": {
-   "book": 2,
+   "book": 3,
    "blunder": 1,
-   "great": 2,
    "mistake": 2,
    "best": 2,
    "miss": 2,
-   "forced": 1
+   "forced": 1,
+   "excellent": 1
   },
   "black": {
    "mistake": 3,
-   "book": 2,
+   "book": 3,
    "miss": 2,
-   "great": 2,
    "blunder": 1,
-   "best": 1
+   "best": 2
   }
  },
  "phases": {
