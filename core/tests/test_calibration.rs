@@ -11,7 +11,7 @@ use review_core::openings::Book;
 use review_core::scoring::{
     BRILLIANT_2ND_GAP, BRILLIANT_SEE_MAX, BRILLIANT_TOLERANCE, BRILLIANT_WP_CEILING,
     BRILLIANT_WP_FLOOR, EXCELLENT_MAX, GOOD_MAX, GREAT_ONLY_2ND_DROP, GREAT_TURNAROUND_FROM,
-    GREAT_TURNAROUND_TO, INACCURACY_MAX, MISTAKE_MAX, WP_K, classification_k,
+    GREAT_TURNAROUND_TO, INACCURACY_MAX, MISTAKE_MAX, WP_K, classification_k, mate_moves_lost,
 };
 use shakmaty::{Chess, Color};
 
@@ -30,6 +30,13 @@ fn test_model_default_is_phase_1() {
     assert_eq!(model.brilliant_tolerance, BRILLIANT_TOLERANCE);
     assert_eq!(model.brilliant_see_max, BRILLIANT_SEE_MAX);
     assert_eq!(model.brilliant_2nd_gap, BRILLIANT_2ND_GAP);
+}
+
+#[test]
+fn test_model_default_mate_stretch() {
+    let model = Model::default();
+    assert_eq!(model.mate_stretch, 1);
+    assert_eq!(model.mate_stretch_drop, 0.01);
 }
 
 #[test]
@@ -334,4 +341,177 @@ fn test_only_saving_move_reads_the_curve_of_the_mover() {
     assert_eq!(class_at(Some(2600), None), "great");
     // Black's rating does not move the curve of White's move
     assert_eq!(class_at(None, Some(2600)), "best");
+}
+
+#[test]
+fn test_mate_moves_lost() {
+    // (the mover's score before, the opponent's score after): mate in n, mate in m
+    let lost = |before, after| mate_moves_lost(Score::Mate(before), Score::Mate(after));
+    assert_eq!(lost(5, -4), Some(0));
+    assert_eq!(lost(5, -5), Some(1));
+    assert_eq!(lost(5, -8), Some(4));
+    assert_eq!(lost(1, 0), Some(0));
+    assert_eq!(lost(3, -1), Some(-1)); // a shorter mate is no loss
+    assert_eq!(lost(-5, 5), Some(0));
+    assert_eq!(lost(-5, 4), Some(1));
+    assert_eq!(lost(-1, 1), Some(0));
+    assert_eq!(lost(-3, 5), Some(-2));
+    // the mate changes hands, or a centipawn score is on one side
+    assert_eq!(lost(3, 2), None);
+    assert_eq!(lost(-3, -2), None);
+    assert_eq!(mate_moves_lost(Score::Cp(30), Score::Mate(-5)), None);
+    assert_eq!(mate_moves_lost(Score::Mate(5), Score::Cp(-30)), None);
+}
+
+/// The position of the knight move: 1. c8=N, a mate in 5 for White; line 1 is c8=Q (c7c8q).
+const KNIGHT_PGN: &str = "[SetUp \"1\"]\n[FEN \"7k/2P5/8/8/8/6q1/8/7K w - - 0 1\"]\n\n1. c8=N *\n";
+const QUEEN_PGN: &str = "[SetUp \"1\"]\n[FEN \"7k/2P5/8/8/8/6q1/8/7K w - - 0 1\"]\n\n1. c8=Q+ *\n";
+
+/// Scores of the searches: (FEN, the line 1 moves, score from the side to move).
+fn answers(rows: &[(&str, &[&str], Score)]) -> ScriptedEngine<fn(&Chess) -> i32> {
+    let no_cp: fn(&Chess) -> i32 = |_| 0;
+    rows.iter()
+        .fold(scripted_with(no_cp), |engine, (fen, pv, score)| {
+            let pv = pv.iter().map(|m| m.to_string()).collect();
+            engine.with_answer(fen, vec![Line { score: *score, pv }])
+        })
+}
+
+/// Searches of the knight game: before 1. c8=N and after it.
+fn knight_mate(before: Score, after: Score) -> ScriptedEngine<fn(&Chess) -> i32> {
+    answers(&[
+        ("7k/2P5/8/8/8/6q1/8/7K w - - 0 1", &["c7c8q"], before),
+        ("2N4k/8/8/8/8/6q1/8/7K b - - 0 1", &[], after),
+    ])
+}
+
+/// The class and WP drop of the first move of a game.
+fn first_move(pgn: &str, engine: &mut dyn Engine, model: &Model) -> (&'static str, f64) {
+    let analysis = analyze_rated(pgn, None, None, engine, model);
+    (analysis.moves[0].classification, analysis.moves[0].wp_drop)
+}
+
+#[test]
+fn test_longer_mate_costs_a_drop() {
+    let one = Model {
+        mate_stretch: 1,
+        mate_stretch_drop: 0.01,
+        ..Model::default()
+    };
+    let two = Model {
+        mate_stretch: 2,
+        mate_stretch_drop: 0.01,
+        ..Model::default()
+    };
+    let heavy = Model {
+        mate_stretch: 1,
+        mate_stretch_drop: 0.15,
+        ..Model::default()
+    };
+    let mate_after = |after| knight_mate(Score::Mate(5), Score::Mate(after));
+    assert_eq!(
+        first_move(KNIGHT_PGN, &mut mate_after(-5), &one),
+        ("excellent", 0.01)
+    );
+    assert_eq!(
+        first_move(KNIGHT_PGN, &mut mate_after(-4), &one),
+        ("best", 0.0)
+    );
+    assert_eq!(
+        first_move(KNIGHT_PGN, &mut mate_after(-5), &two),
+        ("best", 0.0)
+    );
+    assert_eq!(
+        first_move(KNIGHT_PGN, &mut mate_after(-6), &two),
+        ("excellent", 0.01)
+    );
+    assert_eq!(
+        first_move(KNIGHT_PGN, &mut mate_after(-5), &heavy),
+        ("mistake", 0.15)
+    );
+    // on line 1 (1. c8=Q+) the class stays best, whatever the drop
+    let mut queen = answers(&[
+        (
+            "7k/2P5/8/8/8/6q1/8/7K w - - 0 1",
+            &["c7c8q"],
+            Score::Mate(5),
+        ),
+        ("2Q4k/8/8/8/8/6q1/8/7K b - - 0 1", &[], Score::Mate(-5)),
+    ]);
+    assert_eq!(first_move(QUEEN_PGN, &mut queen, &one).0, "best");
+}
+
+#[test]
+fn test_nearer_mate_costs_a_drop() {
+    let one = Model {
+        mate_stretch: 1,
+        mate_stretch_drop: 0.01,
+        ..Model::default()
+    };
+    // the mover is mated in 5; the move that brings the mate closer costs a drop
+    let mated_after = |after| knight_mate(Score::Mate(-5), Score::Mate(after));
+    assert_eq!(
+        first_move(KNIGHT_PGN, &mut mated_after(5), &one),
+        ("best", 0.0)
+    );
+    assert_eq!(
+        first_move(KNIGHT_PGN, &mut mated_after(4), &one),
+        ("excellent", 0.01)
+    );
+}
+
+#[test]
+fn test_mate_forms_stay_in_range() {
+    // the rule off (the drop of a stretch is 0, as a saturated WP gives) and the calibrated model
+    let without = Model {
+        mate_stretch_drop: 0.0,
+        ..Model::default()
+    };
+    let with = Model::default();
+    // (before, after, class without the rule, class with it), for 1. c8=N on the knight position
+    let knight: [(Score, Score, &str, &str); 7] = [
+        // the mover's own mate, one move longer than on the best line
+        (Score::Mate(5), Score::Mate(-5), "best", "excellent"),
+        // the same, two moves longer
+        (Score::Mate(5), Score::Mate(-6), "best", "excellent"),
+        // a mate lost for a centipawn score
+        (Score::Mate(5), Score::Cp(0), "blunder", "blunder"),
+        // a mate suffered, one move nearer
+        (Score::Mate(-5), Score::Mate(4), "best", "excellent"),
+        // a mate suffered after a centipawn score
+        (Score::Cp(0), Score::Mate(3), "blunder", "blunder"),
+        // the mate changes hands, the mover now suffers it
+        (Score::Mate(3), Score::Mate(2), "blunder", "blunder"),
+        // the mate changes hands the other way: the mate suffered turns into one given
+        (Score::Mate(-3), Score::Mate(-2), "best", "best"),
+    ];
+    for (before, after, without_class, with_class) in knight {
+        for (model, expected) in [(&without, without_class), (&with, with_class)] {
+            let (class, drop) = first_move(KNIGHT_PGN, &mut knight_mate(before, after), model);
+            assert_eq!(class, expected, "{before:?} {after:?}");
+            assert!(
+                (0.0..=1.0).contains(&drop),
+                "{before:?} {after:?}: drop {drop}"
+            );
+        }
+    }
+    // the mate given on the spot (1. Ra8#), and a mate found by a move that was 50 cp before
+    const RA8_PGN: &str = "[SetUp \"1\"]\n[FEN \"7k/8/6K1/8/8/8/8/R7 w - - 0 1\"]\n\n1. Ra8# *\n";
+    let ra8: [&[(&str, &[&str], Score)]; 2] = [
+        &[
+            ("7k/8/6K1/8/8/8/8/R7 w - - 0 1", &["a1a8"], Score::Mate(1)),
+            ("R6k/8/6K1/8/8/8/8/8 b - - 1 1", &[], Score::Mate(0)),
+        ],
+        &[
+            ("7k/8/6K1/8/8/8/8/R7 w - - 0 1", &["a1a8"], Score::Cp(50)),
+            ("R6k/8/6K1/8/8/8/8/8 b - - 1 1", &[], Score::Mate(0)),
+        ],
+    ];
+    for rows in ra8 {
+        for model in [&without, &with] {
+            let (class, drop) = first_move(RA8_PGN, &mut answers(rows), model);
+            assert_eq!(class, "best", "{rows:?}");
+            assert!((0.0..=1.0).contains(&drop), "{rows:?}: drop {drop}");
+        }
+    }
 }

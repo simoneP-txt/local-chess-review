@@ -13,8 +13,8 @@ use crate::model::Model;
 use crate::openings::Book;
 use crate::py::{py_round, py_round_int};
 use crate::scoring::{
-    ACPL_CP_LOSS_CAP, PV_PLIES_TO_KEEP, WP_K, classification_k, classify_standard, score_to_cp,
-    score_to_wp,
+    ACPL_CP_LOSS_CAP, PV_PLIES_TO_KEEP, WP_K, classification_k, classify_standard, mate_moves_lost,
+    score_to_cp, score_to_wp,
 };
 use crate::see::static_exchange_evaluation;
 use crate::special::{is_brilliant, is_great_move, make_comment};
@@ -224,7 +224,13 @@ pub fn classify_ply(
         .cloned()
         .collect();
 
-    let wp_drop = (wp_before_best - wp_after).max(0.0);
+    // A mate saturates the WP, so a worse distance is invisible to the difference: a move that
+    // leaves the mate at least mate_stretch moves off the best line costs mate_stretch_drop.
+    // A lost mate is not this case: it already costs its WP.
+    let wp_drop = match mate_moves_lost(score_best, score_after) {
+        Some(lost) if lost >= model.mate_stretch => model.mate_stretch_drop,
+        _ => (wp_before_best - wp_after).max(0.0),
+    };
     let cp_loss = ACPL_CP_LOSS_CAP.min((eval_before_cp - eval_after_cp).max(0));
     // 5.8.14: the played move against the first move of line 1, castling as e1g1
     let is_best = best_pv.first() == Some(&ply.uci);

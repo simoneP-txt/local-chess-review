@@ -127,6 +127,20 @@ pub fn score_to_cp(score: Score, turn: Color, pov: Color) -> i32 {
     }
 }
 
+/// How many moves worse than the best line the mate of the mover became with its move: its own mate
+/// longer, or the mate it suffers nearer. `before` is the mover's score before the move, `after` the
+/// opponent's after it. Negative when the search after sees a shorter mate. None unless one side
+/// keeps a mate across the move.
+pub fn mate_moves_lost(before: Score, after: Score) -> Option<i32> {
+    match (before, after) {
+        // the best move leaves n - 1 moves of mate; Mate(0) after it is the mate given
+        (Score::Mate(n), Score::Mate(m)) if n > 0 && m <= 0 => Some(-m - (n - 1)),
+        // the best defence leaves -n moves
+        (Score::Mate(n), Score::Mate(m)) if n < 0 && m > 0 => Some(-n - m),
+        _ => None,
+    }
+}
+
 /// Non-pawn material of both sides, for endgame detection.
 pub fn non_pawn_material_total(pos: &Chess) -> i32 {
     [Role::Knight, Role::Bishop, Role::Rook, Role::Queen]
