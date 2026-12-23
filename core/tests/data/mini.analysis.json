@@ -751,7 +751,7 @@
    "wp_white_after": 0.0351,
    "wp_drop": 0.5199,
    "cp_loss": 960,
-   "classification": "best",
+   "classification": "forced",
    "is_best": true,
    "phase": "middlegame",
    "see_played": 9,
@@ -913,7 +913,7 @@
   {
    "ply": 23,
    "wp_white": 3.5,
-   "classification": "best",
+   "classification": "forced",
    "color": "white"
   }
  ],
@@ -923,8 +923,9 @@
    "blunder": 2,
    "great": 2,
    "mistake": 2,
-   "best": 3,
-   "miss": 1
+   "best": 2,
+   "miss": 1,
+   "forced": 1
   },
   "black": {
    "mistake": 3,

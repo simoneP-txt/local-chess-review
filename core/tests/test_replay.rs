@@ -219,8 +219,9 @@ fn read_json(path: &Path) -> Value {
 }
 
 #[test]
-fn test_replay_command_matches_python_on_the_mini_game() {
-    let out = temp_dir("test_replay_command_matches_python_on_the_mini_game");
+fn test_replay_command_matches_the_stored_mini_game() {
+    // the stored file differs from the Python analysis at the last move: 12. Qxf1 is an only legal move, forced since Phase 3
+    let out = temp_dir("test_replay_command_matches_the_stored_mini_game");
     let (code, stdout, _) = run_replay(&[&data_dir(), &out]);
     assert_eq!(code, Some(0), "{stdout}");
     assert_eq!(stdout, "ok mini\n1/1 equal\n");

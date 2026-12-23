@@ -228,10 +228,12 @@ pub fn classify_ply(
     let base_class = classify_standard(wp_drop, is_best, model);
 
     // ===== ASSIGNMENT HIERARCHY =====
-    // Brilliant > Great > Book (except a base mistake or blunder: the database holds trap
-    // lines) > Miss (the opponent's previous move was a blunder and ours does not take
-    // advantage) > base class
-    let final_class = if is_brilliant(
+    // Forced (the only legal move) > Brilliant > Great > Book (except a base mistake or blunder:
+    // the database holds trap lines) > Miss (the opponent's previous move was a blunder and ours
+    // does not take advantage) > base class
+    let final_class = if ply.before.legal_moves().len() == 1 {
+        "forced"
+    } else if is_brilliant(
         &ply.before,
         ply.played,
         wp_before_best,
