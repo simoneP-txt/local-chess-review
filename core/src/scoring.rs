@@ -25,9 +25,6 @@ pub const BRILLIANT_TOLERANCE: f64 = 0.02;
 pub const ENDGAME_NONPAWN_MATERIAL: i32 = 24;
 pub const OPENING_MAX_PLY: u32 = 20;
 
-/// Performance Elo is capped at real_elo + this.
-pub const PERFORMANCE_ELO_OVERPERFORMANCE_CAP: i64 = 1500;
-
 pub fn piece_value(role: Role) -> i32 {
     match role {
         Role::Pawn => 1,

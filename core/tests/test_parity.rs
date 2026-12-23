@@ -415,15 +415,19 @@ fn test_empty_pgn() {
 }
 
 #[test]
-fn test_performance_elo_cap_does_not_overflow() {
-    // Python ints do not overflow: real_elo 2**63 - 1 leaves the pure curve
-    assert_eq!(estimate_performance_elo(50.0, Some(i64::MAX)), 350);
+fn test_performance_elo_huge_rating_does_not_overflow() {
+    // a rating of i64::MAX goes through f64 and is cut to 3500: it cannot overflow
+    assert_eq!(
+        estimate_performance_elo(50.0, Some(i64::MAX), &Model::default()),
+        3500
+    );
 }
 
 #[test]
 fn test_elo_argument_wins_over_the_header() {
     // venv, GameAnalyzer.analyze_pgn with ScriptedEngine(lambda board: 0): accuracy 100 and pure
-    // Elo 2900, so each cap binds; from the headers alone White would get 2000
+    // Elo 2900; White's blend is 0.7 * 1200 + 0.3 * 2900 + 150 = 1860, from the headers alone
+    // (500) it would be 1370
     let pgn = "[WhiteElo \"500\"]\n[BlackElo \"900\"]\n\n1. e4 e5 *\n";
     let mut engine = scripted_with(|_| 0);
     let analysis = analyze_pgn(
@@ -441,9 +445,10 @@ fn test_elo_argument_wins_over_the_header() {
         black: Some(900),
     };
     assert_eq!(analysis.real_elo, real_elo);
+    // Black: 0.7 * 900 + 0.3 * 2900 + 150 = 1650
     let performance_elo = ByColor {
-        white: 2700,
-        black: 2400,
+        white: 1860,
+        black: 1650,
     };
     assert_eq!(analysis.performance_elo, performance_elo);
 }

@@ -345,14 +345,16 @@ fn test_accuracy_to_elo() {
 #[test]
 fn test_estimate_performance_elo() {
     let cases = [
-        (98.0, Some(500), 2000), // capped at real_elo + 1500
+        // 0.7 * 500 + 0.3 * 2780 + 150 = 1334
+        (98.0, Some(500), 1334),
         (50.0, None, 350),
         (50.0, Some(0), 350),
-        (20.0, Some(2500), 133), // no floor
+        // 0.7 * 2500 + 0.3 * 133 + 150 = 1939.9: a bad game does not drop below the rating's share
+        (20.0, Some(2500), 1940),
     ];
     for (acc, real, elo) in cases {
         assert_eq!(
-            estimate_performance_elo(acc, real),
+            estimate_performance_elo(acc, real, &Model::default()),
             elo,
             "accuracy {acc}, real {real:?}"
         );

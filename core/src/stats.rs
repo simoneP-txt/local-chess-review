@@ -1,8 +1,7 @@
 use crate::ByColor;
+use crate::model::Model;
 use crate::py::{py_round, py_round_int};
-use crate::scoring::{
-    EXCELLENT_MAX, GOOD_MAX, INACCURACY_MAX, MISTAKE_MAX, PERFORMANCE_ELO_OVERPERFORMANCE_CAP,
-};
+use crate::scoring::{EXCELLENT_MAX, GOOD_MAX, INACCURACY_MAX, MISTAKE_MAX};
 
 /// Maps accuracy -> Elo, piecewise linear. The curve is calibrated so that low accuracy means
 /// a low score (50% -> 350, not 1400).
@@ -24,8 +23,8 @@ pub fn accuracy_to_elo(accuracy: f64) -> i64 {
     if accuracy <= POINTS[0].0 as f64 {
         return POINTS[0].1;
     }
-    if accuracy >= POINTS[11].0 as f64 {
-        return POINTS[11].1;
+    if accuracy >= POINTS[POINTS.len() - 1].0 as f64 {
+        return POINTS[POINTS.len() - 1].1;
     }
     for pair in POINTS.windows(2) {
         let ((x0, y0), (x1, y1)) = (pair[0], pair[1]);
@@ -34,19 +33,24 @@ pub fn accuracy_to_elo(accuracy: f64) -> i64 {
             return py_round_int(y0 as f64 + t * (y1 - y0) as f64);
         }
     }
-    POINTS[11].1
+    POINTS[POINTS.len() - 1].1
 }
 
-/// Performance Elo for the game: the accuracy curve, capped at real_elo + 1500 when real_elo is
-/// known (a 500-Elo player cannot perform 2780 in one game), no lower floor, then clamped into
-/// [100, 2900].
-pub fn estimate_performance_elo(accuracy: f64, real_elo: Option<i64>) -> i64 {
-    let mut pure = accuracy_to_elo(accuracy);
-    if let Some(real_elo) = real_elo.filter(|&elo| elo > 0) {
-        // saturating: Python ints never overflow, and near i64::MAX the cap leaves the pure curve
-        pure = pure.min(real_elo.saturating_add(PERFORMANCE_ELO_OVERPERFORMANCE_CAP));
-    }
-    pure.clamp(100, 2900)
+/// Performance Elo for the game. With a rating above 0 it is
+/// model.elo_rating_weight * real_elo + (1 - model.elo_rating_weight) * accuracy_to_elo(accuracy)
+/// + model.elo_offset; without one, the accuracy curve. The result is rounded and kept in
+/// [100, 3500]. The arithmetic is f64, so a huge rating is cut to the ceiling and cannot overflow.
+pub fn estimate_performance_elo(accuracy: f64, real_elo: Option<i64>, model: &Model) -> i64 {
+    let curve = accuracy_to_elo(accuracy) as f64;
+    let elo = match real_elo.filter(|&elo| elo > 0) {
+        Some(real_elo) => {
+            model.elo_rating_weight * real_elo as f64
+                + (1.0 - model.elo_rating_weight) * curve
+                + model.elo_offset
+        }
+        None => curve,
+    };
+    py_round_int(elo).clamp(100, 3500)
 }
 
 /// Map a phase's mean drop to a classification label.

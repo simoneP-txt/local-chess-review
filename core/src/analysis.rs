@@ -332,8 +332,8 @@ pub fn summarize(
     let accuracy = compute_accuracy(&moves, model);
     let acpl = compute_acpl(&moves);
     let performance_elo = ByColor {
-        white: estimate_performance_elo(accuracy.white, real_elo.white),
-        black: estimate_performance_elo(accuracy.black, real_elo.black),
+        white: estimate_performance_elo(accuracy.white, real_elo.white, model),
+        black: estimate_performance_elo(accuracy.black, real_elo.black, model),
     };
     let wp_series = moves
         .iter()
@@ -375,8 +375,8 @@ pub fn summarize(
     }
 }
 
-/// The analysis of the PGN's first game: the Elo arguments, or else the header values, cap the
-/// performance Elo.
+/// The analysis of the PGN's first game: the Elo arguments, or else the header values, set the
+/// classification curve and enter the performance Elo.
 pub fn analyze_pgn(
     pgn: &str,
     white_elo: Option<i64>,

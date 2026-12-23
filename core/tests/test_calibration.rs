@@ -15,6 +15,7 @@ use review_core::scoring::{
 };
 use review_core::see::sacrifice_balance;
 use review_core::special::{is_brilliant, is_great_move};
+use review_core::stats::estimate_performance_elo;
 use shakmaty::fen::Fen;
 use shakmaty::uci::UciMove;
 use shakmaty::{CastlingMode, Chess, Color, Move};
@@ -153,6 +154,107 @@ fn test_model_default_rating_curve() {
     assert_eq!(model.k_mult_min, 0.5);
     assert_eq!(model.k_mult_max, 2.5);
     assert_eq!(model.rating_source, RatingSource::Mover);
+}
+
+#[test]
+fn test_model_default_performance_elo() {
+    let model = Model::default();
+    assert_eq!(model.elo_rating_weight, 0.7);
+    assert_eq!(model.elo_offset, 150.0);
+}
+
+#[test]
+fn test_performance_elo_blends_rating_and_accuracy() {
+    let model = Model::default();
+    // with a rating: 0.7 * rating + 0.3 * curve + 150, rounded, then kept in [100, 3500]
+    let cases = [
+        // 0.7 * 800 + 0.3 * 2600 + 150 = 1490 (95% is on the curve at 2600)
+        (95.0, Some(800), 1490),
+        // 0.7 * 2400 + 0.3 * 350 + 150 = 1935 (a strong player with a bad game)
+        (50.0, Some(2400), 1935),
+        // 0.7 * 3000 + 0.3 * 2900 + 150 = 3120 (above 3000)
+        (100.0, Some(3000), 3120),
+        // 0.7 * 1 + 0.3 * 100 + 150 = 180.7, rounded to 181
+        (0.0, Some(1), 181),
+        // 0.7 * 4000 + 0.3 * 2900 + 150 = 3820, cut to the ceiling
+        (100.0, Some(4000), 3500),
+        // an i64::MAX rating stays a finite f64 and is cut to the ceiling too
+        (50.0, Some(i64::MAX), 3500),
+        // without a rating, or with rating 0: the curve alone (98% is at 2780)
+        (98.0, None, 2780),
+        (98.0, Some(0), 2780),
+        (50.0, None, 350),
+        // the curve at 0% is the floor
+        (0.0, None, 100),
+    ];
+    for (acc, real, elo) in cases {
+        assert_eq!(
+            estimate_performance_elo(acc, real, &model),
+            elo,
+            "accuracy {acc}, real {real:?}"
+        );
+    }
+}
+
+#[test]
+fn test_performance_elo_reads_the_model() {
+    // weight 0 and offset 0: the curve alone (95% is at 2600)
+    let curve_only = Model {
+        elo_rating_weight: 0.0,
+        elo_offset: 0.0,
+        ..Model::default()
+    };
+    assert_eq!(estimate_performance_elo(95.0, Some(800), &curve_only), 2600);
+    // weight 1 and offset 0: the rating itself
+    let rating_only = Model {
+        elo_rating_weight: 1.0,
+        elo_offset: 0.0,
+        ..Model::default()
+    };
+    assert_eq!(estimate_performance_elo(95.0, Some(800), &rating_only), 800);
+    assert_eq!(
+        estimate_performance_elo(100.0, Some(3000), &rating_only),
+        3000
+    );
+    // an exact tie goes to the even number: 1000 + 0.5 = 1000.5 -> 1000
+    let tie = Model {
+        elo_offset: 0.5,
+        ..rating_only
+    };
+    assert_eq!(estimate_performance_elo(95.0, Some(1000), &tie), 1000);
+    // the ceiling: 2900 + 600 = 3500 is kept, and 2900 + 601 is cut to 3500
+    let on_ceiling = Model {
+        elo_rating_weight: 1.0,
+        elo_offset: 600.0,
+        ..Model::default()
+    };
+    assert_eq!(
+        estimate_performance_elo(50.0, Some(2900), &on_ceiling),
+        3500
+    );
+    let above_ceiling = Model {
+        elo_offset: 601.0,
+        ..on_ceiling
+    };
+    assert_eq!(
+        estimate_performance_elo(50.0, Some(2900), &above_ceiling),
+        3500
+    );
+    // the floor: 2400 - 2300 = 100 is kept, and 2400 - 2301 is cut to 100
+    let on_floor = Model {
+        elo_rating_weight: 1.0,
+        elo_offset: -2300.0,
+        ..Model::default()
+    };
+    assert_eq!(estimate_performance_elo(50.0, Some(2400), &on_floor), 100);
+    let below_floor = Model {
+        elo_offset: -2301.0,
+        ..on_floor
+    };
+    assert_eq!(
+        estimate_performance_elo(50.0, Some(2400), &below_floor),
+        100
+    );
 }
 
 #[test]
