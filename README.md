@@ -361,8 +361,8 @@ which is not tracked.
   temporary DB. Needs no engine; always runs.
 - `test_chess_api.py` — `get_current_month_games` on a stubbed archive, with
   no network request: it skips the variant games. Always runs.
-- `test_fetch_stockfish.py`, `test_online_eval.py` — the two scripts on fake downloads and fake
-  answers, with no network request. Always run.
+- `test_fetch_stockfish.py` — `fetch_stockfish.py` on a fake download,
+  with no network request. Always runs.
 - `test_fixtures.py` — checks the stored fixtures; skipped when `tests/fixtures/`
   is missing.
 - `conftest.py`, `test_review_page.py`, `test_puzzle_page.py`,
@@ -665,7 +665,6 @@ local-chess-review/
 │       └── data/           # mini.pgn + its engine answers and analysis: an invented game
 ├── scripts/
 │   ├── fetch_stockfish.py  # downloads sf_19 and its net into core/vendor/, checks the hashes
-│   ├── online_eval.py      # answers of Lichess cloud-eval and chess-api.com for the fixtures
 │   ├── download_puzzles.py # one-shot: downloads + filters Lichess puzzles
 │   ├── trim_puzzles.py     # one-shot: trims an existing puzzles.db
 │   └── baseline.py         # baseline: fetch, fixtures, engine-diff, replay, diff, timing
@@ -681,7 +680,6 @@ local-chess-review/
 │   ├── test_engine_replay.py
 │   ├── test_baseline.py
 │   ├── test_fetch_stockfish.py # fetch_stockfish.py on a fake download
-│   ├── test_online_eval.py # online_eval.py on fake answers
 │   ├── test_fixtures.py    # skipped without fixtures/
 │   ├── test_dashboard_page.py # browser test of the engine panel; skipped without Playwright
 │   ├── test_review_page.py # browser test of the review page; skipped without Playwright
