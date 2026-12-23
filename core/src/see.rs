@@ -41,12 +41,23 @@ pub fn static_exchange_evaluation(board: &Chess, m: Move) -> i32 {
         .unwrap()
 }
 
+/// The best SEE of the captures of `captures` (legal moves of `board`) on `square`, if any.
+fn best_see(board: &Chess, captures: &[Move], square: Square) -> Option<i32> {
+    captures
+        .iter()
+        .filter(|c| c.to() == square)
+        .map(|&c| static_exchange_evaluation(board, c))
+        .max()
+}
+
 /// The mover's worst material balance after the move, over its pieces worth at least 3: on the
 /// arrival square the SEE of the move, if the moved piece is worth at least 3 (a promoted pawn is
 /// not); on any other square the opponent can capture legally, the material the move took minus
-/// the opponent's best SEE there. 0 if neither case exists.
+/// the opponent's best SEE there. With `skip_prior_hanging`, such a square counts only if the
+/// opponent could not already win on it before the move; when the mover is in check no such
+/// position exists and no other piece counts. 0 if neither case exists.
 // shortcut: static, so intermediate checks and counter-threats do not count; add a search if calibration asks for it.
-pub fn sacrifice_balance(board_before: &Chess, played: Move) -> i32 {
+pub fn sacrifice_balance(board_before: &Chess, played: Move, skip_prior_hanging: bool) -> i32 {
     let mut balances = Vec::new();
     if piece_value(played.role()) >= 3 {
         balances.push(static_exchange_evaluation(board_before, played));
@@ -57,17 +68,28 @@ pub fn sacrifice_balance(board_before: &Chess, played: Move) -> i32 {
     after.play_unchecked(played);
     // every promotion piece counts here: python-chess does not filter these captures
     let captures = after.legal_moves();
+    // None: every other piece counts. Some(None): the mover is in check, none does.
+    // Some(Some): the position with the other side to move and its captures.
+    let before = skip_prior_hanging.then(|| {
+        board_before.clone().swap_turn().ok().map(|swapped| {
+            let moves = swapped.legal_moves();
+            (swapped, moves)
+        })
+    });
     for square in after.board().by_color(board_before.turn()) {
         let role = after.board().role_at(square).unwrap();
-        if square != arrival && piece_value(role) >= 3 {
-            let best = captures
-                .iter()
-                .filter(|c| c.to() == square)
-                .map(|&c| static_exchange_evaluation(&after, c))
-                .max();
-            if let Some(best) = best {
-                balances.push(taken - best);
+        if square == arrival || piece_value(role) < 3 {
+            continue;
+        }
+        let counts = match &before {
+            None => true,
+            Some(None) => false,
+            Some(Some((swapped, moves))) => {
+                best_see(swapped, moves, square).is_none_or(|see| see <= 0)
             }
+        };
+        if counts && let Some(best) = best_see(&after, &captures, square) {
+            balances.push(taken - best);
         }
     }
     balances.into_iter().min().unwrap_or(0)

@@ -9,12 +9,14 @@ use review_core::engine::{Engine, Line, Score};
 use review_core::model::{Model, RatingSource};
 use review_core::openings::Book;
 use review_core::scoring::{
-    BRILLIANT_2ND_GAP, BRILLIANT_SEE_MAX, BRILLIANT_TOLERANCE, BRILLIANT_WP_CEILING,
-    BRILLIANT_WP_FLOOR, EXCELLENT_MAX, GOOD_MAX, INACCURACY_MAX, MISTAKE_MAX, WP_K,
-    classification_k, mate_moves_lost,
+    BRILLIANT_TOLERANCE, BRILLIANT_WP_FLOOR, EXCELLENT_MAX, GOOD_MAX, INACCURACY_MAX, MISTAKE_MAX,
+    WP_K, classification_k, mate_moves_lost,
 };
-use review_core::special::is_great_move;
-use shakmaty::{Chess, Color};
+use review_core::see::sacrifice_balance;
+use review_core::special::{is_brilliant, is_great_move};
+use shakmaty::fen::Fen;
+use shakmaty::uci::UciMove;
+use shakmaty::{CastlingMode, Chess, Color, Move};
 
 #[test]
 fn test_model_default_is_phase_1() {
@@ -24,10 +26,107 @@ fn test_model_default_is_phase_1() {
     assert_eq!(model.inaccuracy_max, INACCURACY_MAX);
     assert_eq!(model.mistake_max, MISTAKE_MAX);
     assert_eq!(model.brilliant_wp_floor, BRILLIANT_WP_FLOOR);
-    assert_eq!(model.brilliant_wp_ceiling, BRILLIANT_WP_CEILING);
     assert_eq!(model.brilliant_tolerance, BRILLIANT_TOLERANCE);
-    assert_eq!(model.brilliant_see_max, BRILLIANT_SEE_MAX);
-    assert_eq!(model.brilliant_2nd_gap, BRILLIANT_2ND_GAP);
+}
+
+#[test]
+fn test_model_default_brilliant() {
+    let model = Model::default();
+    assert_eq!(model.brilliant_wp_floor, 0.55);
+    assert_eq!(model.brilliant_wp_ceiling, 1.0);
+    assert_eq!(model.brilliant_tolerance, 0.02);
+    assert_eq!(model.brilliant_see_max, -1);
+    assert_eq!(model.brilliant_2nd_gap, 0.03);
+    assert!(model.brilliant_skip_prior_hanging);
+}
+
+/// A legal move of a FEN, with its position.
+fn move_of(fen: &str, uci: &str) -> (Chess, Move) {
+    let board: Chess = fen
+        .parse::<Fen>()
+        .unwrap()
+        .into_position(CastlingMode::Standard)
+        .unwrap();
+    let mv = uci.parse::<UciMove>().unwrap().to_move(&board).unwrap();
+    (board, mv)
+}
+
+/// Knight f4 takes the pawn on d5 (1), exd5 takes the knight (3), exd5 takes back (1): balance -1.
+const ONE_POINT: (&str, &str) = ("4k3/8/4p3/3p4/4PN2/8/8/6K1 w - - 0 1", "f4d5");
+
+#[test]
+fn test_brilliant_skips_pieces_already_hanging() {
+    // (move, balance without the flag, balance with it)
+    let cases = [
+        // a quiet knight move: the queen on d4 was already hanging to cxd4
+        (("4k3/8/8/2p5/3Q4/8/8/1N2K3 w - - 0 1", "b1c3"), -9, 0),
+        // the knight leaves b4 and the rook on a4 attacks the undefended queen
+        (("4k3/8/8/8/rN1Q4/8/8/4K3 w - - 0 1", "b4d5"), -9, -9),
+        // the same, the queen defended by Nc2: Rxd4 Nxd4 is 9 - 5
+        (("4k3/8/8/8/rN1Q4/8/2N5/4K3 w - - 0 1", "b4d5"), -4, -4),
+        // the rook on d4 was attacked but defended (an even trade); the defender leaves
+        (("3rk3/8/8/8/3R4/8/2N5/4K3 w - - 0 1", "c2a3"), -5, -5),
+        // the moved knight was already hanging and lands where it is lost
+        (("4k3/8/7p/8/4p3/5N2/8/4K3 w - - 0 1", "f3g5"), -3, -3),
+    ];
+    for ((fen, uci), without, with) in cases {
+        let (board, mv) = move_of(fen, uci);
+        assert_eq!(sacrifice_balance(&board, mv, false), without, "{fen} {uci}");
+        assert_eq!(sacrifice_balance(&board, mv, true), with, "{fen} {uci}");
+    }
+}
+
+#[test]
+fn test_brilliant_check_reply_counts_only_the_moved_piece() {
+    // Ne6 blocks the rook on e8; the queen on d4 hangs to Bxd4 only after the knight leaves c5
+    let (board, mv) = move_of("4r3/b7/7k/2N5/3Q4/8/8/4K3 w - - 0 1", "c5e6");
+    assert_eq!(sacrifice_balance(&board, mv, true), -3); // Rxe6 takes the knight
+    // Bxd4 wins the queen: the knight is pinned
+    assert_eq!(sacrifice_balance(&board, mv, false), -9);
+}
+
+#[test]
+fn test_brilliant_one_point_sacrifice() {
+    let (board, mv) = move_of(ONE_POINT.0, ONE_POINT.1);
+    assert_eq!(sacrifice_balance(&board, mv, true), -1);
+    let is = |model: &Model| is_brilliant(&board, mv, 0.6, 0.6, 100, Some(0.45), true, model);
+    assert!(is(&Model::default()));
+    let two_points = Model {
+        brilliant_see_max: -2,
+        ..Model::default()
+    };
+    assert!(!is(&two_points));
+}
+
+#[test]
+fn test_brilliant_reads_the_model() {
+    // the one-point sacrifice with WP 0.60 before and after, the 2nd line at 0.45
+    let (board, mv) = move_of(ONE_POINT.0, ONE_POINT.1);
+    let is = |model: Model| is_brilliant(&board, mv, 0.6, 0.6, 100, Some(0.45), true, &model);
+    assert!(is(Model::default()));
+    // WP before 0.60 above the ceiling 0.59
+    assert!(!is(Model {
+        brilliant_wp_ceiling: 0.59,
+        ..Model::default()
+    }));
+    // the best line is 0.15 above the 2nd line, the gap 0.16
+    assert!(!is(Model {
+        brilliant_2nd_gap: 0.16,
+        ..Model::default()
+    }));
+    // WP after 0.60 below the floor 0.61
+    assert!(!is(Model {
+        brilliant_wp_floor: 0.61,
+        ..Model::default()
+    }));
+    // a quiet move with the queen on d4 already hanging to cxd4: it counts only without the filter
+    let (board, mv) = move_of("4k3/8/8/2p5/3Q4/8/8/1N2K3 w - - 0 1", "b1c3");
+    let is = |model: Model| is_brilliant(&board, mv, 0.6, 0.6, 100, Some(0.45), true, &model);
+    assert!(!is(Model::default()));
+    assert!(is(Model {
+        brilliant_skip_prior_hanging: false,
+        ..Model::default()
+    }));
 }
 
 #[test]

@@ -97,8 +97,8 @@ impl Variant {
 
 /// Ply i of the first pass asks for a deeper search of positions i and i + 1: its drop is within
 /// `margin` of a class threshold, or it is Brilliant, Great or Miss, or it is the best move and
-/// line 2 is at least 0.10 - `margin` of WP below line 1. `before` are the lines of position i,
-/// `k` the WP slope of its mover (`classification_k`).
+/// line 2 is at least brilliant_2nd_gap - `margin` of WP below line 1. `before` are the lines of
+/// position i, `k` the WP slope of its mover (`classification_k`).
 pub fn in_doubt(
     before: &[Line],
     analysis: &MoveAnalysis,

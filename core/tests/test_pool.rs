@@ -672,15 +672,16 @@ fn lines(cps: &[i32]) -> Vec<Line> {
 
 #[test]
 fn test_plies_in_doubt() {
-    // a WP of about 0.80 and 0.69, and 0.80 and 0.75, for the side to move
-    let (wp80, wp69, wp75) = (377, 217, 298);
+    // a WP of about 0.80 and 0.69, and 0.80 and 0.79, for the side to move
+    let (wp80, wp69, wp79) = (377, 217, 360);
     assert!(
         (cp_to_wp(wp80, WP_K) - 0.80).abs() < 0.001 && (cp_to_wp(wp69, WP_K) - 0.69).abs() < 0.001
     );
-    assert!((cp_to_wp(wp75, WP_K) - 0.75).abs() < 0.001);
+    assert!((cp_to_wp(wp79, WP_K) - 0.79).abs() < 0.001);
     let one = lines(&[wp80]);
     let two = lines(&[wp80, wp69]);
-    let narrow = lines(&[wp80, wp75]);
+    // 0.01 apart: under brilliant_2nd_gap (0.03) minus the margin (0.01)
+    let narrow = lines(&[wp80, wp79]);
     let cases = [
         // near a threshold, whatever the class
         (0.01, 0.049, "inaccuracy", false, &one, true),
@@ -692,7 +693,7 @@ fn test_plies_in_doubt() {
         (0.01, 0.0, "best", true, &one, false),
         (0.01, 0.21, "blunder", false, &one, true),
         (0.01, 0.9, "blunder", false, &one, false),
-        // the best move with a second line at least 0.10 - margin below it
+        // the best move with a second line at least brilliant_2nd_gap - margin below it
         (0.01, 0.0, "best", true, &two, true),
         (0.01, 0.0, "best", true, &narrow, false),
         (0.01, 0.0, "best", false, &two, false),
@@ -710,9 +711,9 @@ fn test_plies_in_doubt() {
             before.len()
         );
     }
-    // the best move 0.055 ahead of line 2 with WP_K, 0.109 with a slope twice as steep: only the
-    // steeper curve puts it in doubt
-    let gap = lines(&[0, -60]);
+    // the best move 0.011 ahead of line 2 with WP_K, 0.022 with a slope twice as steep: only the
+    // steeper curve puts it in doubt (threshold 0.03 - 0.01)
+    let gap = lines(&[0, -12]);
     let best = ply_with(0.0, "best", true);
     assert!(!in_doubt(&gap, &best, 0.01, WP_K, &Model::default()));
     assert!(in_doubt(&gap, &best, 0.01, 2.0 * WP_K, &Model::default()));

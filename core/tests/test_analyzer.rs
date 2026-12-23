@@ -193,12 +193,12 @@ fn test_see_keeps_loss_limiting_recapture() {
 }
 
 const SAC: (&str, &str) = ("4k3/8/3p4/8/8/5N2/8/4K3 w - - 0 1", "f3e5"); // knight sacrifice, SEE -3
-// the queen stays en prise to c5
-const QUEEN_EN_PRISE: (&str, &str) = ("4k3/8/8/2p5/3Q4/8/8/1N2K3 w - - 0 1", "b1c3");
+// the knight leaves b4 and the rook on a4 attacks the queen: it was not hanging before the move
+const QUEEN_EN_PRISE: (&str, &str) = ("4k3/8/8/8/rN1Q4/8/8/4K3 w - - 0 1", "b4d5");
 // rook en prise but defended: even trade
 const ROOK_DEFENDED: (&str, &str) = ("3rk3/8/8/8/3R4/8/8/1N1RK3 w - - 0 1", "b1c3");
-// exd6 takes 1, cxd4 takes 3
-const PASSANT_LEAVES_KNIGHT: (&str, &str) = ("4k3/8/8/2ppP3/3N4/8/8/4K3 w - d6 0 1", "e5d6");
+// exd6 takes 1, Bxd4 takes 3: the e5 pawn blocks the bishop on h8 until it leaves
+const PASSANT_LEAVES_KNIGHT: (&str, &str) = ("4k2b/8/8/3pP3/3N4/8/8/4K3 w - d6 0 1", "e5d6");
 // e8=Q gains 8, cxd4 takes 9
 const PROMOTION_LEAVES_QUEEN: (&str, &str) = ("8/k3P3/8/2p5/3Q4/8/8/4K3 w - - 0 1", "e7e8q");
 
@@ -247,7 +247,7 @@ fn test_sacrifice_balance() {
     for ((fen, uci), expected) in cases {
         let board = pos(fen);
         assert_eq!(
-            sacrifice_balance(&board, mv(&board, uci)),
+            sacrifice_balance(&board, mv(&board, uci), false),
             expected,
             "{fen} {uci}"
         );
@@ -275,18 +275,17 @@ fn test_brilliant_rejects() {
     let cases = [
         ("WP drops 0.03 > 0.02", (0.6, 0.57, 100, Some(0.45), true)),
         ("after below 0.55", (0.55, 0.54, 100, Some(0.45), true)),
-        ("before above 0.85", (0.86, 0.86, 100, Some(0.45), true)),
         (
             "forced mate after the move",
             (0.6, 0.6, 9500, Some(0.45), true),
         ),
         (
-            "second best only 0.05 worse",
-            (0.6, 0.6, 100, Some(0.55), true),
+            "second best only 0.02 worse",
+            (0.6, 0.6, 100, Some(0.58), true),
         ),
         (
-            "still 0.05 below the best line",
-            (0.6, 0.66, 100, Some(0.55), true),
+            "still 0.02 below the best line",
+            (0.6, 0.66, 100, Some(0.58), true),
         ),
         (
             "only legal move: no choice to praise",
@@ -310,8 +309,9 @@ fn test_brilliant_needs_a_piece_sacrifice() {
         ("4k3/8/8/8/8/5N2/8/4K3 w - - 0 1", "f3e5"),
         SOUND
     ));
-    assert!(brilliant(PASSANT_LEAVES_KNIGHT, SOUND)); // balance -2, the limit
-    assert!(!brilliant(PROMOTION_LEAVES_QUEEN, SOUND)); // balance -1
+    assert!(brilliant(PASSANT_LEAVES_KNIGHT, SOUND)); // balance -2
+    // the queen on d4 was already hanging and a promoted pawn is no piece: balance 0
+    assert!(!brilliant(PROMOTION_LEAVES_QUEEN, SOUND));
 }
 
 #[test]

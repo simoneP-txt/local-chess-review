@@ -60,8 +60,10 @@ pub fn make_comment(
     })
 }
 
-/// Brilliant: the best move, a real sacrifice of a piece worth at least 3, the advantage kept in a
-/// position not already won, no forced mate after, and a unique idea (the 2nd line clearly worse).
+/// Brilliant: the best move, a real sacrifice of a piece worth at least 3 (the balance at most
+/// brilliant_see_max, see sacrifice_balance), the advantage kept in a position within the model's
+/// WP floor and ceiling, no forced mate after, and a unique idea (the 2nd line clearly worse by
+/// brilliant_2nd_gap).
 pub fn is_brilliant(
     board_before: &Chess,
     played: Move,
@@ -83,7 +85,8 @@ pub fn is_brilliant(
     {
         return false;
     }
-    sacrifice_balance(board_before, played) <= model.brilliant_see_max
+    sacrifice_balance(board_before, played, model.brilliant_skip_prior_hanging)
+        <= model.brilliant_see_max
 }
 
 /// Great, checked only when the move is not Brilliant: the only saving move, on line 1 with a 2nd

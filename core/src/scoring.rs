@@ -20,10 +20,7 @@ pub const PV_PLIES_TO_KEEP: usize = 6;
 pub const ACPL_CP_LOSS_CAP: i32 = 1000;
 
 pub const BRILLIANT_WP_FLOOR: f64 = 0.55;
-pub const BRILLIANT_WP_CEILING: f64 = 0.85;
 pub const BRILLIANT_TOLERANCE: f64 = 0.02;
-pub const BRILLIANT_SEE_MAX: i32 = -2;
-pub const BRILLIANT_2ND_GAP: f64 = 0.10;
 
 pub const ENDGAME_NONPAWN_MATERIAL: i32 = 24;
 pub const OPENING_MAX_PLY: u32 = 20;
