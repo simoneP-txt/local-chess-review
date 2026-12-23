@@ -13,7 +13,8 @@ use crate::model::Model;
 use crate::openings::Book;
 use crate::py::{py_round, py_round_int};
 use crate::scoring::{
-    ACPL_CP_LOSS_CAP, PV_PLIES_TO_KEEP, classify_standard, score_to_cp, score_to_wp,
+    ACPL_CP_LOSS_CAP, PV_PLIES_TO_KEEP, WP_K, classification_k, classify_standard, score_to_cp,
+    score_to_wp,
 };
 use crate::see::static_exchange_evaluation;
 use crate::special::{is_brilliant, is_great_move, make_comment};
@@ -149,24 +150,28 @@ pub fn classify(
     let mut moves = Vec::new();
     let mut carry = Carry::default();
     for (i, pair) in evals.windows(2).enumerate() {
-        let (analysis, next) = classify_ply(game, i, &pair[0], &pair[1], carry, model)?;
+        let (analysis, next) = classify_ply(game, i, &pair[0], &pair[1], carry, real_elo, model)?;
         moves.push(analysis);
         carry = next;
     }
     Ok(summarize(game, moves, real_elo))
 }
 
-/// Ply i of the game from its BEFORE (evals[i]) and AFTER (evals[i + 1]) answers.
+/// Ply i of the game from its BEFORE (evals[i]) and AFTER (evals[i + 1]) answers. The WP that
+/// decide the class use the mover's classification slope (classification_k); the bar and the
+/// series use WP_K.
 pub fn classify_ply(
     game: &Game,
     i: usize,
     before: &[Line],
     after: &[Line],
     carry: Carry,
+    real_elo: ByColor<Option<i64>>,
     model: &Model,
 ) -> Result<(MoveAnalysis, Carry), String> {
     let ply = &game.plies[i];
     let color_to_move = ply.before.turn();
+    let k = classification_k(model, real_elo, color_to_move);
 
     // 1) BEFORE: the search of the current position (line 1 best, line 2 2nd best)
     let Some(best_info) = before.first() else {
@@ -190,11 +195,11 @@ pub fn classify_ply(
     let pv_uci: Vec<String> = best_pv.iter().take(PV_PLIES_TO_KEEP).cloned().collect();
 
     let score_best = best_info.score;
-    let wp_before_best = score_to_wp(score_best, color_to_move, color_to_move);
+    let wp_before_best = score_to_wp(score_best, color_to_move, color_to_move, k);
     let eval_before_cp = score_to_cp(score_best, color_to_move, color_to_move);
 
     let second_best_wp =
-        second_info.map(|line| score_to_wp(line.score, color_to_move, color_to_move));
+        second_info.map(|line| score_to_wp(line.score, color_to_move, color_to_move, k));
 
     let best_move_san = best_move.map_or(String::new(), |m| {
         SanPlus::from_move(ply.before.clone(), m).to_string()
@@ -208,10 +213,10 @@ pub fn classify_ply(
     };
     let score_after = info_after.score;
     let after_turn = !color_to_move;
-    let wp_after = score_to_wp(score_after, after_turn, color_to_move);
+    let wp_after = score_to_wp(score_after, after_turn, color_to_move, k);
     let eval_after_cp = score_to_cp(score_after, after_turn, color_to_move);
     let eval_white_cp = score_to_cp(score_after, after_turn, Color::White);
-    let wp_white_after = score_to_wp(score_after, after_turn, Color::White);
+    let wp_white_after = score_to_wp(score_after, after_turn, Color::White, WP_K);
     let pv_after_uci: Vec<String> = info_after
         .pv
         .iter()
@@ -267,7 +272,8 @@ pub fn classify_ply(
         wp_before_opponent_move: if is_best {
             None
         } else {
-            Some(1.0 - wp_before_best)
+            let k_next = classification_k(model, real_elo, !color_to_move);
+            Some(1.0 - score_to_wp(score_best, color_to_move, color_to_move, k_next))
         },
         previous_blunder: final_class == "blunder",
     };

@@ -1,7 +1,8 @@
 use shakmaty::{Chess, Color, Position, Role};
 
+use crate::ByColor;
 use crate::engine::Score;
-use crate::model::Model;
+use crate::model::{Model, RatingSource};
 
 // Classification thresholds on the Win Probability drop (0..1), Expected Points Model;
 // a drop of MISTAKE_MAX or more is a blunder.
@@ -58,9 +59,33 @@ pub fn piece_key(role: Role) -> &'static str {
     }
 }
 
-pub fn cp_to_wp(cp: i32) -> f64 {
+/// The WP slope of the classification for the mover: WP_K times a multiplier that is a straight
+/// line of the rating, within the model's bounds. Without a rating, WP_K.
+pub fn classification_k(model: &Model, real_elo: ByColor<Option<i64>>, mover: Color) -> f64 {
+    let (own, other) = match mover {
+        Color::White => (real_elo.white, real_elo.black),
+        Color::Black => (real_elo.black, real_elo.white),
+    };
+    let positive = |elo: Option<i64>| elo.filter(|&elo| elo > 0).map(|elo| elo as f64);
+    let elo = match model.rating_source {
+        RatingSource::Mover => positive(own),
+        RatingSource::Opponent => positive(other),
+        RatingSource::Mean => match (positive(own), positive(other)) {
+            (Some(own), Some(other)) => Some((own + other) / 2.0),
+            _ => None,
+        },
+    };
+    let Some(elo) = elo else {
+        return WP_K;
+    };
+    let multiplier = model.k_mult_at_1500 + model.k_mult_per_100 * (elo - 1500.0) / 100.0;
+    // max then min, not clamp: clamp panics when a model file gives min above max
+    WP_K * multiplier.max(model.k_mult_min).min(model.k_mult_max)
+}
+
+pub fn cp_to_wp(cp: i32, k: f64) -> f64 {
     let cp_clamped = cp.clamp(-2000, 2000);
-    1.0 / (1.0 + (-WP_K * cp_clamped as f64).exp())
+    1.0 / (1.0 + (-k * cp_clamped as f64).exp())
 }
 
 /// python-chess PovScore(Mate(n), turn).pov(pov) > Cp(0): Mate(0) is the side to move mated,
@@ -69,9 +94,9 @@ fn mate_is_win(n: i32, turn: Color, pov: Color) -> bool {
     if pov == turn { n > 0 } else { n <= 0 }
 }
 
-pub fn score_to_wp(score: Score, turn: Color, pov: Color) -> f64 {
+pub fn score_to_wp(score: Score, turn: Color, pov: Color, k: f64) -> f64 {
     match score {
-        Score::Cp(cp) => cp_to_wp(if pov == turn { cp } else { -cp }),
+        Score::Cp(cp) => cp_to_wp(if pov == turn { cp } else { -cp }, k),
         Score::Mate(n) => {
             if mate_is_win(n, turn, pov) {
                 1.0

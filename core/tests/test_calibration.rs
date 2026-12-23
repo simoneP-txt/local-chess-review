@@ -1,13 +1,19 @@
-//! Model: the defaults are the Phase 1 constants, and a JSON file overrides them field by field.
+//! Model: the thresholds default to the Phase 1 constants, the rating curve to the Phase 3
+//! calibration, and a JSON file overrides them field by field.
 mod common;
 
-use common::{analyze, scripted, scripted_with};
-use review_core::model::Model;
+use common::{ScriptedEngine, analyze, scripted, scripted_with};
+use review_core::ByColor;
+use review_core::analysis::Analysis;
+use review_core::engine::{Engine, Line, Score};
+use review_core::model::{Model, RatingSource};
+use review_core::openings::Book;
 use review_core::scoring::{
     BRILLIANT_2ND_GAP, BRILLIANT_SEE_MAX, BRILLIANT_TOLERANCE, BRILLIANT_WP_CEILING,
     BRILLIANT_WP_FLOOR, EXCELLENT_MAX, GOOD_MAX, GREAT_ONLY_2ND_DROP, GREAT_TURNAROUND_FROM,
-    GREAT_TURNAROUND_TO, INACCURACY_MAX, MISTAKE_MAX,
+    GREAT_TURNAROUND_TO, INACCURACY_MAX, MISTAKE_MAX, WP_K, classification_k,
 };
+use shakmaty::{Chess, Color};
 
 #[test]
 fn test_model_default_is_phase_1() {
@@ -24,6 +30,16 @@ fn test_model_default_is_phase_1() {
     assert_eq!(model.brilliant_tolerance, BRILLIANT_TOLERANCE);
     assert_eq!(model.brilliant_see_max, BRILLIANT_SEE_MAX);
     assert_eq!(model.brilliant_2nd_gap, BRILLIANT_2ND_GAP);
+}
+
+#[test]
+fn test_model_default_rating_curve() {
+    let model = Model::default();
+    assert_eq!(model.k_mult_at_1500, 1.0);
+    assert_eq!(model.k_mult_per_100, 0.06);
+    assert_eq!(model.k_mult_min, 0.5);
+    assert_eq!(model.k_mult_max, 2.5);
+    assert_eq!(model.rating_source, RatingSource::Mover);
 }
 
 #[test]
@@ -92,4 +108,230 @@ fn test_forced_first_and_last_ply() {
             );
         }
     }
+}
+
+/// The model of the rating tests: the slope grows 0.065 per 100 points above 1500, within 0.5 and 2.5.
+fn steep() -> Model {
+    Model {
+        k_mult_at_1500: 1.0,
+        k_mult_per_100: 0.065,
+        k_mult_min: 0.5,
+        k_mult_max: 2.5,
+        ..Model::default()
+    }
+}
+
+fn analyze_rated(
+    pgn: &str,
+    white: Option<i64>,
+    black: Option<i64>,
+    engine: &mut dyn Engine,
+    model: &Model,
+) -> Analysis {
+    review_core::analysis::analyze_pgn(pgn, white, black, engine, &Book::load(), 15, model).unwrap()
+}
+
+fn rating(white: Option<i64>, black: Option<i64>) -> ByColor<Option<i64>> {
+    ByColor { white, black }
+}
+
+#[test]
+fn test_classification_k_follows_rating() {
+    let model = steep();
+    let k = |elo| classification_k(&model, rating(Some(elo), None), Color::White);
+    assert_eq!(k(1500), WP_K);
+    assert!((k(2500) - WP_K * 1.65).abs() < 1e-12);
+    let scaled = Model {
+        k_mult_at_1500: 1.3,
+        ..steep()
+    };
+    let k = classification_k(&scaled, rating(Some(1500), None), Color::White);
+    assert!((k - WP_K * 1.3).abs() < 1e-12);
+}
+
+#[test]
+fn test_classification_k_clamps() {
+    let model = steep();
+    let k = |elo| classification_k(&model, rating(Some(elo), None), Color::White) / WP_K;
+    assert!((k(100) - 0.5).abs() < 1e-12); // 0.09 is below k_mult_min
+    assert!((k(3500) - 2.3).abs() < 1e-9); // 2.3 is inside [0.5, 2.5]
+    assert!((k(5000) - 2.5).abs() < 1e-12); // 3.275 is above k_mult_max
+}
+
+#[test]
+fn test_classification_k_reads_the_rating_source() {
+    let with_source = |rating_source| Model {
+        rating_source,
+        ..steep()
+    };
+    let both = rating(Some(1000), Some(2600));
+    let k = |model: &Model, real_elo, mover| classification_k(model, real_elo, mover) / WP_K;
+    // the mover's rating, the opponent's, and the mean of the two for either colour
+    assert!((k(&steep(), both, Color::White) - 0.675).abs() < 1e-9);
+    assert!((k(&with_source(RatingSource::Opponent), both, Color::White) - 1.715).abs() < 1e-9);
+    assert!((k(&with_source(RatingSource::Mean), both, Color::White) - 1.195).abs() < 1e-9);
+    assert!((k(&with_source(RatingSource::Mean), both, Color::Black) - 1.195).abs() < 1e-9);
+    // a rating of 0 or less counts as missing; with one rating the mean is WP_K, and the
+    // opponent is WP_K for the player facing the unrated one
+    let one = rating(Some(1000), None);
+    assert_eq!(
+        classification_k(&with_source(RatingSource::Mean), one, Color::White),
+        WP_K
+    );
+    assert_eq!(
+        classification_k(&with_source(RatingSource::Opponent), one, Color::White),
+        WP_K
+    );
+    assert_eq!(
+        classification_k(&steep(), rating(Some(0), None), Color::White),
+        WP_K
+    );
+    let json = Model::from_json(r#"{"rating_source": "opponent"}"#).unwrap();
+    assert_eq!(json.rating_source, RatingSource::Opponent);
+}
+
+/// Out of theory: 1. h3 loses 40 cp. Line 1 is a3, so h3 is not the best move.
+const SMALL_LOSS: &str =
+    "[SetUp \"1\"]\n[FEN \"4k3/8/8/8/8/8/PPPPPPPP/4K3 w - - 0 1\"]\n\n1. h3 *\n";
+
+/// 0 cp before h3, then +40 for Black after it, each from the side to move.
+fn small_loss() -> ScriptedEngine<impl FnMut(&Chess) -> i32> {
+    let mut scores = [0, 40].into_iter();
+    scripted_with(move |_| scores.next().unwrap())
+        .with_lines(&[("4k3/8/8/8/8/8/PPPPPPPP/4K3 w - - 0 1", &["a2a3", "h2h3"])])
+}
+
+#[test]
+fn test_steeper_curve_turns_a_small_loss_into_an_error() {
+    let class_at = |rating| {
+        let analysis = analyze_rated(SMALL_LOSS, Some(rating), None, &mut small_loss(), &steep());
+        analysis.moves[0].classification
+    };
+    assert_eq!(class_at(1000), "good");
+    assert_eq!(class_at(2600), "inaccuracy");
+}
+
+/// Each search of the game gets the next score, from the side to move.
+fn in_order(scores: &[i32]) -> ScriptedEngine<impl FnMut(&Chess) -> i32> {
+    let mut scores = scores.to_vec().into_iter();
+    scripted_with(move |_| scores.next().unwrap())
+}
+
+#[test]
+fn test_no_rating_keeps_todays_curve() {
+    // 1.3 at 1500 scales every WP of the curve: a missing rating read as 1500 changes the JSON
+    let at_1500 = Model {
+        k_mult_at_1500: 1.3,
+        ..Model::default()
+    };
+    let flat = Model {
+        k_mult_at_1500: 1.0,
+        k_mult_per_100: 0.0,
+        k_mult_min: 1.0,
+        k_mult_max: 1.0,
+        ..Model::default()
+    };
+    let expected = analyze_rated(SMALL_LOSS, None, None, &mut small_loss(), &flat);
+    let unrated = analyze_rated(SMALL_LOSS, None, None, &mut small_loss(), &at_1500);
+    assert_eq!(
+        serde_json::to_value(&expected).unwrap(),
+        serde_json::to_value(&unrated).unwrap()
+    );
+    // a game with no header, from the start position
+    let plain = "1. e4 e5 2. Nf3 *\n";
+    let scores = [0, 30, -20, 60];
+    let expected = analyze_rated(plain, None, None, &mut in_order(&scores), &flat);
+    let unrated = analyze_rated(plain, None, None, &mut in_order(&scores), &at_1500);
+    assert_eq!(
+        serde_json::to_value(&expected).unwrap(),
+        serde_json::to_value(&unrated).unwrap()
+    );
+}
+
+#[test]
+fn test_bar_and_series_ignore_rating() {
+    let rated = analyze_rated(SMALL_LOSS, Some(2600), None, &mut small_loss(), &steep());
+    let unrated = analyze_rated(SMALL_LOSS, None, None, &mut small_loss(), &steep());
+    assert_eq!(
+        rated.moves[0].wp_white_after,
+        unrated.moves[0].wp_white_after
+    );
+    let wp_white = |analysis: &Analysis| -> Vec<f64> {
+        analysis
+            .wp_series
+            .iter()
+            .map(|point| point.wp_white)
+            .collect()
+    };
+    assert_eq!(wp_white(&rated), wp_white(&unrated));
+    // only the classes, which the curve decides, move
+    assert_ne!(
+        rated.moves[0].classification,
+        unrated.moves[0].classification
+    );
+}
+
+/// Scores [100, 100, -100] from the side to move of each position: 1. c8=N is not line 1 and
+/// Black's Kg8 is line 1 (the knight case of test_analyzer).
+fn knight_turnaround() -> ScriptedEngine<impl FnMut(&Chess) -> i32> {
+    let mut scores = [100, 100, -100].into_iter();
+    scripted_with(move |_| scores.next().unwrap()).with_lines(&[
+        ("7k/2P5/8/8/8/6q1/8/7K w - - 0 1", &["c7c8q", "c7c8r"]),
+        ("2N4k/8/8/8/8/6q1/8/7K b - - 0 1", &["h8g8", "h8h7"]),
+        ("2N3k1/8/8/8/8/6q1/8/7K w - - 1 2", &["c8e7", "c8a7"]),
+    ])
+}
+
+#[test]
+fn test_turnaround_reads_the_curve_of_the_mover() {
+    let pgn = format!(
+        "{}1. c8=N Kg8 *\n",
+        "[SetUp \"1\"]\n[FEN \"7k/2P5/8/8/8/6q1/8/7K w - - 0 1\"]\n\n"
+    );
+    let classes = |analysis: Analysis| -> Vec<&'static str> {
+        analysis.moves.iter().map(|m| m.classification).collect()
+    };
+    let plain = analyze_rated(&pgn, None, None, &mut knight_turnaround(), &steep());
+    assert_eq!(classes(plain), ["mistake", "best"]);
+    // White's 1000 makes c8=N a mistake; Black's 2600 makes the curve after 1. c8=N steep enough
+    // for the Great, while the White curve would read 0.438 and no Great
+    let rated = analyze_rated(
+        &pgn,
+        Some(1000),
+        Some(2600),
+        &mut knight_turnaround(),
+        &steep(),
+    );
+    assert_eq!(classes(rated), ["mistake", "great"]);
+}
+
+#[test]
+fn test_only_saving_move_reads_the_curve_of_the_mover() {
+    // 1. c8=Q+ is best, and line 2 (c8=R) is 200 cp down: the gap is 0.176 on WP_K and 0.280 at
+    // White's 2600, above GREAT_ONLY_2ND_DROP (0.20)
+    let fen = "7k/2P5/8/8/8/6q1/8/7K w - - 0 1";
+    let pgn = format!("[SetUp \"1\"]\n[FEN \"{fen}\"]\n\n1. c8=Q+ *\n");
+    let engine = || {
+        scripted_with(|_| 0).with_answer(
+            fen,
+            vec![
+                Line {
+                    score: Score::Cp(0),
+                    pv: vec!["c7c8q".to_string()],
+                },
+                Line {
+                    score: Score::Cp(-200),
+                    pv: vec!["c7c8r".to_string()],
+                },
+            ],
+        )
+    };
+    let class_at = |white, black| {
+        let analysis = analyze_rated(&pgn, white, black, &mut engine(), &steep());
+        analysis.moves[0].classification
+    };
+    assert_eq!(class_at(None, None), "best");
+    assert_eq!(class_at(Some(2600), None), "great");
+    // Black's rating does not move the curve of White's move
+    assert_eq!(class_at(None, Some(2600)), "best");
 }

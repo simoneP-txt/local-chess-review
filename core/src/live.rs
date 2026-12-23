@@ -1,5 +1,5 @@
 //! A game analysed on a pool of engines, its plies handed out one at a time.
-use shakmaty::Color;
+use shakmaty::{Color, Position};
 
 use crate::ByColor;
 use crate::analysis::{
@@ -10,7 +10,7 @@ use crate::game::{Game, read_game};
 use crate::model::Model;
 use crate::openings::Book;
 use crate::pool::Pool;
-use crate::scoring::score_to_wp;
+use crate::scoring::{classification_k, score_to_wp};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Variant {
@@ -97,8 +97,15 @@ impl Variant {
 
 /// Ply i of the first pass asks for a deeper search of positions i and i + 1: its drop is within
 /// `margin` of a class threshold, or it is Brilliant, Great or Miss, or it is the best move and
-/// line 2 is at least 0.10 - `margin` of WP below line 1. `before` are the lines of position i.
-pub fn in_doubt(before: &[Line], analysis: &MoveAnalysis, margin: f64, model: &Model) -> bool {
+/// line 2 is at least 0.10 - `margin` of WP below line 1. `before` are the lines of position i,
+/// `k` the WP slope of its mover (`classification_k`).
+pub fn in_doubt(
+    before: &[Line],
+    analysis: &MoveAnalysis,
+    margin: f64,
+    k: f64,
+    model: &Model,
+) -> bool {
     let near = [
         model.excellent_max,
         model.good_max,
@@ -109,7 +116,7 @@ pub fn in_doubt(before: &[Line], analysis: &MoveAnalysis, margin: f64, model: &M
     .any(|threshold| (analysis.wp_drop - threshold).abs() <= margin);
     let special = matches!(analysis.classification, "brilliant" | "great" | "miss");
     // both lines are from the side to move, so the colour only has to be the same twice
-    let wp = |line: &Line| score_to_wp(line.score, Color::White, Color::White);
+    let wp = |line: &Line| score_to_wp(line.score, Color::White, Color::White, k);
     let clear_best = analysis.is_best
         && before
             .get(1)
@@ -138,6 +145,7 @@ pub enum Event<'a> {
 /// searched. `first` and `second` hold the answers of each pass by position.
 struct Stream<'a> {
     game: &'a Game,
+    real_elo: ByColor<Option<i64>>,
     model: &'a Model,
     margin: Option<f64>,
     first: Vec<Option<Vec<Line>>>,
@@ -235,11 +243,21 @@ impl Stream<'_> {
                 let (Some(before), Some(after)) = (&self.first[i], &self.first[i + 1]) else {
                     break;
                 };
-                match classify_ply(self.game, i, before, after, self.trial, self.model) {
+                let mover = self.game.plies[i].before.turn();
+                let k = classification_k(self.model, self.real_elo, mover);
+                match classify_ply(
+                    self.game,
+                    i,
+                    before,
+                    after,
+                    self.trial,
+                    self.real_elo,
+                    self.model,
+                ) {
                     Ok((analysis, next)) => {
                         self.trial = next;
                         self.doubt
-                            .push(in_doubt(before, &analysis, margin, self.model));
+                            .push(in_doubt(before, &analysis, margin, k, self.model));
                     }
                     Err(message) => self.error = Some(message),
                 }
@@ -250,7 +268,15 @@ impl Stream<'_> {
             let (Some(before), Some(after)) = (self.settled(i), self.settled(i + 1)) else {
                 break;
             };
-            match classify_ply(self.game, i, before, after, self.carry, self.model) {
+            match classify_ply(
+                self.game,
+                i,
+                before,
+                after,
+                self.carry,
+                self.real_elo,
+                self.model,
+            ) {
                 Ok((analysis, next)) => {
                     self.carry = next;
                     self.moves.push(analysis);
@@ -284,6 +310,7 @@ pub fn analyze_game(
     let first = requests(&game, &ucis, variant.depth);
     let mut stream = Stream {
         game: &game,
+        real_elo,
         model,
         margin: variant.second.map(|(_, margin)| margin),
         first: vec![None; first.len()],

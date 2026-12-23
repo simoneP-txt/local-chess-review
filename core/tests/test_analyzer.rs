@@ -51,22 +51,25 @@ fn test_cp_to_wp() {
         (-5000, 0.000633),
     ];
     for (cp, wp) in cases {
-        assert_approx(cp_to_wp(cp), wp, &format!("cp {cp}"));
+        assert_approx(cp_to_wp(cp, WP_K), wp, &format!("cp {cp}"));
     }
 }
 
 #[test]
 fn test_score_cp_from_both_sides() {
     let s = Score::Cp(100);
-    assert_approx(score_to_wp(s, W, W), 0.591026, "white");
-    assert_approx(score_to_wp(s, W, B), 0.408974, "black");
+    assert_approx(score_to_wp(s, W, W, WP_K), 0.591026, "white");
+    assert_approx(score_to_wp(s, W, B, WP_K), 0.408974, "black");
     assert_eq!((score_to_cp(s, W, W), score_to_cp(s, W, B)), (100, -100));
 }
 
 #[test]
 fn test_score_mate_in_n() {
     let s = Score::Mate(3);
-    assert_eq!((score_to_wp(s, W, W), score_to_wp(s, W, B)), (1.0, 0.0));
+    assert_eq!(
+        (score_to_wp(s, W, W, WP_K), score_to_wp(s, W, B, WP_K)),
+        (1.0, 0.0)
+    );
     assert_eq!((score_to_cp(s, W, W), score_to_cp(s, W, B)), (9980, -9980));
     assert_eq!(score_to_cp(Score::Mate(-2), W, W), -9990);
 }
@@ -74,13 +77,13 @@ fn test_score_mate_in_n() {
 #[test]
 fn test_score_side_to_move_is_mated() {
     let s = Score::Mate(0); // what Stockfish returns when White is checkmated
-    assert_eq!(score_to_wp(s, W, W), 0.0);
+    assert_eq!(score_to_wp(s, W, W, WP_K), 0.0);
     assert_eq!(score_to_cp(s, W, W), -10000);
 }
 
 #[test]
 fn test_score_mate_given_wp_is_a_win() {
-    assert_eq!(score_to_wp(Score::Mate(0), W, B), 1.0);
+    assert_eq!(score_to_wp(Score::Mate(0), W, B, WP_K), 1.0);
 }
 
 #[test]

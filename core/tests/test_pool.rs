@@ -19,7 +19,7 @@ use review_core::game::{Game, read_game};
 use review_core::live::{Event, Variant, analyze_game, in_doubt};
 use review_core::openings::Book;
 use review_core::pool::Pool;
-use review_core::scoring::cp_to_wp;
+use review_core::scoring::{WP_K, classification_k, cp_to_wp};
 use serde_json::Value;
 use shakmaty::{Chess, Position};
 
@@ -572,11 +572,20 @@ fn passes(margin: f64) -> Passes {
             &shallow[i],
             &shallow[i + 1],
             carry,
+            real_elo(),
             &Model::default(),
         )
         .unwrap();
         carry = next;
-        doubt.push(in_doubt(&shallow[i], &analysis, margin, &Model::default()));
+        let mover = game.plies[i].before.turn();
+        let k = classification_k(&Model::default(), real_elo(), mover);
+        doubt.push(in_doubt(
+            &shallow[i],
+            &analysis,
+            margin,
+            k,
+            &Model::default(),
+        ));
     }
     let n = doubt.len();
     let wanted = (0..=n)
@@ -657,8 +666,10 @@ fn lines(cps: &[i32]) -> Vec<Line> {
 fn test_plies_in_doubt() {
     // a WP of about 0.80 and 0.69, and 0.80 and 0.75, for the side to move
     let (wp80, wp69, wp75) = (377, 217, 298);
-    assert!((cp_to_wp(wp80) - 0.80).abs() < 0.001 && (cp_to_wp(wp69) - 0.69).abs() < 0.001);
-    assert!((cp_to_wp(wp75) - 0.75).abs() < 0.001);
+    assert!(
+        (cp_to_wp(wp80, WP_K) - 0.80).abs() < 0.001 && (cp_to_wp(wp69, WP_K) - 0.69).abs() < 0.001
+    );
+    assert!((cp_to_wp(wp75, WP_K) - 0.75).abs() < 0.001);
     let one = lines(&[wp80]);
     let two = lines(&[wp80, wp69]);
     let narrow = lines(&[wp80, wp75]);
@@ -685,12 +696,18 @@ fn test_plies_in_doubt() {
     for (margin, wp_drop, class, is_best, before, want) in cases {
         let ply = ply_with(wp_drop, class, is_best);
         assert_eq!(
-            in_doubt(before, &ply, margin, &Model::default()),
+            in_doubt(before, &ply, margin, WP_K, &Model::default()),
             want,
             "margin {margin}, drop {wp_drop}, {class}, best {is_best}, {} lines",
             before.len()
         );
     }
+    // the best move 0.055 ahead of line 2 with WP_K, 0.109 with a slope twice as steep: only the
+    // steeper curve puts it in doubt
+    let gap = lines(&[0, -60]);
+    let best = ply_with(0.0, "best", true);
+    assert!(!in_doubt(&gap, &best, 0.01, WP_K, &Model::default()));
+    assert!(in_doubt(&gap, &best, 0.01, 2.0 * WP_K, &Model::default()));
 }
 
 #[test]

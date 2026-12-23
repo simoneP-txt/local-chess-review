@@ -548,8 +548,16 @@ fn test_classify_ply_matches_classify() {
     let mut moves = Vec::new();
     let mut carry = Carry::default();
     for i in 0..game.plies.len() {
-        let (m, next) =
-            classify_ply(&game, i, &evals[i], &evals[i + 1], carry, &Model::default()).unwrap();
+        let (m, next) = classify_ply(
+            &game,
+            i,
+            &evals[i],
+            &evals[i + 1],
+            carry,
+            real_elo,
+            &Model::default(),
+        )
+        .unwrap();
         moves.push(m);
         carry = next;
     }
@@ -570,7 +578,11 @@ fn test_classify_ply_empty_answer_is_an_error() {
         (&[][..], &evals[1][..], START_FEN),
         (&evals[0], &[], after_e4),
     ] {
-        let error = classify_ply(&game, 0, before, after, carry, &Model::default()).err();
+        let no_elo = ByColor {
+            white: None,
+            black: None,
+        };
+        let error = classify_ply(&game, 0, before, after, carry, no_elo, &Model::default()).err();
         assert_eq!(error, Some(format!("no lines in the engine answer: {fen}")));
     }
 }

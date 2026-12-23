@@ -1,5 +1,6 @@
 //! The numbers of the classification: thresholds on the WP drop, the Great and the Brilliant
-//! rules. The defaults are the Phase 1 constants of scoring.rs; a JSON file overrides them.
+//! rules, and the WP slope by rating. The thresholds and rules default to the Phase 1 constants of
+//! scoring.rs; the rating curve defaults to the Phase 3 calibration. A JSON file overrides them.
 use crate::scoring::{
     BRILLIANT_2ND_GAP, BRILLIANT_SEE_MAX, BRILLIANT_TOLERANCE, BRILLIANT_WP_CEILING,
     BRILLIANT_WP_FLOOR, EXCELLENT_MAX, GOOD_MAX, GREAT_ONLY_2ND_DROP, GREAT_TURNAROUND_FROM,
@@ -21,6 +22,24 @@ pub struct Model {
     pub brilliant_tolerance: f64,
     pub brilliant_see_max: i32,
     pub brilliant_2nd_gap: f64,
+    /// Multiplier of the WP slope (WP_K) for a rating of 1500.
+    pub k_mult_at_1500: f64,
+    /// Change of the multiplier per 100 rating points.
+    pub k_mult_per_100: f64,
+    /// Lower bound of the multiplier.
+    pub k_mult_min: f64,
+    /// Upper bound of the multiplier.
+    pub k_mult_max: f64,
+    /// Whose rating sets the slope of the classification.
+    pub rating_source: RatingSource,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RatingSource {
+    Mover,
+    Opponent,
+    Mean,
 }
 
 impl Default for Model {
@@ -38,6 +57,12 @@ impl Default for Model {
             brilliant_tolerance: BRILLIANT_TOLERANCE,
             brilliant_see_max: BRILLIANT_SEE_MAX,
             brilliant_2nd_gap: BRILLIANT_2ND_GAP,
+            // calibrated in Phase 3
+            k_mult_at_1500: 1.0,
+            k_mult_per_100: 0.06,
+            k_mult_min: 0.5,
+            k_mult_max: 2.5,
+            rating_source: RatingSource::Mover,
         }
     }
 }
