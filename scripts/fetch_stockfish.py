@@ -1,6 +1,6 @@
 """
 Downloads the Stockfish 19 sources and its network into core/vendor/Stockfish/, the tree that
-core/build.rs compiles for Android (see "Android build" in README.md).
+core/build.rs compiles for Android (see "Android build" in DEVELOPMENT.md).
 
   python scripts/fetch_stockfish.py
 
