@@ -31,8 +31,24 @@ The old version, which runs on Windows and opens in the browser, is on the
 - Lets you try other moves on the board: each one gets its tag, as if you had
   played it.
 - Gives you a free board to set up any position, explore it and save it.
+- Lists the games of any month, Lichess included.
+- Keeps games and reviews on the device: a finished review opens again at once, and
+  you need no network for the games already downloaded.
 - Gives you a puzzle to solve while the analysis runs.
 - Speaks Italian and English.
+
+## A look at the app
+
+The look is still the one of the old version; the design in the mockup comes next.
+
+![The app on a PC: a move tried on the board, with its tag](docs/media/app-pc.png)
+
+Paul Morphy won this game at the Paris Opera in 1858. He took the pawn on b5;
+here the bishop goes to e2 instead, and the app tags the move as a miss.
+
+On the phone, the summary and two of the moves:
+
+<img alt="The app on a phone: the summary, a mistake with its explanation and a brilliant move" src="docs/media/app-phone.png" width="720">
 
 ## Where it stands
 
