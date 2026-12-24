@@ -36,15 +36,12 @@ engine/puzzles.db
 engine/puzzles.tmp.db*
 engine/lichess_puzzles.csv
 
-# --- Local Flask / runtime artefacts ---
-instance/
+# --- Logs ---
 *.log
 
-# --- PyInstaller build artefacts ---
+# --- Build output ---
 build/
-build-staging/
 dist/
-*.spec.bak
 
 # --- Distribution archives ---
 *.zip

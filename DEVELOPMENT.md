@@ -1,54 +1,18 @@
 # Development
 
-This branch holds two programs. The new one is the app for Windows and Android: the
-shell and the pages are in `app/` ([The app](#the-app)), the analysis in `core/`
-([Rust analysis core](#rust-analysis-core)). The older one is a web app, a Flask server
-with the Python analysis (`analyzer.py`), and it goes away once the app has replaced it.
-
-## Using the web app
-
-1. **Dashboard** (`/`): pick the language, type a username from your
-   chess platform (the app uses its public read-only games API), press
-   *Search*. Games for the current month appear sorted from most recent
-   first. Variant games (Chess960, Crazyhouse and the others) stay out of
-   the list: the review handles standard chess only.
-2. Optional: press **Engine** in the top bar to choose the review depth
-   (10 to 22) and how many Threads Stockfish may use. Threads go from 1 up
-   to the logical cores of the PC that runs the server, even when you open
-   the page on a phone. The defaults are depth 15 (12 on a PC with 2 cores
-   or fewer) and 1 Thread. A change saves at once and the browser keeps it.
-3. Click **Analyze**: Stockfish analysis starts (1–3 minutes at depth 15).
-   While you wait, a mini-puzzle and a progress bar are shown.
-4. When the analysis ends, a **Review ready** notice appears above the
-   puzzle. The page does not switch screens on its own, so a puzzle in
-   progress stays put. Press **Open review** to see the **Summary screen**:
-   accuracy %, Performance Elo, Win-Probability chart, game phases. If you
-   dismiss the notice, a compact **Open review** button stays in its place.
-5. Press **▶ Start review** to enter move-by-move mode:
-   - centered board, oriented from the searched player's POV;
-   - eval bar on the left;
-   - per-move tag overlay on the destination square + arrow on the best
-     move when you make a mistake;
-   - moves list on the right;
-   - **variation explorer**: drag a piece to play an alternative move —
-     eval bar and best-move arrow update live.
-
-### Use from your phone (same Wi-Fi)
-
-The app also listens on your LAN, so you can review games from your phone
-while the PC does the analysis:
-
-1. On the PC, open PowerShell and run `ipconfig`. Look for "IPv4 Address"
-   of the Wi-Fi adapter (e.g. `192.168.1.42`).
-2. On the phone, open the browser and go to `http://192.168.1.42:5000`.
-3. **Firewall**: the first time, Windows asks whether to allow incoming
-   connections → choose "Private networks". If the app does not respond,
-   create an inbound rule in Windows Defender Firewall that opens TCP
-   port 5000.
+Chess Review is an app for Windows and Android: the shell and the pages are in `app/`
+([The app](#the-app)), the analysis in `core/` ([Rust analysis core](#rust-analysis-core)).
+The Python files are tools: they fetch Stockfish and the puzzles, and keep
+[the analyzer the core started from](#the-python-analyzer) with its recorded games.
 
 ---
 
-## How the web app analyzes a game
+## The Python analyzer
+
+`analyzer.py` and `openings.py` are the analysis of the first version of the project, a web
+app that is now only on the `main` branch. The core was ported from them and then calibrated:
+[Calibrated rules](#calibrated-rules) lists the differences. They stay because they wrote the
+analyses of the recorded [fixtures](#recording-the-fixtures).
 
 Stockfish searches every position of the game once, at the chosen depth,
 with two lines (`multipv=2`): the search of a position judges the move
@@ -82,11 +46,7 @@ that reached it and the move played from it.
   350, 75% gives 1400, 100% gives 2900), capped at the player's rating plus
   1500.
 - **Opening**: the analysis returns the ECO code and name of the last named
-  position the game reached in theory; the page does not show them yet.
-
-The loading-screen puzzles come in six 400-point bands from 400 to 2800.
-In the variation explorer the page sends each position you reach off the
-game to `/api/eval` for its evaluation and best move (depth 12 by default).
+  position the game reached in theory.
 
 ---
 
@@ -112,20 +72,19 @@ pip install -r requirements.txt
    engine/stockfish.exe
    ```
 
-The app looks for the executable at `engine/stockfish.exe` (Windows) or
-`engine/stockfish` (Linux / macOS).
+The Windows build of the app, the tests and the `analyze` command look for it there.
 
-### 3. (Optional) Lichess puzzle database
+### 3. Lichess puzzle database
 
 Generates `engine/puzzles.db` (~18 MiB, at most 5000 puzzles per 100-point
-rating band), used by the mini-puzzles in the loading screen:
+rating band), the puzzles of the loading screen. The build of the app needs it:
 
 ```powershell
 python scripts\download_puzzles.py
 ```
 
 Downloads ~250 MB compressed from `database.lichess.org`, filters in
-streaming. Without the DB the rest of the app still works.
+streaming.
 
 To shrink an existing DB without re-downloading (`--per-band 3000` gives
 ~11 MiB; 5000 or more removes nothing from a downloaded DB):
@@ -133,50 +92,6 @@ To shrink an existing DB without re-downloading (`--per-band 3000` gives
 ```powershell
 python scripts\trim_puzzles.py --per-band 3000
 ```
-
-### 4. Run the dev server
-
-```powershell
-.\.venv\Scripts\Activate.ps1
-python app.py
-```
-
-The console prints the URLs the app is reachable on. Open
-<http://127.0.0.1:5000>.
-
-`REVIEW_DEPTH` sets the default depth of the **Engine** panel, clamped to
-10–22. Without it the default is 15, or 12 on a PC with 2 cores or fewer.
-To start from depth 18 (more precise, slower):
-
-```powershell
-$env:REVIEW_DEPTH = "18"
-python app.py
-```
-
-### 5. Build the standalone `.exe`
-
-To produce the `ChessReview.exe` distributed via Releases:
-
-```powershell
-pip install -r requirements-dev.txt   # one-time: adds pyinstaller, pytest and playwright
-.\build.ps1 -Clean -Zip
-```
-
-Output:
-
-- `dist\ChessReview\` — the runnable folder (`ChessReview.exe` + bundled
-  `_internal\`)
-- `dist\ChessReview-windows.zip` — the archive to attach to a
-  **GitHub Release** (~100 MB; GitHub Releases allow up to 2 GB per file)
-
-Build inputs picked up automatically:
-
-- `engine\stockfish.exe` — bundled if present. Remove it to ship a
-  "bring-your-own-engine" zip.
-- `engine\puzzles.db` — if present, `build.ps1` makes a trimmed copy in
-  `build-staging\puzzles.db` (`--per-band 10000`: ~18 MiB from a downloaded
-  DB, ~36 MiB from a bigger one) and bundles that. Your working
-  copy of `engine\puzzles.db` is never modified.
 
 ---
 
@@ -191,8 +106,7 @@ from the project root:
 .\.venv\Scripts\python.exe -m pytest
 ```
 
-The browser tests skip without Playwright and need internet for the CDN
-scripts and the piece images.
+The browser tests are those of the app's pages, in `tests/ui/`; they skip without Playwright.
 
 `scripts/baseline.py` measures the analyzer before any change to it. Run it
 from the project root with `.\.venv\Scripts\python.exe scripts\baseline.py <command>`:
@@ -243,21 +157,12 @@ which is not tracked.
   slowest test; skipped without the file). `trim_puzzles.trim` on a
   temporary DB, and `download_puzzles.stream_csv` and `main` on a fake
   download (a failed one keeps the old DB), always run.
-- `test_app.py` — Flask test client: engine limits and `REVIEW_DEPTH`,
-  `/api/engine`, the `/api/analyze` checks, the `/api/eval` checks and
-  engine recovery with fake engines, and the `/api/puzzle` bands on a
-  temporary DB. Needs no engine; always runs.
 - `test_chess_api.py` — `get_current_month_games` on a stubbed archive, with
   no network request: it skips the variant games. Always runs.
 - `test_fetch_stockfish.py` — `fetch_stockfish.py` on a fake download,
   with no network request. Always runs.
 - `test_fixtures.py` — checks the stored fixtures; skipped when `tests/fixtures/`
   is missing.
-- `conftest.py`, `test_review_page.py`, `test_puzzle_page.py`,
-  `test_dashboard_page.py` (Playwright): open the review page and the
-  dashboard in Chromium against a live server and a fake engine;
-  `test_puzzle_page.py` plays the mini-puzzle by click and by drag. Skipped
-  without Playwright.
 - `fixtures/` — local only (git-ignored). Per game: `<id>.pgn` (public API),
   `<id>.engine.json` (every recorded Stockfish answer), `<id>.analysis.json`
   (analyzer output).
@@ -414,7 +319,7 @@ package, avatars excepted, or if a file of `vendor/` changes.
 
 `core/` holds `review-core`, a Rust library (`review_core`) that started as a
 port of `analyzer.py` and `openings.py` and now has its own, calibrated
-[rules](#calibrated-rules). The app in `app/` runs on it; the older web app still runs on the Python analyzer. The core's `analyze` command runs Stockfish on PGN files and records the fixtures
+[rules](#calibrated-rules). The app runs on it. The core's `analyze` command runs Stockfish on PGN files and records the fixtures
 (see [Recording the fixtures](#recording-the-fixtures)).
 
 An analysis takes three steps:
@@ -438,7 +343,7 @@ Toolchain: Rust 1.100 (stable, MSVC), edition 2024. Dependencies:
 ### Calibrated rules
 
 The core gave the same analysis as `analyzer.py`, field by field, up to commit `965844d`. Its rules were then
-calibrated (Phase 3), so its classes, accuracy and performance Elo differ from those of the app on purpose.
+calibrated (Phase 3), so its classes, accuracy and performance Elo differ from those of `analyzer.py` on purpose.
 The numbers are the fields of `Model` (`model.rs`), and the calibrated values are its defaults:
 
 | Rule | What it does | Fields and defaults |
@@ -603,17 +508,13 @@ that says what it leaves out and when to redo it:
 
 ## Tech stack
 
-The app: [Tauri 2](https://v2.tauri.app/), Rust, SQLite, and the same page libraries as the web app,
-included in `app/ui/vendor/`. The web app:
-
-- **Backend**: Python 3, [Flask](https://flask.palletsprojects.com/),
-  [python-chess](https://python-chess.readthedocs.io/),
-  [Stockfish](https://stockfishchess.org/) (external engine).
-- **Frontend**: Bootstrap 5, jQuery,
-  [chessboard.js](https://chessboardjs.com/),
-  [chess.js](https://github.com/jhlywa/chess.js),
-  [Chart.js](https://www.chartjs.org/) — all loaded from CDN.
-- **Local DB (optional)**: SQLite + Lichess puzzle dataset.
+- **Shell**: [Tauri 2](https://v2.tauri.app/), Rust, SQLite.
+- **Engine**: [Stockfish](https://stockfishchess.org/) 19.
+- **Pages**: Bootstrap 5, jQuery, [chessboard.js](https://chessboardjs.com/),
+  [chess.js](https://github.com/jhlywa/chess.js), [Chart.js](https://www.chartjs.org/),
+  all included in `app/ui/vendor/`.
+- **Tools and tests**: Python 3, [python-chess](https://python-chess.readthedocs.io/),
+  pytest, Playwright.
 
 ---
 
@@ -621,15 +522,11 @@ included in `app/ui/vendor/`. The web app:
 
 ```text
 local-chess-review/
-├── app.py                  # Flask server + API endpoints
 ├── chess_api.py            # public API wrapper (game download)
-├── analyzer.py             # engine + move classification algorithm
+├── analyzer.py             # the Python analyzer the core started from
 ├── openings.py             # Book: the Lichess openings database, loaded on first use
-├── requirements.txt        # runtime dependencies
-├── requirements-dev.txt    # extra deps: pyinstaller (build the .exe), pytest, playwright
-├── chessreview.spec        # PyInstaller build config
-├── build.ps1               # builds dist\ChessReview\ChessReview.exe
-├── start.ps1               # quick launcher for dev mode
+├── requirements.txt        # dependencies of the Python tools
+├── requirements-dev.txt    # extra deps: pytest, playwright
 ├── DEVELOPMENT.md          # this file
 ├── app/                    # the Windows and Android app: Tauri shell and pages (see "The app")
 ├── core/                   # Rust core: analysis, engines, cache, game sites, library (package review-core)
@@ -691,69 +588,46 @@ local-chess-review/
 │   └── baseline.py         # baseline: fetch, fixtures, engine-diff, replay, diff, timing
 ├── tests/
 │   ├── engine_replay.py    # record/replay layer for Stockfish answers
-│   ├── conftest.py         # browser tests: live server, fake engine, Chromium
 │   ├── test_analyzer.py
 │   ├── test_accuracy.py    # game accuracy: lila's test cases, series computed by hand
 │   ├── test_openings.py    # Book and result["opening"]: the real TSVs, a scripted engine
 │   ├── test_puzzles_db.py  # engine/puzzles.db (that check skipped without it), trim, download
-│   ├── test_app.py         # Flask API tests: engine limits, /api/analyze and /api/eval checks, /api/puzzle bands
 │   ├── test_chess_api.py   # get_current_month_games on a stubbed archive: the variant filter
 │   ├── test_engine_replay.py
 │   ├── test_baseline.py
 │   ├── test_fetch_stockfish.py # fetch_stockfish.py on a fake download
 │   ├── test_fixtures.py    # skipped without fixtures/
-│   ├── test_dashboard_page.py # browser test of the engine panel; skipped without Playwright
-│   ├── test_review_page.py # browser test of the review page; skipped without Playwright
-│   ├── test_puzzle_page.py # browser test of the mini-puzzle rules; skipped without Playwright
 │   ├── ui/                 # browser tests of the app's pages, on a fake core
 │   ├── fixtures/           # LOCAL ONLY: PGNs, recorded engine answers, analyses
 │   ├── fixtures-phase1/    # LOCAL ONLY: the fixtures before the fresh engine memory
 │   └── fixtures-rust/      # LOCAL ONLY: analyses written by the Rust replay command
 ├── data/
 │   └── chess-openings/     # a.tsv ... e.tsv (lichess-org/chess-openings, CC0) + README.md
-├── engine/
-│   ├── README.txt          # how to download Stockfish
-│   ├── stockfish.exe       # (DOWNLOAD MANUALLY)
-│   └── puzzles.db          # (CREATED BY scripts\download_puzzles.py)
-├── templates/
-│   ├── index.html          # dashboard: search + games list
-│   └── review.html         # interactive review page
-└── static/
-    ├── css/style.css
-    └── js/
-        ├── i18n.js         # IT/EN dictionaries + t() helper
-        ├── engine_settings.js # depth/Threads choice kept in localStorage
-        ├── index.js
-        └── review.js
+└── engine/
+    ├── README.txt          # how to download Stockfish
+    ├── stockfish.exe       # (DOWNLOAD MANUALLY)
+    └── puzzles.db          # (CREATED BY scripts\download_puzzles.py)
 ```
 
 ---
 
 ## Quick customizations
 
-- **More precision → slower**: pick a higher depth in the **Engine** panel,
-  raise the default with `REVIEW_DEPTH` (env), or change `depth=` in
-  `GameAnalyzer`.
-- **Classification thresholds**: `WP_THRESHOLDS` in `analyzer.py` (in WP).
-- **Brilliant more / less restrictive**: `BRILLIANT_SEE_MAX`,
-  `BRILLIANT_WP_FLOOR`, `BRILLIANT_WP_CEILING`, `BRILLIANT_2ND_GAP`.
+- **Classes, accuracy and Elo**: the numbers of `Model` in `core/src/model.rs`; try
+  others with `analyze --replay <dir> --model <file>`.
+- **Starting depth**: `Variant::default_for_app` in `core/src/live.rs`; each user can
+  change it in the **Engine** panel.
 - **Newer opening data**: download `a.tsv` ... `e.tsv` from a later commit
   of `lichess-org/chess-openings` into `data/chess-openings/` and write that
   commit in the folder's `README.md`.
-- **Add a third UI language**: add another sub-dictionary in
-  `static/js/i18n.js` and a matching `<option>` in the language selector
-  in `templates/index.html`.
+- **A third language**: add a dictionary in `app/ui/js/i18n.js` and the matching
+  `<option>` to the language selector of `app/ui/index.html`.
 
 ---
 
 ## Troubleshooting
 
-- **`Stockfish not found`** → check that `engine/stockfish.exe` exists.
-- **403 / rate limit from the API** → User-Agent too generic or too many
-  requests. Wait before the next search, or customize the `User-Agent` in
-  `HEADERS` (`chess_api.py`).
-- **Phone can't see the PC** → Windows firewall: allow inbound TCP port
-  5000 for private networks; PC and phone must be on the same Wi-Fi.
-- **Analysis too slow** → lower the depth in the **Engine** panel (e.g.
-  12) or pick a shorter game.
-- **"Puzzle DB not installed"** → run `python scripts\download_puzzles.py` once.
+- **`cargo test` or the Windows build does not find Stockfish** → check that
+  `engine/stockfish.exe` exists.
+- **429 from a game site** → the app waits a minute before it asks again.
+- **Analysis too slow** → lower the depth in the **Engine** panel.

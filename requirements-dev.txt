@@ -1,7 +1,5 @@
-# Dev-only dependencies: pyinstaller builds the .exe (build.ps1), pytest runs tests/,
-# playwright drives the browser tests (also run: python -m playwright install chromium).
-# End users who just run the script need none of them.
+# Dev-only dependencies: pytest runs tests/, playwright drives the browser tests
+# (also run: python -m playwright install chromium).
 -r requirements.txt
-pyinstaller>=6.0
 pytest>=8
 playwright>=1.64

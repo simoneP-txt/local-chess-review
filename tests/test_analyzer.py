@@ -1,12 +1,10 @@
 import itertools
-import threading
 
 import chess
 import pytest
 from chess.engine import Cp, Mate, PovScore
 
 import analyzer as A
-from tests.conftest import FakeEngine
 from tests.engine_replay import ScriptedEngine, _analyze
 
 W, B = chess.WHITE, chess.BLACK
@@ -342,9 +340,3 @@ def test_analyze_accuracy_series(pgn, white_starts, cps_white):
 
 def test_analyze_accuracy_without_moves():
     assert _analyze("*\n", ScriptedEngine())["accuracy"] == {"white": 0.0, "black": 0.0}
-
-
-def test_browser_fake_engine_answers_a_mated_position():
-    release = threading.Event()
-    release.set()  # its first search waits for this
-    assert len(_analyze(BLACK_MATES, FakeEngine(release))["moves"]) == 4
