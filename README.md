@@ -14,8 +14,10 @@ still change.*
 
 ## Download
 
-The app for Windows and Android is still being built, so there is no installer
-yet. When it is ready you will find it in [Releases](../../releases).
+The app for Windows and Android works, but there is no installer to download yet:
+the new design comes first. When it is ready you will find it in
+[Releases](../../releases). Until then you can
+[build it yourself](DEVELOPMENT.md#build).
 
 The old version, which runs on Windows and opens in the browser, is on the
 [`main`](../../tree/main) branch.
@@ -26,17 +28,19 @@ The old version, which runs on Windows and opens in the browser, is on the
   when you go wrong.
 - Sums up the game with accuracy, an estimated Elo for each player and a chart of
   who was winning.
-- Lets you try other moves on the board and see how the evaluation changes.
+- Lets you try other moves on the board: each one gets its tag, as if you had
+  played it.
+- Gives you a free board to set up any position, explore it and save it.
 - Gives you a puzzle to solve while the analysis runs.
 - Speaks Italian and English.
 
 ## Where it stands
 
-- **Done:** the new analysis. It is faster, its tags and accuracy have been tuned
-  again, and a game gets the same review on the PC and on the phone.
-- **Next:** the Windows and Android apps, with games from Lichess too.
-- **Later:** the design you see in the mockup, and a website to download the app
-  from.
+- **Done:** the new analysis, faster, with its tags and accuracy tuned again, and
+  the same on the PC and on the phone.
+- **Done:** the Windows and Android apps, with games from Lichess too.
+- **Next:** the design you see in the mockup.
+- **Later:** a website to download the app from.
 
 ## Development
 
@@ -53,4 +57,7 @@ on your device, and no server of this project receives your games.
 [Stockfish](https://github.com/official-stockfish/Stockfish) is GPL-3.0 and is not
 in this repository. The [puzzles](https://database.lichess.org/) and the
 [openings](https://github.com/lichess-org/chess-openings) come from Lichess, under
-CC0.
+CC0. Lichess ratings are converted with the lines of
+[lichess-chesscom-ratings](https://github.com/theophile-wallez/lichess-chesscom-ratings)
+(CC BY 4.0). The chess pieces are by Colin M.L. Burnett (CC BY-SA 3.0); the other files
+included in the app are listed in [VENDOR.md](app/ui/vendor/VENDOR.md).

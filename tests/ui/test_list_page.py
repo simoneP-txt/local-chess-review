@@ -53,7 +53,7 @@ def test_search_shows_the_month_and_its_games(page, base_url, fake):
     open_list(page, base_url, fake)
     search(page, "  Alpha ")
     page.wait_for_selector(".game-card >> nth=1")
-    assert asked(fake, "games") == [{"site": "chesscom", "username": "Alpha", "month": None}]
+    assert asked(fake, "games") == [{"site": "chesscom", "username": "Alpha", "month": None, "saved": False}]
     assert page.inner_text("#month-label") == "dicembre 2026"
     first, second = page.locator(".game-card").all_inner_texts()
     assert "24 dic · 10+0" in first and "Vittoria" in first and "(1510)" in first
@@ -232,6 +232,7 @@ def test_month_arrows_stop_at_the_first_and_the_running_month(page, base_url, fa
     page.click("#month-next")
     page.wait_for_selector(".game-card[data-id='11']")
     assert [args["month"] for args in asked(fake, "games")] == [None, "2026-11", "2026-10", "2026-11"]
+    assert not any(args["saved"] for args in asked(fake, "games"))
     assert page.get_attribute("#month-prev", "aria-label") == "Mese precedente"
     assert page.get_attribute("#month-next", "aria-label") == "Mese successivo"
 
@@ -252,7 +253,7 @@ def test_a_recent_account_starts_the_search(page, base_url, fake):
     page.wait_for_selector("#site-lichess:checked", state="attached")
     page.click(".recent-open >> text=alpha")
     page.wait_for_selector(".game-card")
-    assert asked(fake, "games") == [{"site": "chesscom", "username": "alpha", "month": None}]
+    assert asked(fake, "games") == [{"site": "chesscom", "username": "alpha", "month": None, "saved": False}]
     assert page.input_value("#username") == "alpha"
     assert page.is_checked("#site-chesscom")
 
@@ -395,7 +396,7 @@ def test_saved_months_stay_reachable_without_the_site(page, base_url, fake):
     assert page.is_disabled("#month-next") and page.is_enabled("#month-prev")
     page.click("#month-prev")
     page.wait_for_selector(".game-card[data-id='11']")
-    assert asked(fake, "games")[-1] == {"site": "chesscom", "username": "alpha", "month": "2026-11"}
+    assert asked(fake, "games")[-1] == {"site": "chesscom", "username": "alpha", "month": "2026-11", "saved": False}
 
 
 def test_player_requests_stop_when_the_list_changes(page, base_url, fake):
@@ -534,10 +535,13 @@ def test_coming_back_restores_account_and_month(page, base_url, fake):
     page.wait_for_selector(".game-card[data-id='11']")
     page.goto(f"{base_url}/index.html")
     page.wait_for_selector(".game-card[data-id='11']")
-    assert asked(fake, "games")[-1] == {"site": "lichess", "username": "gamma", "month": "2026-11"}
+    assert asked(fake, "games")[-1] == {"site": "lichess", "username": "gamma", "month": "2026-11", "saved": True}
     assert page.input_value("#username") == "gamma"
     assert page.is_checked("#site-lichess")
     assert page.inner_text("#month-label") == "novembre 2026"
+    page.click("#btn-search")
+    page.wait_for_selector(".game-card[data-id='12']")
+    assert asked(fake, "games")[-1] == {"site": "lichess", "username": "gamma", "month": None, "saved": False}
 
 
 def test_coming_back_shows_the_card_of_the_review(page, base_url, fake):
@@ -578,7 +582,7 @@ def test_lichess_search(page, base_url, fake):
     page.click("label[for=site-lichess]")
     search(page)
     page.wait_for_selector(".game-card")
-    assert asked(fake, "games") == [{"site": "lichess", "username": "alpha", "month": None}]
+    assert asked(fake, "games") == [{"site": "lichess", "username": "alpha", "month": None, "saved": False}]
 
 
 def test_a_computer_opponent_has_a_translated_name(page, base_url, fake):

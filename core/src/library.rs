@@ -160,17 +160,18 @@ pub struct MonthState {
     pub complete: bool,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Player {
     pub name: String,
     pub country: String,
     pub avatar: String,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Account {
     pub site: Site,
     pub name: String,
+    #[serde(skip)]
     pub first_month: Option<Month>,
 }
 

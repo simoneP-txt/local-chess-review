@@ -25,7 +25,7 @@ use tauri::State;
 use tauri::ipc::Channel;
 
 use crate::error::AppError;
-use crate::games::blocking;
+use crate::games::{blocking, open_library, stored_game};
 
 const DEPTH_MIN: u32 = 10;
 const DEPTH_MAX: u32 = 22;
@@ -132,6 +132,8 @@ pub enum Progress {
         total: usize,
     },
     Classifying,
+    /// The answers cannot be kept: the review will be lost once the page leaves it.
+    Unsaved,
 }
 
 #[derive(Serialize)]
@@ -149,7 +151,7 @@ fn game_key(stored: &StoredGame) -> String {
 pub fn check_position(start_fen: &str, moves: &[String]) -> Result<(), AppError> {
     game_from_moves(start_fen, moves, &BOOK)
         .map(drop)
-        .map_err(|e| AppError::new("error.invalid_position", json!({ "detail": e })))
+        .map_err(|_| AppError::new("error.invalid_position", json!({})))
 }
 
 /// The depths each of these games is analyzed at, by game id. A cache that does not open has none:
@@ -198,19 +200,9 @@ impl Reviews {
         }
     }
 
-    fn library(&self) -> Result<Library, AppError> {
-        Library::open(&self.library).map_err(AppError::storage)
-    }
-
-    fn stored(&self, library: &Library, id: i64) -> Result<StoredGame, AppError> {
-        library
-            .game(id)
-            .map_err(AppError::storage)?
-            .ok_or_else(|| AppError::new("error.game_not_found", json!({})))
-    }
-
     fn settings(&self) -> Result<SettingsAndSpace, AppError> {
-        let settings = Settings::read(&self.library()?, cores()).map_err(AppError::storage)?;
+        let settings =
+            Settings::read(&open_library(&self.library)?, cores()).map_err(AppError::storage)?;
         // the panel opens even if the cache does not
         let used = Cache::open(&self.cache, None).and_then(|mut cache| cache.used_bytes());
         Ok(SettingsAndSpace {
@@ -222,7 +214,7 @@ impl Reviews {
     fn save_settings(&self, settings: Settings) -> Result<SettingsAndSpace, AppError> {
         let settings = settings.inside(cores());
         settings
-            .write(&mut self.library()?)
+            .write(&mut open_library(&self.library)?)
             .map_err(AppError::storage)?;
         // opening the cache applies the limit
         let used = Cache::open(&self.cache, settings.limit_bytes())
@@ -277,15 +269,23 @@ impl Reviews {
         Ok(())
     }
 
-    /// Gives the engines the cache and what cancels search `number` of `last`.
-    fn prepare(&self, pool: &mut Pool, settings: &Settings, last: &Arc<AtomicU64>, number: u64) {
+    /// Gives the engines the cache and what cancels search `number` of `last`. False: no cache.
+    fn prepare(
+        &self,
+        pool: &mut Pool,
+        settings: &Settings,
+        last: &Arc<AtomicU64>,
+        number: u64,
+    ) -> bool {
         // a cache that does not open costs the saved review, not the analysis
         let cache = Cache::open(&self.cache, settings.limit_bytes()).ok();
+        let cached = cache.is_some();
         pool.set_cache(cache.map(|cache| (cache, BUNDLED_ENGINE_ID.to_string())));
         let last = last.clone();
         pool.set_cancel(Some(Box::new(move || {
             last.load(Ordering::SeqCst) != number
         })));
+        cached
     }
 
     /// `number` comes from `stop`.
@@ -296,8 +296,8 @@ impl Reviews {
         depth: u32,
         progress: &dyn Fn(Progress),
     ) -> Result<Analysis, AppError> {
-        let library = self.library()?;
-        let stored = self.stored(&library, id)?;
+        let library = open_library(&self.library)?;
+        let stored = stored_game(&library, id)?;
         let pgn = &stored.game.pgn;
         // here and not from the analysis, whose errors are all the engine's then
         read_game(pgn, &BOOK)
@@ -313,7 +313,9 @@ impl Reviews {
             self.start(&mut guard, settings.engines)?;
         }
         let pool = guard.as_mut().expect("the engines are on");
-        self.prepare(pool, &settings, &self.analysis, number);
+        if !self.prepare(pool, &settings, &self.analysis, number) {
+            progress(Progress::Unsaved);
+        }
         let ratings = stored.analysis_ratings();
         analyze_game(
             pgn,
@@ -324,13 +326,15 @@ impl Reviews {
             &Variant::one_pass(depth.clamp(DEPTH_MIN, DEPTH_MAX)),
             &Model::default(),
             Some(&game_key(&stored)),
-            &mut |event| {
-                if let Event::Answer { done, total, .. } = event {
+            &mut |event| match event {
+                Event::Answer { done, total, .. } => {
                     progress(Progress::Searching { done, total });
                     if done == total {
                         progress(Progress::Classifying);
                     }
                 }
+                Event::CacheOff(_) => progress(Progress::Unsaved),
+                _ => {}
             },
         )
         .map_err(engine_error)
@@ -339,7 +343,7 @@ impl Reviews {
     /// The deepest analysis whose positions are all in the cache. No engine, so no lock on them.
     fn saved_review(&self, id: i64) -> Result<SavedReview, AppError> {
         let none = || AppError::new("error.no_review", json!({}));
-        let stored = self.stored(&self.library()?, id)?;
+        let stored = stored_game(&open_library(&self.library)?, id)?;
         let key = game_key(&stored);
         let cache = Cache::open(&self.cache, None).map_err(AppError::storage)?;
         let depths = cache
@@ -379,7 +383,8 @@ impl Reviews {
         if self.explore.load(Ordering::SeqCst) != number {
             return Err(engine_error(CANCELLED.to_string()));
         }
-        let settings = Settings::read(&self.library()?, cores()).map_err(AppError::storage)?;
+        let settings =
+            Settings::read(&open_library(&self.library)?, cores()).map_err(AppError::storage)?;
         // one position after the other: more engines wait for the next analysis
         if guard.as_ref().is_none_or(|pool| pool.len() == 0) {
             self.start(&mut guard, 1)?;
@@ -550,7 +555,7 @@ mod tests {
             ongoing: false,
             complete: true,
         };
-        let mut library = reviews.library().unwrap();
+        let mut library = open_library(&reviews.library).unwrap();
         library
             .save_month(Site::ChessCom, "alpha", month, &games, &state)
             .unwrap();
@@ -638,7 +643,7 @@ mod tests {
             assert!(answer.cache_used_bytes > 0);
             assert_eq!(read(), saved);
         }
-        let mut library = reviews.library().unwrap();
+        let mut library = open_library(&reviews.library).unwrap();
         for name in ["depth", "explore_depth", "engines", "cache_limit_mb"] {
             library.set_setting(name, "many").unwrap();
         }
@@ -712,13 +717,42 @@ mod tests {
     }
 
     #[test]
+    fn test_a_review_that_cannot_be_saved_is_said() {
+        let reviews = reviews("unsaved", Path::new("nowhere"), &[PGN]);
+        let garbage = || std::fs::write(&reviews.cache, [b'x'; 8192]).unwrap();
+        // a file that is no database from the start, then one that stops being one halfway
+        for broken_from_the_start in [true, false] {
+            let _ = std::fs::remove_file(&reviews.cache);
+            if broken_from_the_start {
+                garbage();
+            }
+            let (searches, gate) = gated(&reviews);
+            let (steps, seen) = channel();
+            thread::scope(|scope| {
+                let reviews = &reviews;
+                let analysis = scope.spawn(move || {
+                    reviews.analyze(reviews.stop(), 1, 15, &|step| steps.send(step).unwrap())
+                });
+                searches.recv().unwrap();
+                if !broken_from_the_start {
+                    garbage();
+                }
+                drop(gate);
+                assert_eq!(analysis.join().unwrap().unwrap().moves.len(), 23);
+            });
+            let said = seen.try_iter().filter(|s| *s == Progress::Unsaved).count();
+            assert_eq!(said, 1, "broken from the start: {broken_from_the_start}");
+        }
+    }
+
+    #[test]
     fn test_another_number_of_engines_starts_them_again() {
         if cores() < 2 {
             return;
         }
         let reviews = reviews("restarted", Path::new("nowhere"), &[PGN]);
         drop(gated(&reviews));
-        let mut library = reviews.library().unwrap();
+        let mut library = open_library(&reviews.library).unwrap();
         library.set_setting("engines", "2").unwrap();
         let (steps, seen) = channel();
         let result = reviews.analyze(reviews.stop(), 1, 15, &|step| steps.send(step).unwrap());
@@ -771,7 +805,7 @@ mod tests {
         assert_eq!(key(reviews.saved_review(2)), "error.no_review");
         assert!(pool.is_none());
 
-        let library = reviews.library().unwrap();
+        let library = open_library(&reviews.library).unwrap();
         let games: Vec<StoredGame> = [1, 2].map(|id| library.game(id).unwrap().unwrap()).to_vec();
         let depths = analyzed_depths(&reviews.cache, &games);
         assert_eq!(depths, HashMap::from([(1, vec![15])]));

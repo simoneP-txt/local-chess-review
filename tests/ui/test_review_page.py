@@ -8,7 +8,7 @@ import pytest
 from analyzer import GameAnalyzer
 from tests.engine_replay import ScriptedEngine, patch_popen
 from tests.ui.conftest import DESKTOP, HOLD, PHONE, SIDEWAYS, CoreError
-from tests.ui.test_list_page import card
+from tests.ui.test_list_page import asked, card
 from tests.ui.test_pages_offline import PUZZLE
 
 sync_api = pytest.importorskip("playwright.sync_api")
@@ -95,10 +95,6 @@ def reject(page, command, key, index=0, **params):
 def progress(page, **message):
     page.wait_for_function("() => window.fakeChannel")
     page.evaluate("message => fakeChannel.onmessage(message)", message)
-
-
-def asked(fake, command):
-    return [args for name, args in fake.calls if name == command]
 
 
 def box(page, selector):
@@ -230,6 +226,26 @@ def test_ready_notice_in_english(page, base_url, fake):
     open_review(page, base_url, fake)
     expect(page.get_by_text("Review ready")).to_be_visible()
     expect(page.get_by_role("button", name="Open review")).to_be_visible()
+    expect(page.locator("#review-unsaved")).to_be_hidden()
+
+
+@pytest.mark.parametrize("lang, text", [
+    ("it", "La revisione è pronta ma non si è potuta salvare: quando esci, andrà rifatta."),
+    ("en", "The review is ready but could not be saved: once you leave, it has to be run again."),
+], ids=["it", "en"])
+def test_a_review_that_could_not_be_saved_says_so(page, base_url, fake, lang, text):
+    page.add_init_script(f'localStorage.setItem("chessreview.lang", "{lang}");')
+    fake.answers["analyze"] = HOLD
+    open_review(page, base_url, fake)
+    progress(page, step="searching", done=1, total=5)
+    counter = page.locator("#loading-status").inner_text()
+    progress(page, step="unsaved")
+    expect(page.locator("#loading-status")).to_have_text(counter)  # the counter stays
+    unsaved = page.locator("#review-unsaved")
+    expect(unsaved).to_be_hidden()  # there is no review yet
+    resolve(page, "analyze", analysis())
+    expect(page.locator("#review-ready")).to_be_visible()
+    expect(unsaved).to_have_text(text)
 
 
 def test_arrow_keys_on_the_loading_screen_raise_nothing(page, base_url, fake):

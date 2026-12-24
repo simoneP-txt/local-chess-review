@@ -18,7 +18,6 @@ const TRANSLATIONS = {
   it: {
     // ----- common -----
     "common.back":              "← Indietro",
-    "common.error":              "Errore",
     "common.search":             "Cerca",
     "common.loading":            "Caricamento...",
 
@@ -86,6 +85,7 @@ const TRANSLATIONS = {
     "review.counter":            "Stockfish: {done} di {total} posizioni",
     "review.classifying":        "Calcolo classi e precisione...",
     "review.ready":              "Revisione pronta",
+    "review.unsaved":            "La revisione è pronta ma non si è potuta salvare: quando esci, andrà rifatta.",
     "review.btn_open_review":    "Apri revisione",
     "review.btn_dismiss":        "Chiudi",
 
@@ -194,7 +194,6 @@ const TRANSLATIONS = {
     "piece.rook":                "la torre",
     "piece.queen":               "la donna",
     "piece.king":                "il re",
-    "piece.generic":             "questo pezzo",
 
     // ----- tactical comment templates (key from analyzer) -----
     "comment.miss_default":           "Avevi un'opportunità tattica importante e questa mossa non la sfrutta: l'avversario rientra in partita.",
@@ -216,7 +215,6 @@ const TRANSLATIONS = {
   en: {
     // ----- common -----
     "common.back":              "← Back",
-    "common.error":              "Error",
     "common.search":             "Search",
     "common.loading":            "Loading...",
 
@@ -284,6 +282,7 @@ const TRANSLATIONS = {
     "review.counter":            "Stockfish: {done} of {total} positions",
     "review.classifying":        "Computing classes and accuracy...",
     "review.ready":              "Review ready",
+    "review.unsaved":            "The review is ready but could not be saved: once you leave, it has to be run again.",
     "review.btn_open_review":    "Open review",
     "review.btn_dismiss":        "Dismiss",
 
@@ -392,7 +391,6 @@ const TRANSLATIONS = {
     "piece.rook":                "the rook",
     "piece.queen":               "the queen",
     "piece.king":                "the king",
-    "piece.generic":             "this piece",
 
     // ----- tactical comment templates -----
     "comment.miss_default":           "You had an important tactical opportunity and this move doesn't take it: your opponent gets back into the game.",
@@ -450,19 +448,9 @@ function applyI18nToDom() {
   document.querySelectorAll("[data-i18n-placeholder]").forEach((el) => {
     el.setAttribute("placeholder", t(el.getAttribute("data-i18n-placeholder")));
   });
-  document.querySelectorAll("[data-i18n-title]").forEach((el) => {
-    el.setAttribute("title", t(el.getAttribute("data-i18n-title")));
-  });
   // <html lang="..."> is updated for accessibility / SEO.
   document.documentElement.setAttribute("lang", getCurrentLang());
 }
 
 /* Apply on initial load. */
 document.addEventListener("DOMContentLoaded", applyI18nToDom);
-
-// Expose globally (no module loader configured).
-window.t = t;
-window.applyI18nToDom = applyI18nToDom;
-window.getCurrentLang = getCurrentLang;
-window.setLang = setLang;
-window.LANG_STORAGE_KEY = LANG_STORAGE_KEY;

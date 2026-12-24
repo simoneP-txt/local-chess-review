@@ -1,7 +1,8 @@
+mod common;
+
 use std::collections::VecDeque;
 use std::io::{self, BufRead, BufReader, Cursor, Read, Write};
 use std::net::TcpListener;
-use std::path::PathBuf;
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 use std::time::Duration;
@@ -72,10 +73,7 @@ fn setup() -> (Fake, Sites) {
 }
 
 fn library(name: &str) -> Library {
-    let path: PathBuf =
-        std::env::temp_dir().join(format!("sites-{}-{name}.db", std::process::id()));
-    let _ = std::fs::remove_file(&path);
-    Library::open(&path).unwrap()
+    Library::open(&common::temp_db(name)).unwrap()
 }
 
 fn month(text: &str) -> Month {
@@ -122,7 +120,15 @@ fn ask(
     of: Option<&str>,
     now: i64,
 ) -> Result<MonthList, ArchiveError> {
-    month_games(library, sites, Site::ChessCom, name, of.map(month), now)
+    month_games(
+        library,
+        sites,
+        Site::ChessCom,
+        name,
+        of.map(month),
+        false,
+        now,
+    )
 }
 
 #[test]
@@ -212,6 +218,12 @@ fn test_chesscom_players() {
 
     fake.status(404);
     assert_eq!(ask(&["gamma"]), [player("gamma", "", "")]);
+
+    // a closed account, and a profile with nothing in it: the names after them are still asked
+    fake.status(410);
+    assert_eq!(ask(&["gamma"]), [player("gamma", "", "")]);
+    fake.ok(r#"{"country":null,"avatar":null}"#);
+    assert_eq!(ask(&["beta"]), [player("beta", "", "")]);
     fake.urls();
 
     assert_eq!(ask(&["a/b"]), [player("a/b", "", "")]);
@@ -500,31 +512,15 @@ fn test_the_running_month_is_asked_every_time_with_its_etag() {
     assert_eq!(ids(&list), ["b", "a"]);
 
     fake.status(304);
-    ask(&mut library, &sites, "alpha", None, now).unwrap();
-    assert_eq!(asked(&fake).as_deref(), Some("W/\"2\""));
-}
-
-#[test]
-fn test_304_keeps_the_games() {
-    let (fake, sites) = setup();
-    let mut library = library("304");
-    let now = month("2026-12").start() + HOUR;
-    fake.ok(&archives(&["2026-12"]));
-    fake.push(Ok((
-        200,
-        Some("W/\"1\""),
-        games(&[game("a", "alpha", "beta", "win", "resigned")]),
-    )));
-    ask(&mut library, &sites, "alpha", None, now).unwrap();
-    fake.status(304);
     let list = ask(&mut library, &sites, "alpha", None, now + HOUR).unwrap();
-    assert_eq!((ids(&list), list.notice.as_ref()), (vec!["a"], None));
+    assert_eq!(asked(&fake).as_deref(), Some("W/\"2\""));
+    assert_eq!((ids(&list), list.notice.as_ref()), (vec!["b", "a"], None));
     let state = library
         .month_state(Site::ChessCom, "alpha", month("2026-12"))
         .unwrap()
         .unwrap();
     assert_eq!(state.fetched_at, now + HOUR);
-    assert_eq!(state.etag.as_deref(), Some("W/\"1\""));
+    assert_eq!(state.etag.as_deref(), Some("W/\"2\""));
 }
 
 #[test]
@@ -591,6 +587,69 @@ fn test_offline_without_the_month_is_an_error() {
         ask(&mut library, &sites, "alpha", Some("2026-11"), now),
         offline
     );
+}
+
+#[test]
+fn test_coming_back_to_a_saved_month_asks_the_site_nothing() {
+    let (fake, sites) = setup();
+    let mut library = library("back");
+    let now = month("2026-12").start() + HOUR;
+    let back = |library: &mut Library, of: Option<&str>, now| {
+        let of = of.map(month);
+        month_games(library, &sites, Site::ChessCom, "alpha", of, true, now).unwrap()
+    };
+    // not in the library yet: asked as a search is
+    fake.ok(&archives(&["2026-11", "2026-12"]));
+    fake.ok(&games(&[game("a", "alpha", "beta", "win", "resigned")]));
+    back(&mut library, None, now);
+    assert_eq!(fake.urls().len(), 2);
+    assert_eq!(recents(&library), ["alpha"]);
+
+    // the running month, never final, and an account taken out of the recents stays out
+    library.forget_account(Site::ChessCom, "alpha").unwrap();
+    let list = back(&mut library, Some("2026-12"), now + HOUR);
+    assert!(fake.urls().is_empty());
+    assert_eq!((ids(&list), list.notice.as_ref()), (vec!["a"], None));
+    assert_eq!(list.first, month("2026-11"));
+    assert!(recents(&library).is_empty());
+}
+
+#[test]
+fn test_a_library_that_cannot_be_written_still_shows_the_saved_months() {
+    let (fake, sites) = setup();
+    let path = common::temp_db("readonly");
+    let mut library = Library::open(&path).unwrap();
+    let now = month("2026-12").start() + HOUR;
+    fake.ok(&archives(&["2026-10", "2026-12"]));
+    fake.ok(&games(&[game("a", "alpha", "beta", "win", "resigned")]));
+    ask(&mut library, &sites, "alpha", Some("2026-10"), now).unwrap();
+    fake.ok(&games(&[game("b", "alpha", "beta", "win", "resigned")]));
+    ask(&mut library, &sites, "alpha", None, now).unwrap();
+    drop(library);
+    let read_only = |yes| {
+        let mut permissions = std::fs::metadata(&path).unwrap().permissions();
+        permissions.set_readonly(yes);
+        std::fs::set_permissions(&path, permissions).unwrap();
+    };
+    read_only(true);
+    let mut library = Library::open(&path).unwrap();
+    // a final month writes only the visit; the running one also what the site answers
+    let old = ask(&mut library, &sites, "alpha", Some("2026-10"), now);
+    fake.ok(&games(&[game("c", "alpha", "beta", "win", "resigned")]));
+    let running = ask(&mut library, &sites, "alpha", None, now);
+    // a month never saved has nothing to fall back to
+    fake.ok(&games(&[]));
+    let unsaved = ask(&mut library, &sites, "alpha", Some("2026-11"), now);
+    drop(library);
+    // before any assert: the file must stay removable
+    read_only(false);
+    assert_eq!(ids(&old.unwrap()), ["a"]);
+    assert_eq!(ids(&running.unwrap()), ["b"]);
+    assert!(
+        matches!(unsaved, Err(ArchiveError::Storage(_))),
+        "{unsaved:?}"
+    );
+    common::remove_db(&path);
 }
 
 #[test]
@@ -767,7 +826,15 @@ fn ask_lichess(
     of: Option<&str>,
     now: i64,
 ) -> Result<MonthList, ArchiveError> {
-    month_games(library, sites, Site::Lichess, "alpha", of.map(month), now)
+    month_games(
+        library,
+        sites,
+        Site::Lichess,
+        "alpha",
+        of.map(month),
+        false,
+        now,
+    )
 }
 
 #[test]

@@ -365,11 +365,12 @@ function showMonth() {
   if (focused === monthNext && monthNext.disabled) monthPrev.focus();
 }
 
-/** The answer of `games`. A search already in flight is not sent again. */
-function askGames(site, username, month) {
-  const key = JSON.stringify([site, username.toLowerCase(), month]);
+/** The answer of `games`; `saved` takes a month the app has without asking the site. A search
+ *  already in flight is not sent again. */
+function askGames(site, username, month, saved) {
+  const key = JSON.stringify([site, username.toLowerCase(), month, saved]);
   if (!asking.has(key)) {
-    const answer = invoke("games", { site, username, month }).finally(() => asking.delete(key));
+    const answer = invoke("games", { site, username, month, saved }).finally(() => asking.delete(key));
     asking.set(key, answer);
   }
   return asking.get(key);
@@ -381,13 +382,13 @@ function showWaiting() {
   setStatus(t("dashboard.fetching"));
 }
 
-async function loadList(site, username, month) {
+async function loadList(site, username, month, saved = false) {
   clearTimeout(tapped);
   const turn = ++latest;
   showWaiting();
   let list;
   try {
-    list = await askGames(site, username, month);
+    list = await askGames(site, username, month, saved);
   } catch (err) {
     if (turn !== latest) return;
     showError(err);
@@ -454,7 +455,7 @@ form.addEventListener("submit", (e) => {
   if (saved) {
     form.elements.site.value = saved.site;
     usernameInput.value = saved.username;
-    loadList(saved.site, saved.username, saved.month).then(() => {
+    loadList(saved.site, saved.username, saved.month, true).then(() => {
       wrapper.querySelector(`[data-id="${saved.opened}"]`)?.scrollIntoView({ block: "center" });
     });
   }

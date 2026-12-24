@@ -1,18 +1,15 @@
 //! puzzles: the rating bands and the files it refuses, on a temporary database.
+mod common;
+
 use std::path::PathBuf;
 
+use common::temp_db;
 use review_core::puzzles::{Puzzles, band};
 use rusqlite::Connection;
 
-fn temp(name: &str) -> PathBuf {
-    let path = std::env::temp_dir().join(format!("puzzles-{}-{name}.db", std::process::id()));
-    let _ = std::fs::remove_file(&path);
-    path
-}
-
 /// A database of `scripts/download_puzzles.py` with one puzzle for each rating.
 fn with_ratings(name: &str, ratings: &[i64]) -> PathBuf {
-    let path = temp(name);
+    let path = temp_db(name);
     let conn = Connection::open(&path).unwrap();
     conn.execute_batch(
         "CREATE TABLE puzzles (id TEXT PRIMARY KEY, fen TEXT NOT NULL, moves TEXT NOT NULL, \
@@ -68,7 +65,7 @@ fn test_an_empty_band_is_an_error() {
 
 #[test]
 fn test_a_missing_file_is_an_error_and_is_not_created() {
-    let path = temp("missing");
+    let path = temp_db("missing");
     assert!(Puzzles::open(&path).is_err());
     assert!(!path.exists());
 }

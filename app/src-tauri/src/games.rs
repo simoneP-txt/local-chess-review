@@ -1,6 +1,6 @@
 //! The commands of the list: accounts, a month, its players, one game and the saved positions.
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -12,7 +12,7 @@ use review_core::library::{
 use review_core::sites::Sites;
 use review_core::sites::online::UreqHttp;
 use serde::Serialize;
-use serde_json::{Value, json};
+use serde_json::json;
 use tauri::State;
 
 use crate::error::AppError;
@@ -35,10 +35,17 @@ impl Data {
             sites: Arc::new(Sites::new(Box::new(UreqHttp::new()))),
         }
     }
+}
 
-    fn library(&self) -> Result<Library, AppError> {
-        Library::open(&self.library).map_err(AppError::storage)
-    }
+pub fn open_library(path: &Path) -> Result<Library, AppError> {
+    Library::open(path).map_err(AppError::storage)
+}
+
+pub fn stored_game(library: &Library, id: i64) -> Result<StoredGame, AppError> {
+    library
+        .game(id)
+        .map_err(AppError::storage)?
+        .ok_or_else(|| AppError::new("error.game_not_found", json!({})))
 }
 
 /// Disk and network work, off the window's thread.
@@ -174,15 +181,12 @@ fn with_months(mut error: AppError, account: Option<Account>, current: Month) ->
 }
 
 #[tauri::command]
-pub async fn recent_accounts(data: State<'_, Data>) -> Result<Vec<Value>, AppError> {
+pub async fn recent_accounts(data: State<'_, Data>) -> Result<Vec<Account>, AppError> {
     let data = data.inner().clone();
     blocking(move || {
-        let accounts = data.library()?.recent_accounts();
-        Ok(accounts
-            .map_err(AppError::storage)?
-            .into_iter()
-            .map(|a| json!({ "site": a.site, "name": a.name }))
-            .collect())
+        open_library(&data.library)?
+            .recent_accounts()
+            .map_err(AppError::storage)
     })
     .await
 }
@@ -195,7 +199,7 @@ pub async fn forget_account(
 ) -> Result<(), AppError> {
     let data = data.inner().clone();
     blocking(move || {
-        data.library()?
+        open_library(&data.library)?
             .forget_account(site, &name)
             .map_err(AppError::storage)
     })
@@ -208,6 +212,7 @@ pub async fn games(
     site: Site,
     username: String,
     month: Option<String>,
+    saved: bool,
 ) -> Result<GameList, AppError> {
     let data = data.inner().clone();
     blocking(move || {
@@ -215,16 +220,23 @@ pub async fn games(
             .map(|m| m.parse())
             .transpose()
             .map_err(AppError::storage)?;
-        let mut library = data.library()?;
+        let mut library = open_library(&data.library)?;
         let now = now();
-        let list =
-            match archive::month_games(&mut library, &data.sites, site, &username, month, now) {
-                Ok(list) => list,
-                Err(error) => {
-                    let account = library.account(site, username.trim()).ok().flatten();
-                    return Err(with_months(error.into(), account, Month::of(now)));
-                }
-            };
+        let list = match archive::month_games(
+            &mut library,
+            &data.sites,
+            site,
+            &username,
+            month,
+            saved,
+            now,
+        ) {
+            Ok(list) => list,
+            Err(error) => {
+                let account = library.account(site, username.trim()).ok().flatten();
+                return Err(with_months(error.into(), account, Month::of(now)));
+            }
+        };
         // the name as the site writes it
         let account = library.account(site, username.trim());
         let username = account
@@ -258,17 +270,14 @@ pub async fn players(
     data: State<'_, Data>,
     site: Site,
     names: Vec<String>,
-) -> Result<Vec<Value>, AppError> {
+) -> Result<Vec<Player>, AppError> {
     let data = data.inner().clone();
     blocking(move || {
         let players = data.sites.players(site, &names, now())?;
-        data.library()?
+        open_library(&data.library)?
             .save_players(site, &players)
             .map_err(AppError::storage)?;
-        Ok(players
-            .into_iter()
-            .map(|p| json!({ "name": p.name, "country": p.country, "avatar": p.avatar }))
-            .collect())
+        Ok(players)
     })
     .await
 }
@@ -277,11 +286,8 @@ pub async fn players(
 pub async fn game(data: State<'_, Data>, id: i64, account: String) -> Result<Game, AppError> {
     let data = data.inner().clone();
     blocking(move || {
-        let library = data.library()?;
-        let stored = library
-            .game(id)
-            .map_err(AppError::storage)?
-            .ok_or_else(|| AppError::new("error.game_not_found", json!({})))?;
+        let library = open_library(&data.library)?;
+        let stored = stored_game(&library, id)?;
         let games = std::slice::from_ref(&stored);
         let players = saved_players(&library, stored.site, games)?;
         let mut depths = analyzed_depths(&data.cache, games);
@@ -299,7 +305,12 @@ pub async fn game(data: State<'_, Data>, id: i64, account: String) -> Result<Gam
 #[tauri::command]
 pub async fn positions(data: State<'_, Data>) -> Result<Vec<SavedPosition>, AppError> {
     let data = data.inner().clone();
-    blocking(move || data.library()?.positions().map_err(AppError::storage)).await
+    blocking(move || {
+        open_library(&data.library)?
+            .positions()
+            .map_err(AppError::storage)
+    })
+    .await
 }
 
 fn save(
@@ -309,7 +320,7 @@ fn save(
     black_view: bool,
 ) -> Result<Vec<SavedPosition>, AppError> {
     check_position(fen, &[])?;
-    let mut library = data.library()?;
+    let mut library = open_library(&data.library)?;
     library
         .save_position(name, fen, black_view, now())
         .map_err(AppError::storage)?;
@@ -334,7 +345,7 @@ pub async fn delete_position(
 ) -> Result<Vec<SavedPosition>, AppError> {
     let data = data.inner().clone();
     blocking(move || {
-        let mut library = data.library()?;
+        let mut library = open_library(&data.library)?;
         library.delete_position(id).map_err(AppError::storage)?;
         library.positions().map_err(AppError::storage)
     })
@@ -399,7 +410,13 @@ mod tests {
         let refused = save(&data, "bad", "8/8/8/8/8/8/8/4K3 w - - 0 1", false);
         let error = serde_json::to_value(refused.unwrap_err()).unwrap();
         assert_eq!(error["key"], "error.invalid_position");
-        assert!(data.library().unwrap().positions().unwrap().is_empty());
+        assert!(
+            open_library(&data.library)
+                .unwrap()
+                .positions()
+                .unwrap()
+                .is_empty()
+        );
         let saved = save(&data, "kings", "4k3/8/8/8/8/8/8/4K3 w - - 0 1", true).unwrap();
         assert_eq!((saved.len(), saved[0].black_view), (1, true));
     }

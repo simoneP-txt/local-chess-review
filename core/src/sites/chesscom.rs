@@ -58,9 +58,9 @@ struct Colour {
 #[derive(Deserialize)]
 struct Profile {
     /// The URL of the country, its code last.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "or_default")]
     country: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "or_default")]
     avatar: String,
 }
 
@@ -169,7 +169,8 @@ pub(super) fn player(sites: &Sites, name: &str, clock: Clock) -> Result<Player, 
             player.country = code.to_ascii_uppercase();
             player.avatar = profile.avatar;
         }
-        Err(SiteError::UserNotFound) => {}
+        // 410: a profile that is gone for good
+        Err(SiteError::UserNotFound | SiteError::Status(410)) => {}
         Err(error) => return Err(error),
     }
     Ok(player)

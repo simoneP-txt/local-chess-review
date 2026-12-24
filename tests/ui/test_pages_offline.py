@@ -32,12 +32,6 @@ def test_pages_load_offline(page, base_url, fake):
 
 
 def test_broken_avatars_leave_the_initial(page, base_url, fake):
-    page.goto(f"{base_url}/index.html")
-    page.evaluate("url => { wrapper.innerHTML = playerBlock('alpha', 'IT', 1500, url); }", f"{AVATARS}a.png")
-    page.wait_for_selector("#games-wrapper span.card-avatar-fallback")
-    assert page.inner_text(".card-avatar").upper() == "A"
-    assert page.locator("img.card-avatar").count() == 0
-
     open_review(page, base_url, fake)
     page.evaluate("""url => {
         meta = { white: "alpha", white_avatar: url };

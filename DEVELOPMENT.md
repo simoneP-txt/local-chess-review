@@ -1,8 +1,9 @@
 # Development
 
-What runs on this branch today is a web app: a Flask server with the Python
-analysis (`analyzer.py`). The Rust core in `core/` will take its place in the
-Windows and Android apps.
+This branch holds two programs. The new one is the app for Windows and Android: the
+shell and the pages are in `app/` ([The app](#the-app)), the analysis in `core/`
+([Rust analysis core](#rust-analysis-core)). The older one is a web app, a Flask server
+with the Python analysis (`analyzer.py`), and it goes away once the app has replaced it.
 
 ## Using the web app
 
@@ -299,12 +300,121 @@ with.
 
 ---
 
+## The app
+
+`app/` is the Windows and Android app: a [Tauri 2](https://v2.tauri.app/) shell around `core/`. The pages are
+plain HTML, CSS and JavaScript with no bundler, and everything they need is in the package, so without a network
+only the avatars are missing.
+
+```text
+app/
+├── package.json, package-lock.json  # the Tauri command line (npm ci)
+├── ui/                     # the pages, served as they are
+│   ├── index.html          # list: account, months, games, engine panel, free board button
+│   ├── review.html         # loading, summary, move by move, explorer, free board
+│   ├── css/style.css
+│   ├── js/
+│   │   ├── core.js         # invoke(), error texts, back button, names and flags
+│   │   ├── i18n.js         # IT/EN dictionaries + t() helper
+│   │   ├── index.js
+│   │   └── review.js
+│   └── vendor/             # Bootstrap, jQuery, chess.js, chessboard.js, Chart.js, pieces: VENDOR.md has source, licence, hash
+└── src-tauri/
+    ├── src/
+    │   ├── lib.rs          # setup, list of the commands, quit
+    │   ├── games.rs        # accounts, months, players, one game, saved positions
+    │   ├── review.rs       # settings, analyze, saved reviews, explore, puzzles
+    │   └── error.rs        # AppError: {key, params}, translated by the page
+    ├── tauri.conf.json     # window, Content Security Policy, version
+    ├── tauri.windows.conf.json  # NSIS installer, stockfish.exe and puzzles.db next to the app
+    ├── capabilities/, icons/, build.rs, stockfish-license.txt
+    └── gen/android/        # Gradle project, tracked: MainActivity.kt, manifest, signing
+```
+
+### How it works
+
+- The page calls a command with `invoke(name, args)` (`core.js`); `review.rs` and `games.rs` answer off the window's
+  thread. An error is `{key, params}` and the page translates it.
+- `games(site, username, month, saved)` gives one month of an account; `saved` (coming back from a review) takes a month
+  already in the library without asking the site. `core/src/archive.rs` decides whether to ask the site:
+  a past month that can no longer change is never asked again, the current one is downloaded again when there is a
+  network. `core/src/sites/` holds one module per game site: one request at a time, a minute of rest after a 429, no
+  key or login. The list shows the rating of the site; for a Lichess game the analysis converts it to the scale it was
+  calibrated on (`sites/lichess.rs`).
+- `analyze(id, depth, onProgress)` runs `live::analyze_game` on the pool of engines and reports the positions done on
+  a channel. Every answer goes to the cache at once, so a cancelled analysis starts again from there.
+  `saved_review(id)` rebuilds the deepest review from the cache without an engine. A new analysis, or opening the
+  list, cancels the running one. If the cache fails the review still ends, and the page says it was not saved.
+- `explore(startFen, moves, ratings, depth)` gives the last tried move the class it would have in the game. The
+  explorer has its own depth (`explore_depth`). The free board is the same page with a composed position and no game.
+- Windows never shows the phone layout (`minWidth` in `tauri.conf.json`); a phone stays upright, a tablet can turn
+  (`MainActivity.kt`). While the engines search, the loading screen must not animate: on a phone the drawing takes
+  cores from them.
+- The engines start with the first search and stay on until the app closes. On Windows they are `stockfish.exe`
+  processes, on Android they are linked in. By default they are 80% of the cores on a PC and half on a phone.
+
+### Where the data is
+
+| | Windows | Android |
+| --- | --- | --- |
+| Folder | `%LOCALAPPDATA%\org.localchessreview.chessreview` | the private folder of the app, left out of the system backup |
+| `library.db` | games, months, players, accounts, settings, saved positions | same |
+| `cache.db` | engine answers and the list of analyzed games | same |
+| Stockfish, puzzles | files next to the app | inside the APK |
+
+`library.db` has numbered steps (`MIGRATIONS` in `core/src/library.rs`): add a step, never change one that shipped. A
+file from a newer version of the app is refused. Installing a new version over the old one keeps the data;
+uninstalling on Windows keeps it unless you tick the box.
+
+### Build
+
+For both: `npm ci` in `app/`, and `engine/puzzles.db` (see "Setup").
+
+Windows, with `engine\stockfish.exe` in place:
+
+```powershell
+cd app
+npx tauri build                # installer in src-tauri\target\release\bundle\nsis\
+npx tauri build --no-bundle    # only src-tauri\target\release\chess-review.exe
+```
+
+Android, only `arm64-v8a`: SDK platform 37, NDK r29, a JDK, the Rust target, the Stockfish sources and the four
+compiler variables of "Android build" below, plus `ANDROID_HOME`, `NDK_HOME` and `JAVA_HOME`. The first build downloads
+Gradle.
+
+```powershell
+cd app
+npx tauri android build --apk --target aarch64
+# src-tauri\gen\android\app\build\outputs\apk\universal\release\app-universal-release.apk
+```
+
+The release APK is signed with the key named in `app/src-tauri/gen/android/keystore.properties` (`storeFile`,
+`storePassword`, `keyAlias`, `keyPassword`), which is git-ignored; without that file the debug key signs. Android
+updates an app only if the key is the same: without the key, a new version means uninstalling the old one and losing
+its data.
+
+The version is in `app/src-tauri/tauri.conf.json` and `Cargo.toml`. Android gets a `versionCode` from the first three
+numbers, so two alphas of the same version have the same one; it installs one over the other all the same.
+
+### Tests
+
+```powershell
+cargo test --manifest-path app/src-tauri/Cargo.toml          # the commands; one test needs engine\stockfish.exe
+.\.venv\Scripts\python.exe -m pytest tests/ui -q             # the pages in Chromium, on a fake core
+```
+
+`tests/ui/` serves `app/ui/` with Playwright and puts `fake_core.js` in the place of `window.__TAURI__`. A test sets
+the answers in `fake.answers[command]`: a value, a function of the arguments that returns one or raises `CoreError`,
+or `HOLD` for an answer the test gives later. `test_pages_offline.py` fails if a page asks for something outside the
+package, avatars excepted, or if a file of `vendor/` changes.
+
+---
+
 ## Rust analysis core
 
 `core/` holds `review-core`, a Rust library (`review_core`) that started as a
 port of `analyzer.py` and `openings.py` and now has its own, calibrated
-[rules](#calibrated-rules). The app does not use it yet: it still runs on the
-Python analyzer. The core's `analyze` command runs Stockfish on PGN files and records the fixtures
+[rules](#calibrated-rules). The app in `app/` runs on it; the older web app still runs on the Python analyzer. The core's `analyze` command runs Stockfish on PGN files and records the fixtures
 (see [Recording the fixtures](#recording-the-fixtures)).
 
 An analysis takes three steps:
@@ -322,7 +432,7 @@ keeps no global state: the caller builds the opening book once with
 embeds in the library.
 
 Toolchain: Rust 1.100 (stable, MSVC), edition 2024. Dependencies:
-`shakmaty`, `pgn-reader`, `serde`, `serde_json` and `rusqlite` (`bundled`), plus
+`shakmaty`, `pgn-reader`, `serde`, `serde_json`, `rusqlite` (`bundled`), `ureq` and `rustls` (with `ring`), plus
 `cc` to build Stockfish for Android, with their versions in `core/Cargo.toml`.
 
 ### Calibrated rules
@@ -356,15 +466,16 @@ answers, with no engine and no build; a value is good when it holds from depth 1
   binary.
 - `pool.rs`: `Pool` hands the positions of a game to N engines, in game order, each to the first
   free one. The review does not depend on N. The engines stay on from one game to the next; one
-  whose search fails leaves the pool.
+  whose search fails leaves the pool. `set_cancel` stops a game between two searches: the answers already in stay in the cache.
 - `cache.rs`: `Cache` keeps every answer in a SQLite file, with an index of the analyzed games. The
   key is what the answer depends on: the position, the moves since the last capture or pawn move,
-  depth, number of lines, Stockfish version and `Hash`. With a size limit the oldest positions go
-  first. A cache that fails turns itself off and the analysis goes on.
+  depth, number of lines, Stockfish version and `Hash`. With a size limit the positions
+  used longest ago go first. `Pool::cache_only` rebuilds a review from it with no engine. A cache that fails turns itself off and the analysis goes on.
 - `live.rs`: `analyze_game` analyzes a game on a pool and reports each ply as soon as it is final,
   with a count of the searches done. A `Variant` says how deep to search: `d15` is one pass at
   depth 15, `d12-15-m0.02` searches everything at 12 and then, at 15, the positions of the plies
   whose drop is within 0.02 of a class threshold, or that are special or clearly best.
+  `explore` gives the last move tried from a position the class it would have in the game.
 
 ### Analyze command
 
@@ -379,7 +490,7 @@ again). Options:
 
 - `--engine <exe>` (default `engine/stockfish.exe`) and `--engines N` (default 1). On Android
   `--linked N` takes the place of both.
-- `--variant <label>`: default `d15`, the variant of the fixtures. The app will use `d15` too
+- `--variant <label>`: default `d15`, the variant of the fixtures. The app starts from `d15` too
   (`Variant::default_for_app`).
 - `--hash <MB>`: default 128. Another value can change the answers.
 - `--record`: also writes `<out>/<id>.engine.json`. It stops with code 2 if one of those files
@@ -492,6 +603,9 @@ that says what it leaves out and when to redo it:
 
 ## Tech stack
 
+The app: [Tauri 2](https://v2.tauri.app/), Rust, SQLite, and the same page libraries as the web app,
+included in `app/ui/vendor/`. The web app:
+
 - **Backend**: Python 3, [Flask](https://flask.palletsprojects.com/),
   [python-chess](https://python-chess.readthedocs.io/),
   [Stockfish](https://stockfishchess.org/) (external engine).
@@ -517,7 +631,8 @@ local-chess-review/
 ├── build.ps1               # builds dist\ChessReview\ChessReview.exe
 ├── start.ps1               # quick launcher for dev mode
 ├── DEVELOPMENT.md          # this file
-├── core/                   # Rust analysis core: engines, cache, calibrated classes (package review-core)
+├── app/                    # the Windows and Android app: Tauri shell and pages (see "The app")
+├── core/                   # Rust core: analysis, engines, cache, game sites, library (package review-core)
 │   ├── Cargo.toml          # package review-core, library review_core, dependencies
 │   ├── Cargo.lock
 │   ├── build.rs            # Android only: compiles vendor/Stockfish and cpp/sfshim.cpp
@@ -545,6 +660,12 @@ local-chess-review/
 │   │   ├── live.rs         # Variant, analyze_game: plies as soon as they are final
 │   │   ├── model.rs        # Model: the numbers of classes, accuracy and Elo, calibrated in Phase 3
 │   │   ├── record.rs       # Recorder: writes <id>.engine.json
+│   │   ├── dates.rs        # Month, UTC dates
+│   │   ├── sites.rs        # the way to the game sites: one request at a time, rest after a 429
+│   │   ├── sites/          # chesscom.rs, lichess.rs (rating conversion included), online.rs (HTTP)
+│   │   ├── library.rs      # Library: games, months, players, settings, saved positions, in SQLite
+│   │   ├── archive.rs      # a month of an account: what to ask the site, what to keep
+│   │   ├── puzzles.rs      # a random puzzle of a rating band
 │   │   ├── bin/analyze.rs  # the analyze command
 │   │   └── bin/replay.rs   # the replay command (compares two sets of analyses)
 │   └── tests/
@@ -558,6 +679,9 @@ local-chess-review/
 │       ├── test_calibration.rs # Model: the defaults, the JSON file, every calibrated rule
 │       ├── test_pool.rs    # Pool, variants, the plies and their order
 │       ├── test_cache.rs   # Cache: keys, limit, files it refuses
+│       ├── test_sites.rs   # both sites on invented answers, the months, the library behind them
+│       ├── test_library.rs # Library: migrations, games, settings, saved positions
+│       ├── test_puzzles.rs # Puzzles on a small database
 │       ├── test_stockfish.rs # the real engine; skipped without engine/stockfish.exe
 │       └── data/           # mini.pgn + its engine answers and analysis: an invented game
 ├── scripts/
@@ -581,6 +705,7 @@ local-chess-review/
 │   ├── test_dashboard_page.py # browser test of the engine panel; skipped without Playwright
 │   ├── test_review_page.py # browser test of the review page; skipped without Playwright
 │   ├── test_puzzle_page.py # browser test of the mini-puzzle rules; skipped without Playwright
+│   ├── ui/                 # browser tests of the app's pages, on a fake core
 │   ├── fixtures/           # LOCAL ONLY: PGNs, recorded engine answers, analyses
 │   ├── fixtures-phase1/    # LOCAL ONLY: the fixtures before the fresh engine memory
 │   └── fixtures-rust/      # LOCAL ONLY: analyses written by the Rust replay command

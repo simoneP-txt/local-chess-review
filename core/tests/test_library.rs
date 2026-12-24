@@ -1,19 +1,14 @@
-use std::path::PathBuf;
+mod common;
 
+use common::temp_db;
 use review_core::dates::Month;
 use review_core::library::{
     Library, MonthState, Player, SavedPosition, Side, Site, SiteGame, Winner,
 };
 use rusqlite::Connection;
 
-fn temp(name: &str) -> PathBuf {
-    let path = std::env::temp_dir().join(format!("library-{}-{name}.db", std::process::id()));
-    let _ = std::fs::remove_file(&path);
-    path
-}
-
 fn library(name: &str) -> Library {
-    Library::open(&temp(name)).unwrap()
+    Library::open(&temp_db(name)).unwrap()
 }
 
 fn month(text: &str) -> Month {
@@ -87,7 +82,7 @@ fn test_months() {
 
 #[test]
 fn test_new_library_has_the_schema() {
-    let path = temp("new");
+    let path = temp_db("new");
     Library::open(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
     let version: i64 = conn
@@ -108,7 +103,7 @@ fn test_new_library_has_the_schema() {
 
 #[test]
 fn test_newer_library_is_an_error_and_stays_untouched() {
-    let path = temp("newer");
+    let path = temp_db("newer");
     Connection::open(&path)
         .unwrap()
         .execute_batch("CREATE TABLE x (y); PRAGMA user_version = 99")
@@ -294,7 +289,7 @@ fn test_forgetting_an_account_keeps_its_games() {
 
 #[test]
 fn test_two_connections_on_one_file() {
-    let path = temp("two");
+    let path = temp_db("two");
     let mut a = Library::open(&path).unwrap();
     let mut b = Library::open(&path).unwrap();
     a.set_setting("depth", "12").unwrap();
@@ -305,7 +300,7 @@ fn test_two_connections_on_one_file() {
 
 #[test]
 fn test_settings_round_trip() {
-    let path = temp("settings");
+    let path = temp_db("settings");
     let mut lib = Library::open(&path).unwrap();
     assert_eq!(lib.setting("depth").unwrap(), None);
     lib.set_setting("depth", "12").unwrap();
@@ -328,7 +323,7 @@ fn test_settings_round_trip() {
 
 #[test]
 fn test_saved_positions() {
-    let path = temp("positions");
+    let path = temp_db("positions");
     let mut lib = Library::open(&path).unwrap();
     assert!(lib.positions().unwrap().is_empty());
     let first = "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1";
@@ -361,7 +356,7 @@ fn test_saved_positions() {
 
 #[test]
 fn test_an_archive_without_positions_gets_them() {
-    let path = temp("without");
+    let path = temp_db("without");
     let mut lib = Library::open(&path).unwrap();
     save(&mut lib, "alpha", &[game("g1", "alpha", "beta", 10)]);
     drop(lib);

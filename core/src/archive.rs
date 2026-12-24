@@ -45,12 +45,14 @@ fn last_start(games: &[StoredGame], fetched_at: i64, now: i64) -> Option<i64> {
 }
 
 /// The games of `month`, the running one for None, from the site or else from the library.
+/// With `saved`, a month in the library is read from there and the site is not asked.
 pub fn month_games(
     library: &mut Library,
     sites: &Sites,
     site: Site,
     account: &str,
     month: Option<Month>,
+    saved: bool,
     now: i64,
 ) -> Result<MonthList, ArchiveError> {
     let clock = Clock::new(now);
@@ -58,18 +60,22 @@ pub fn month_games(
     let current = Month::of(now);
     let month = month.unwrap_or(current);
     let known = library.account(site, account)?;
+    let state = library.month_state(site, account, month)?;
+    // coming back to a list: nothing to ask, and no visit to note down
+    let back = saved && state.is_some();
     // an account without games starts this month
     let first = match known.as_ref().and_then(|a| a.first_month) {
         Some(first) => first,
+        None if back => month,
         None => sites.first_month(site, account, now)?.unwrap_or(current),
     };
-    let state = library.month_state(site, account, month)?;
     let mut notice = None;
     // shortcut: a month made final by a clock that was ahead stays final if it is not opened again
     // before that wrong date passes; redo if a wrong clock turns out to be common
-    if !state
-        .as_ref()
-        .is_some_and(|s| s.complete && s.fetched_at <= now)
+    if !back
+        && !state
+            .as_ref()
+            .is_some_and(|s| s.complete && s.fetched_at <= now)
     {
         let mut hint = Hint::default();
         let mut ongoing = false;
@@ -98,7 +104,12 @@ pub fn month_games(
                     ongoing,
                     complete: !ongoing && now >= month.next().start() + SETTLED_SECONDS,
                 };
-                library.save_month(site, account, month, &games, &fetched)?;
+                // a full disk or a read-only file must not hide the games already saved
+                if let Err(error) = library.save_month(site, account, month, &games, &fetched)
+                    && state.is_none()
+                {
+                    return Err(error.into());
+                }
             }
             Err(error) if state.is_some() => notice = Some(error),
             Err(error) => return Err(error.into()),
@@ -113,7 +124,10 @@ pub fn month_games(
         .map(String::as_str)
         .or(known.as_ref().map(|a| a.name.as_str()))
         .unwrap_or(account);
-    library.open_account(site, name, Some(first), now)?;
+    if !back {
+        // it only orders the recent accounts and keeps the first month: the list is shown anyway
+        let _ = library.open_account(site, name, Some(first), now);
+    }
     Ok(MonthList {
         month,
         current,

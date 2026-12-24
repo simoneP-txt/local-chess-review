@@ -37,65 +37,32 @@ let puzzleChess = null;
 let puzzleData = null;           // {id, fen, moves: [], rating, themes}
 let puzzleStep = 0;              // index in the moves sequence
 let puzzleSolved = false;
-let puzzleHintShown = false;
 let puzzleTimer = null;          // the pending setup or reply move
 
 /* Classification labels: symbol stays language-independent, label is
    resolved via i18n at render time. */
+/* The order of the move-counts table. color: the chart dots, as the tag-* CSS classes. */
 const TAG_META = {
-  brilliant:  { symbol: "‼",  className: "tag-brilliant"  },
-  great:      { symbol: "!",  className: "tag-great"      },
-  best:       { symbol: "★",  className: "tag-best"       },
-  excellent:  { symbol: "👍", className: "tag-excellent"  },
-  good:       { symbol: "✓",  className: "tag-good"       },
-  book:       { symbol: "📖", className: "tag-book"       },
-  forced:     { symbol: "□",  className: "tag-forced"     },
-  inaccuracy: { symbol: "?!", className: "tag-inaccuracy" },
-  mistake:    { symbol: "?",  className: "tag-mistake"    },
-  miss:       { symbol: "❌", className: "tag-miss"       },
-  blunder:    { symbol: "??", className: "tag-blunder"    },
+  brilliant:  { symbol: "‼",  className: "tag-brilliant",  color: "#1ba1a1" },
+  great:      { symbol: "!",  className: "tag-great",      color: "#5b9be0" },
+  best:       { symbol: "★",  className: "tag-best",       color: "#81b64c" },
+  excellent:  { symbol: "👍", className: "tag-excellent",  color: "#95c771" },
+  good:       { symbol: "✓",  className: "tag-good",       color: "#a3a3a3" },
+  book:       { symbol: "📖", className: "tag-book",       color: "#b58863" },
+  forced:     { symbol: "□",  className: "tag-forced",     color: "#6b7a8f" },
+  inaccuracy: { symbol: "?!", className: "tag-inaccuracy", color: "#f7c12a" },
+  mistake:    { symbol: "?",  className: "tag-mistake",    color: "#e58a3a" },
+  miss:       { symbol: "❌", className: "tag-miss",       color: "#d36e52" },
+  blunder:    { symbol: "??", className: "tag-blunder",    color: "#ca3431" },
   pending:    { symbol: "?",  className: "tag-pending"    },  // a tried move still being searched
 };
 function tagLabel(cls) { return t(`tag.${cls}`); }
 
-/* Solid colors for chart dots (aligned to tag-* CSS classes). */
-const DOT_COLORS = {
-  brilliant:  "#1ba1a1",
-  great:      "#5b9be0",
-  best:       "#81b64c",
-  excellent:  "#95c771",
-  good:       "#a3a3a3",
-  book:       "#b58863",
-  forced:     "#6b7a8f",
-  inaccuracy: "#f7c12a",
-  mistake:    "#e58a3a",
-  miss:       "#d36e52",
-  blunder:    "#ca3431",
-};
+const ERRORS = new Set(["inaccuracy", "mistake", "blunder", "miss"]);
 
-/* Display order in the move-counts table (Brilliant and Great always separate). */
-const STATS_ORDER = [
-  "brilliant", "great", "best", "excellent", "good", "book", "forced",
-  "inaccuracy", "mistake", "miss", "blunder",
-];
-
-const SHOW_ARROW_FOR = new Set(["inaccuracy", "mistake", "blunder", "miss"]);
-// Commentary ONLY on errors (not on Brilliant/Great/Best/Good/Excellent).
-const SHOW_COMMENTARY_FOR = new Set(["inaccuracy", "mistake", "blunder", "miss"]);
-const SHOW_CONTINUATION_FOR = new Set(["inaccuracy", "mistake", "blunder", "miss"]);
-
-/* Render a tactical comment from a structured object emitted by the backend.
-   The backend returns either a string (legacy) OR an object {key, params}.
-   For object shape we look up the i18n template and interpolate {piece}. */
-function renderTacticalComment(commentField) {
-  if (!commentField) return "";
-  if (typeof commentField === "string") return commentField; // legacy
-  if (typeof commentField === "object" && commentField.key) {
-    const params = { ...(commentField.params || {}) };
-    if (params.piece) params.piece = t(`piece.${params.piece}`);
-    return t(`comment.${commentField.key}`, params);
-  }
-  return "";
+/* The core's tactical comment, {key, params}, in the chosen language. */
+function renderTacticalComment({ key, params }) {
+  return t(`comment.${key}`, { ...params, piece: t(`piece.${params.piece}`) });
 }
 
 /* =============================================================
@@ -105,6 +72,8 @@ function setProgress(share) {
   document.getElementById("loading-progress-bar").style.width = `${(share * 100).toFixed(1)}%`;
 }
 function showProgress({ step, done, total }) {
+  // the counter stays: the sentence shows with the notice, hidden by the CSS until then
+  if (step === "unsaved") return document.getElementById("review-unsaved").classList.remove("d-none");
   if (step === "searching") setProgress(done / total);
   setLoadingStatus(t(step === "searching" ? "review.counter" : `review.${step}`, { done, total }));
 }
@@ -132,7 +101,6 @@ async function loadPuzzle() {
     puzzleData = await invoke("puzzle", { difficulty });
     puzzleStep = 0;
     puzzleSolved = false;
-    puzzleHintShown = false;
     setupPuzzleBoard();
   } catch (err) {
     setPuzzleStatus(err.key === "error.puzzle_db"
@@ -261,7 +229,6 @@ function bindPuzzleControls() {
     if (puzzleStep >= puzzleData.moves.length) return;
     const next = puzzleData.moves[puzzleStep];
     setPuzzleStatus(t("puzzle.hint", { square: next.slice(0, 2) }), "info");
-    puzzleHintShown = true;
   });
 }
 
@@ -294,7 +261,7 @@ async function init() {
 
     if (!review.depth) {
       ({ analysis } = await invoke("saved_review", { id: review.id }));
-      openSummary();
+      showSummary();
       return;
     }
     analysis = await invoke("analyze", { id: review.id, depth: review.depth, onProgress });
@@ -313,12 +280,7 @@ async function init() {
   }
 }
 
-function openSummary() {
-  document.getElementById("loading").classList.add("d-none");
-  showSummary();
-}
-
-document.getElementById("btn-open-review").addEventListener("click", openSummary);
+document.getElementById("btn-open-review").addEventListener("click", showSummary);
 
 document.getElementById("btn-dismiss-ready").addEventListener("click", () => {
   document.getElementById("review-ready").classList.add("dismissed");
@@ -328,6 +290,7 @@ document.getElementById("btn-dismiss-ready").addEventListener("click", () => {
    SUMMARY
    ============================================================ */
 function showSummary() {
+  document.getElementById("loading").classList.add("d-none");
   document.getElementById("main").classList.add("d-none");
   document.getElementById("summary-screen").classList.remove("d-none");
 
@@ -364,19 +327,16 @@ function renderPhases() {
     const w = ph.white || {};
     const b = ph.black || {};
 
-    const wIcon = w.label
-      ? `<span class="phase-icon ${TAG_META[w.label].className}" title="${tagLabel(w.label)}">${TAG_META[w.label].symbol}</span>`
-      : `<span class="phase-icon empty">—</span>`;
-    const bIcon = b.label
-      ? `<span class="phase-icon ${TAG_META[b.label].className}" title="${tagLabel(b.label)}">${TAG_META[b.label].symbol}</span>`
+    const icon = (label) => label
+      ? `<span class="phase-icon ${TAG_META[label].className}" title="${tagLabel(label)}">${TAG_META[label].symbol}</span>`
       : `<span class="phase-icon empty">—</span>`;
 
     const row = document.createElement("div");
     row.className = "phase-row";
     row.innerHTML = `
-      <div>${wIcon}</div>
+      <div>${icon(w.label)}</div>
       <div class="phase-name">${phaseLabels[phaseKey]}</div>
-      <div>${bIcon}</div>
+      <div>${icon(b.label)}</div>
     `;
     target.appendChild(row);
   }
@@ -387,7 +347,7 @@ function renderMoveStats() {
   target.innerHTML = "";
   const counts = analysis.move_counts;
 
-  for (const cls of STATS_ORDER) {
+  for (const cls of Object.keys(TAG_META)) {
     const w = counts.white[cls] || 0;
     const b = counts.black[cls] || 0;
     if (w === 0 && b === 0) continue;
@@ -414,7 +374,7 @@ function renderChart() {
 
   const labels = [0, ...analysis.wp_series.map((p) => p.ply)];
   const values = [50, ...analysis.wp_series.map((p) => p.wp_white)];
-  const dotColors = ["transparent", ...analysis.wp_series.map((p) => DOT_COLORS[p.classification] || "#888")];
+  const dotColors = ["transparent", ...analysis.wp_series.map((p) => TAG_META[p.classification]?.color || "#888")];
   const dotRadii = [0, ...analysis.wp_series.map((p) =>
     ["blunder", "mistake", "miss", "brilliant", "great"].includes(p.classification) ? 5 : 3.2
   )];
@@ -968,27 +928,15 @@ function updateCommentary() {
   }
 
   const m = analysis.moves[currentPly - 1];
-  if (!SHOW_COMMENTARY_FOR.has(m.classification)) {
+  if (!ERRORS.has(m.classification)) {
     wrap.classList.add("d-none");
     return;
   }
 
-  // Render the dynamic comment generated by the backend (key + params),
-  // falling back to a localized default if missing.
-  let commentText = renderTacticalComment(m.comment);
-  if (!commentText) {
-    commentText = t(`comment.${m.classification}_default`);
-  }
-  text.textContent = commentText;
+  text.textContent = renderTacticalComment(m.comment);
   wrap.classList.remove("d-none");
-
   // The "punishment" uses the PV after the played move (refutation line).
-  const hasPv = Array.isArray(m.pv_after_uci) && m.pv_after_uci.length >= 1;
-  if (SHOW_CONTINUATION_FOR.has(m.classification) && hasPv) {
-    btnShow.classList.remove("d-none");
-  } else {
-    btnShow.classList.add("d-none");
-  }
+  btnShow.classList.toggle("d-none", !m.pv_after_uci.length);
 }
 
 document.getElementById("btn-show-continuation").addEventListener("click", () => {
@@ -1001,10 +949,7 @@ document.getElementById("btn-stop-continuation").addEventListener("click", () =>
 });
 
 function startContinuation() {
-  if (currentPly === 0) return;
   const m = analysis.moves[currentPly - 1];
-  if (!Array.isArray(m.pv_after_uci) || m.pv_after_uci.length < 1) return;
-
   goToPly(currentPly);  // the punishment PV starts AFTER the played move, out of the explorer
   continuationActive = true;
   continuationMoves = m.pv_after_uci.slice(0, 6);
@@ -1088,7 +1033,7 @@ function redrawArrowAndOverlay() {
   drawTagOverlay(m.uci.slice(2, 4), trying ? triedClass(trying) : m.classification);
   // Game move: what should have been played instead of an error. Tried move: the best move from here.
   const arrow = trying ? trying.answer?.best_move_uci
-    : SHOW_ARROW_FOR.has(m.classification) && m.best_move_uci;
+    : ERRORS.has(m.classification) && m.best_move_uci;
   if (arrow) drawArrow(arrow.slice(0, 2), arrow.slice(2, 4));
 }
 

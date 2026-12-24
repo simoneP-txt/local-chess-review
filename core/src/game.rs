@@ -238,9 +238,7 @@ impl Movetext {
 /// A game of UCI moves from a position, its plies prepared as `read_game` prepares them: the
 /// variation explorer. No headers.
 pub fn game_from_moves(start_fen: &str, moves: &[String], book: &Book) -> Result<Game, String> {
-    // one prefix for every refusal, so the app tells it from an engine error
-    let start = read_position(start_fen)
-        .map_err(|e| format!("invalid FEN: {}", e.trim_start_matches("invalid FEN: ")))?;
+    let start = read_position(start_fen)?;
     let mut line = Movetext::new(Map::new(), start, book);
     for uci in moves {
         let played = uci
