@@ -2,7 +2,17 @@
   "bundle": {
     "resources": {
       "../../engine/stockfish.exe": "engine/stockfish.exe",
-      "../../engine/puzzles.db": "engine/puzzles.db"
+      "../../engine/puzzles.db": "engine/puzzles.db",
+      "stockfish-license.txt": "engine/stockfish-license.txt"
+    },
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": [
+          "English",
+          "Italian"
+        ]
+      }
     }
   }
 }
