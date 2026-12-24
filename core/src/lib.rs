@@ -2,8 +2,10 @@ pub mod accuracy;
 pub mod analysis;
 pub mod cache;
 pub mod compare;
+pub mod dates;
 pub mod engine;
 pub mod game;
+pub mod library;
 #[cfg(target_os = "android")]
 pub mod linked;
 pub mod live;

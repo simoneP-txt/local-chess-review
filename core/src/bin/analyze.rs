@@ -8,6 +8,7 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use std::{env, fs};
 
 use review_core::cache::Cache;
+use review_core::dates::utc_date;
 use review_core::engine::Engine;
 #[cfg(target_os = "android")]
 use review_core::linked::LinkedIo;
@@ -397,43 +398,4 @@ fn run_game(
         )?;
     }
     Ok((analysis.moves.len(), searches, elapsed, engine_seconds))
-}
-
-/// `YYYY-MM-DDTHH:MM:SSZ` of a Unix time, in UTC (days to date as Howard Hinnant's civil_from_days).
-fn utc_date(secs: u64) -> String {
-    let (days, rest) = ((secs / 86_400) as i64, secs % 86_400);
-    let z = days + 719_468;
-    let era = z / 146_097;
-    let day_of_era = z - era * 146_097;
-    let year_of_era =
-        (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
-    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
-    let month_from_march = (5 * day_of_year + 2) / 153;
-    let day = day_of_year - (153 * month_from_march + 2) / 5 + 1;
-    let month = if month_from_march < 10 {
-        month_from_march + 3
-    } else {
-        month_from_march - 9
-    };
-    let year = year_of_era + era * 400 + i64::from(month <= 2);
-    format!(
-        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z",
-        rest / 3600,
-        rest % 3600 / 60,
-        rest % 60
-    )
-}
-
-#[cfg(test)]
-mod tests {
-    use super::utc_date;
-
-    #[test]
-    fn test_utc_date() {
-        assert_eq!(utc_date(0), "1970-01-01T00:00:00Z");
-        assert_eq!(utc_date(951_782_400), "2000-02-29T00:00:00Z"); // a leap day
-        assert_eq!(utc_date(1_000_000_000), "2001-09-09T01:46:40Z");
-        assert_eq!(utc_date(1_798_761_599), "2026-12-31T23:59:59Z"); // the end of a year
-        assert_eq!(utc_date(4_107_542_400), "2100-03-01T00:00:00Z"); // 2100 is no leap year
-    }
 }
