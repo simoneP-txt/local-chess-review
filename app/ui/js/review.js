@@ -884,7 +884,11 @@ function highlightActiveRow() {
     const row = document.querySelector(`.move-row[data-ply="${currentPly}"]`);
     if (row) {
       row.classList.add("active");
-      row.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      // only the list moves: scrollIntoView would scroll the page too, away from the board on a phone
+      const list = byId("moves-list");
+      const [r, l] = [row.getBoundingClientRect(), list.getBoundingClientRect()];
+      const top = r.top < l.top ? r.top - l.top : Math.max(0, r.bottom - l.bottom);
+      list.scrollBy({ top, behavior: "smooth" });
     }
   }
 }

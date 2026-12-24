@@ -329,6 +329,21 @@ def test_the_eval_bar_shows_the_sign_on_a_phone(page, base_url, fake):
     assert page.evaluate("getComputedStyle(document.getElementById('eval-bar')).overflow") == "visible"
 
 
+def test_the_page_stays_on_the_board_from_move_to_move(page, base_url, fake):
+    """On a phone the list of the moves is below the board: it scrolls alone to the current move."""
+    moves = " ".join(f"{n}. Nf3 Nf6 {n + 1}. Ng1 Ng8" for n in range(1, 40, 2))
+    start_review(page, base_url, fake, pgn(moves))
+    page.wait_for_selector("#board img")
+    for move in ("#btn-next", "#btn-end"):  # clicked by script: Playwright would scroll to the button
+        page.locator(move).evaluate("button => button.click()")
+        page.wait_for_function("""() => {
+            const row = document.querySelector(".move-row.active").getBoundingClientRect();
+            const list = document.getElementById("moves-list").getBoundingClientRect();
+            return row.top >= list.top - 1 && row.bottom <= list.bottom + 1; }""")
+        page.wait_for_timeout(600)  # a smooth scroll of the page would be over
+        assert page.evaluate("scrollY") == 0
+
+
 @pytest.mark.parametrize("page", [SIDEWAYS], indirect=True, ids=["844x360"])
 def test_a_whole_board_shows_on_a_phone_held_sideways(page, base_url, fake):
     open_review(page, base_url, fake)
