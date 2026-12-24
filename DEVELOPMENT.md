@@ -360,7 +360,7 @@ Toolchain: Rust 1.100 (stable, MSVC), edition 2024. Dependencies:
 
 ### Calibrated rules
 
-The core gave the same analysis as `analyzer.py`, field by field, up to commit `965844d`. Its rules were then
+The core gave the same analysis as `analyzer.py`, field by field, up to commit `291d828`. Its rules were then
 calibrated (Phase 3), so its classes, accuracy and performance Elo differ from those of `analyzer.py` on purpose.
 The numbers are the fields of `Model` (`model.rs`), and the calibrated values are its defaults:
 
@@ -500,7 +500,7 @@ Exit codes:
 
 ### Core and Python analyses
 
-The core matched the Python analyses of the 46 fixture games for the last time at `965844d` (`46/46 equal`). Since
+The core matched the Python analyses of the 46 fixture games for the last time at `291d828` (`46/46 equal`). Since
 the calibration the two differ on purpose, so the replay is no longer a check to run before a commit: the tests
 of `core/tests/` hold the behaviour of the core. The command is still there to compare two versions of the core:
 copy the games, their engine answers and the analyses of one version into a folder outside `tests/fixtures/`,
