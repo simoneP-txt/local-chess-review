@@ -54,6 +54,16 @@ body {
 /* "Recent searches" chips below the dashboard search bar. */
 .recent-chip { max-width: 100%; }
 .recent-open { min-width: 0; overflow-wrap: anywhere; }
+/* "Analyze deeper": its depths open over the cards below, so nothing moves under the finger. */
+.deeper-row { position: relative; }
+.deeper summary { display: flex; align-items: center; justify-content: center; }
+.deeper-list {
+  position: absolute; top: 100%; left: 0; right: 0;
+  display: grid; grid-template-columns: 1fr 1fr; gap: 0.25rem; padding: 0.5rem; margin-top: 0.25rem;
+  background: #fff; border: 1px solid #ced4da; border-radius: 0.375rem;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+}
+.game-card:has(details[open]) { z-index: 1; }  /* over the next cards, hovered or not */
 
 /* ============================================================
    SUMMARY SCREEN

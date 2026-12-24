@@ -14,8 +14,11 @@ const monthPrev = document.getElementById("month-prev");
 const monthNext = document.getElementById("month-next");
 
 const SITES = { chesscom: "Chess.com", lichess: "Lichess" };
-// shortcut: Analyze asks for the default depth, until the engine panel saves the settings (task 9)
-const DEPTH = 15;
+
+// Leaving the loading screen ends its analysis here: a page that closes may not get to say it.
+invoke("cancel_analysis");
+// a list back from the page cache runs nothing: it loads again, to cancel and to show what is saved now
+addEventListener("pageshow", (e) => { if (e.persisted) window.location.reload(); });
 
 let view = null;  // what the month arrows move from: {site, username, month, first, current}
 let latest = 0;   // the number of the newest search: an older answer paints nothing
@@ -38,38 +41,102 @@ const asking = new Map();  // the searches being answered: the same one again jo
 })();
 
 // =============================================================
-// Engine settings panel (depth, Threads). The limits come from the machine that
-// runs Stockfish (GET /api/engine), not from this browser. A choice is saved at
-// once; the review page reads it when it starts the analysis.
+// Engine panel: depth, engines and space for the reviews, kept by the core. A change is saved at
+// once, and the next one waits for the answer: a smaller space limit takes a while to apply.
 // =============================================================
+const engineDialog = document.getElementById("engine-dialog");
+// what Analyze asks for: the depth of the panel, the default one if the settings do not load
+let panelDepth = invoke("settings").then((s) => s.depth, () => 15);
+
 (async function bindEngineDialog() {
-  let limits;
+  const fields = ["engine-depth", "engine-engines", "engine-cache"].map((id) => document.getElementById(id));
+  const [depth, engines, cache] = fields;
+  const status = document.getElementById("engine-status");
+  let limits, settings;
   try {
-    const resp = await fetch("/api/engine");
-    if (!resp.ok) throw new Error(resp.status);
-    limits = await resp.json();
+    [limits, settings] = await Promise.all([invoke("engine_limits"), invoke("settings")]);
   } catch { return; }  // no limits: the button stays disabled
 
-  const depthSelect = document.getElementById("engine-depth");
-  const threadsSelect = document.getElementById("engine-threads");
-  for (let n = limits.depth.min; n <= limits.depth.max; n++) {
-    depthSelect.add(new Option(n, n));
+  for (let n = limits.depth.min; n <= limits.depth.max; n++) depth.add(new Option(n, n));
+  for (let n = limits.engines.min; n <= limits.engines.max; n++) {
+    engines.add(new Option(t("engine.engines_option", { n, cores: limits.cores }), n));
   }
-  for (let n = limits.threads.min; n <= limits.threads.max; n++) {
-    threadsSelect.add(new Option(t("engine.threads_option", { n, cores: limits.cores }), n));
-  }
-  const settings = loadEngineSettings(limits);
-  depthSelect.value = settings.depth;
-  threadsSelect.value = settings.threads;
+  cache.add(new Option(t("engine.cache_none"), ""));
+  cache.add(new Option("1 GB", 1024));
+  cache.add(new Option("500 MB", 500));
 
-  const save = () => saveEngineSettings({ depth: +depthSelect.value, threads: +threadsSelect.value });
-  depthSelect.addEventListener("change", save);
-  threadsSelect.addEventListener("change", save);
+  function show() {
+    depth.value = panelDepth = settings.depth;
+    engines.value = settings.engines;
+    cache.value = settings.cache_limit_mb ?? "";
+    const mb = Math.round(settings.cache_used_bytes / 1048576);
+    document.getElementById("engine-used").textContent = t("engine.cache_used", { mb });
+  }
+
+  async function ask(command, args) {
+    const focused = document.activeElement;
+    for (const field of fields) field.disabled = true;
+    try {
+      settings = await invoke(command, args);
+      status.textContent = "";
+    } catch (err) {
+      status.textContent = errorText(err);
+    }
+    for (const field of fields) field.disabled = false;
+    show();
+    if (fields.includes(focused)) focused.focus();  // a disabled field loses the keyboard
+  }
+
+  for (const field of fields) {
+    field.addEventListener("change", () => {
+      panelDepth = +depth.value;
+      status.textContent = t("engine.saving");
+      // explore_depth is the review page's: it goes back as it came
+      const { cache_used_bytes, ...saved } = settings;
+      ask("save_settings", { settings: {
+        ...saved, depth: +depth.value, engines: +engines.value, cache_limit_mb: +cache.value || null,
+      } });
+    });
+  }
 
   const button = document.getElementById("btn-engine");
-  button.addEventListener("click", () => document.getElementById("engine-dialog").showModal());
+  button.addEventListener("click", () => {
+    engineDialog.showModal();
+    if (depth.disabled) return;  // a save is on its way: its answer is the one to wait for
+    status.textContent = "";
+    ask("settings");  // the space used and the explore depth move with the reviews
+  });
+  show();
   button.disabled = false;
 })();
+
+// =============================================================
+// The depth menu of a card closes with a tap outside it, Esc or the back button.
+// =============================================================
+const openMenu = () => wrapper.querySelector("details[open]");
+
+// The tap that closes it does nothing else: the card under the finger must not open.
+document.addEventListener("click", (e) => {
+  const menu = openMenu();
+  if (!menu || menu.contains(e.target)) return;
+  menu.open = false;
+  e.preventDefault();
+  e.stopPropagation();
+}, true);
+
+document.addEventListener("keydown", (e) => {
+  const menu = openMenu();
+  if (e.key !== "Escape" || !menu) return;
+  if (menu.contains(document.activeElement)) menu.querySelector("summary").focus();
+  menu.open = false;
+});
+
+// Android only: the back button of the phone. It closes the panel or the menu, else the app.
+onBackButton(() => {
+  if (engineDialog.open) engineDialog.close();
+  else if (openMenu()) openMenu().open = false;
+  else invoke("quit");
+});
 
 // =============================================================
 // Recent accounts, kept by the app: chips that start a search, and the
@@ -190,10 +257,31 @@ document.addEventListener("error", (e) => {
   e.target.replaceWith(fallback);
 }, true);
 
+/** The buttons of a card; `saved` is the deepest depth analyzed, if there is one. */
+function actionsHtml(saved) {
+  const main = (label) => `<button type="button" class="btn btn-success btn-sm flex-fill">${t(label)}</button>`;
+  if (!saved) return `<div class="d-flex">${main("game.analyze_btn")}</div>`;
+  let depths = "";
+  for (let depth = saved + 1; depth <= 22; depth++) {
+    depths += `<button type="button" class="btn btn-outline-dark btn-sm" data-depth="${depth}">
+      ${t("game.depth_option", { depth })}</button>`;
+  }
+  const deeper = depths && `<details class="deeper flex-fill">
+    <summary class="btn btn-outline-dark btn-sm dropdown-toggle w-100">${t("game.reanalyze_btn")}</summary>
+    <div class="deeper-list">${depths}</div>
+  </details>`;
+  return `<p class="card-text small mb-2">${t("game.analyzed", { depth: saved })}</p>
+    <div class="deeper-row d-flex gap-2">${deeper}${main("game.review_btn")}</div>`;
+}
+
 /** Builds the cards once; returns the player lines still without country, by name in lower case. */
 function renderGames(username, games) {
   const waiting = new Map();
   const cards = document.createDocumentFragment();
+  const open = (game, depth) => {
+    sessionStorage.setItem("review", JSON.stringify({ id: game.id, account: username, depth }));
+    window.location.href = "review.html";
+  };
   for (const game of games) {
     const date = new Date(game.ended_at * 1000)
       .toLocaleDateString(getCurrentLang(), { day: "numeric", month: "short" });
@@ -213,13 +301,15 @@ function renderGames(username, games) {
             ${date} · ${escapeHtml(formatTimeControl(game.time_control) || speedName(game.time_class))}
           </p>
           <p class="card-text mb-2">${t("game.result_label")} ${resultLabel(game.result)}</p>
-          <button class="btn btn-success btn-sm w-100">${t("game.analyze_btn")}</button>
+          ${actionsHtml(game.depths.at(-1))}
         </div>
       </div>
     `;
-    col.querySelector(".game-card").addEventListener("click", () => {
-      sessionStorage.setItem("review", JSON.stringify({ id: game.id, account: username, depth: DEPTH }));
-      window.location.href = "review.html";
+    // without a depth the review page opens the saved review
+    col.querySelector(".game-card").addEventListener("click", async (e) => {
+      const deeper = e.target.closest("[data-depth]");
+      if (deeper) open(game, +deeper.dataset.depth);
+      else if (!e.target.closest("details")) open(game, game.depths.length ? undefined : await panelDepth);
     });
     col.querySelectorAll(".player-line").forEach((line, i) => {
       const color = i ? "black" : "white";

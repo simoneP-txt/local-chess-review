@@ -60,8 +60,12 @@ const TRANSLATIONS = {
     "engine.btn":                "Motore",
     "engine.title":              "Impostazioni del motore",
     "engine.depth":              "Profondità",
-    "engine.threads":            "Threads",
-    "engine.threads_option":     "{n} di {cores} core",
+    "engine.engines":            "Motori",
+    "engine.engines_option":     "{n} (su {cores} core)",
+    "engine.cache":              "Spazio per le analisi",
+    "engine.cache_none":         "Nessun limite",
+    "engine.cache_used":         "Usati {mb} MB",
+    "engine.saving":             "Salvataggio...",
     "engine.close":              "Chiudi",
 
     // ----- game card -----
@@ -70,6 +74,10 @@ const TRANSLATIONS = {
     "game.draw":                 "Patta",
     "game.result_label":         "Risultato:",
     "game.analyze_btn":          "Analizza",
+    "game.analyzed":             "Analizzata · profondità {depth}",
+    "game.review_btn":           "Rivedi",
+    "game.reanalyze_btn":        "Rianalizza",
+    "game.depth_option":         "Profondità {depth}",
 
     // ----- review loading -----
     "review.loading_title":      "Analisi in corso con Stockfish",
@@ -233,8 +241,12 @@ const TRANSLATIONS = {
     "engine.btn":                "Engine",
     "engine.title":              "Engine settings",
     "engine.depth":              "Depth",
-    "engine.threads":            "Threads",
-    "engine.threads_option":     "{n} of {cores} cores",
+    "engine.engines":            "Engines",
+    "engine.engines_option":     "{n} (of {cores} cores)",
+    "engine.cache":              "Space for the reviews",
+    "engine.cache_none":         "No limit",
+    "engine.cache_used":         "{mb} MB used",
+    "engine.saving":             "Saving...",
     "engine.close":              "Close",
 
     // ----- game card -----
@@ -243,6 +255,10 @@ const TRANSLATIONS = {
     "game.draw":                 "Draw",
     "game.result_label":         "Result:",
     "game.analyze_btn":          "Analyze",
+    "game.analyzed":             "Analyzed · depth {depth}",
+    "game.review_btn":           "Review",
+    "game.reanalyze_btn":        "Analyze deeper",
+    "game.depth_option":         "Depth {depth}",
 
     // ----- review loading -----
     "review.loading_title":      "Analysis in progress with Stockfish",
