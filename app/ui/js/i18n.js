@@ -50,6 +50,11 @@ const TRANSLATIONS = {
     "error.site_answer":         "Il sito ha dato una risposta che l'app non capisce. Riprova più tardi.",
     "error.game_not_found":      "Partita non trovata.",
     "error.storage":             "Errore nell'archivio dell'app: {detail}",
+    "error.no_review":           "Nessuna analisi salvata per questa partita.",
+    "error.unreadable_game":     "L'app non riesce a leggere questa partita: {detail}",
+    "error.invalid_position":    "Questa posizione non si può giocare: controlla i re, i pedoni e chi muove.",
+    "error.engine":              "Stockfish si è fermato con un errore: {detail}",
+    "error.cancelled":           "Analisi annullata.",
 
     // ----- engine settings panel -----
     "engine.btn":                "Motore",
@@ -68,8 +73,10 @@ const TRANSLATIONS = {
 
     // ----- review loading -----
     "review.loading_title":      "Analisi in corso con Stockfish",
-    "review.loading_status":     "Avvio analisi (profondità {depth})...",
-    "review.loading_estimate":   "Analizzo ~{plies} mosse a profondità {depth}...",
+    "review.waiting":            "Aspetto che Stockfish finisca la ricerca di prima...",
+    "review.starting":           "Avvio di Stockfish...",
+    "review.counter":            "Stockfish: {done} di {total} posizioni",
+    "review.classifying":        "Calcolo classi e precisione...",
     "review.ready":              "Revisione pronta",
     "review.btn_open_review":    "Apri revisione",
     "review.btn_dismiss":        "Chiudi",
@@ -92,7 +99,7 @@ const TRANSLATIONS = {
     "puzzle.continue":           "Continua: trova la mossa successiva.",
     "puzzle.solved":             "Puzzle risolto! 🎉 Premi 'Nuovo' per un altro.",
     "puzzle.hint":               "Suggerimento: muovi da {square} ...",
-    "puzzle.db_missing":         "DB puzzle non installato. Esegui: python scripts/download_puzzles.py",
+    "puzzle.db_missing":         "Il database dei puzzle manca: reinstalla l'app.",
     "puzzle.error":              "Errore puzzle: {msg}",
     "puzzle.meta":               "Rating {rating} · {themes}",
 
@@ -101,6 +108,7 @@ const TRANSLATIONS = {
     "summary.precision":         "Precisione",
     "summary.performance":       "Punteggio partita",
     "summary.performance_sub":   "(Performance Elo)",
+    "summary.scale":             "Sulla scala di Chess.com",
     "summary.phases_title":      "Fasi della partita",
     "summary.phase_opening":     "Apertura",
     "summary.phase_middlegame":  "Mediogioco",
@@ -131,7 +139,7 @@ const TRANSLATIONS = {
 
     // ----- variation explorer -----
     "variation.title":           "📐 In variazione",
-    "variation.ply_count":       "({n} mosse esplorate)",
+    "variation.depth":           "Profondità delle mosse provate",
     "variation.btn_back":        "↩ Torna alla partita",
     "variation.eval_loading":    "eval ...",
     "variation.eval_mate_w":     "Matto per il Bianco",
@@ -151,6 +159,8 @@ const TRANSLATIONS = {
     "tag.mistake":               "Errore",
     "tag.miss":                  "Occasione persa",
     "tag.blunder":               "Grave errore",
+    "tag.forced":                "Forzata",
+    "tag.pending":               "In calcolo",
 
     // ----- piece names (for tactical comments) -----
     "piece.pawn":                "il pedone",
@@ -213,6 +223,11 @@ const TRANSLATIONS = {
     "error.site_answer":         "The site gave an answer the app does not understand. Try again later.",
     "error.game_not_found":      "Game not found.",
     "error.storage":             "The app's library failed: {detail}",
+    "error.no_review":           "No saved review for this game.",
+    "error.unreadable_game":     "The app cannot read this game: {detail}",
+    "error.invalid_position":    "This position cannot be played: check the kings, the pawns and the side to move.",
+    "error.engine":              "Stockfish stopped with an error: {detail}",
+    "error.cancelled":           "Analysis cancelled.",
 
     // ----- engine settings panel -----
     "engine.btn":                "Engine",
@@ -231,8 +246,10 @@ const TRANSLATIONS = {
 
     // ----- review loading -----
     "review.loading_title":      "Analysis in progress with Stockfish",
-    "review.loading_status":     "Starting analysis (depth {depth})...",
-    "review.loading_estimate":   "Analyzing ~{plies} moves at depth {depth}...",
+    "review.waiting":            "Waiting for Stockfish to finish the previous search...",
+    "review.starting":           "Starting Stockfish...",
+    "review.counter":            "Stockfish: {done} of {total} positions",
+    "review.classifying":        "Computing classes and accuracy...",
     "review.ready":              "Review ready",
     "review.btn_open_review":    "Open review",
     "review.btn_dismiss":        "Dismiss",
@@ -255,7 +272,7 @@ const TRANSLATIONS = {
     "puzzle.continue":           "Continue: find the next move.",
     "puzzle.solved":             "Puzzle solved! 🎉 Press 'New' for another.",
     "puzzle.hint":               "Hint: move from {square} ...",
-    "puzzle.db_missing":         "Puzzle DB not installed. Run: python scripts/download_puzzles.py",
+    "puzzle.db_missing":         "The puzzle database is missing: reinstall the app.",
     "puzzle.error":              "Puzzle error: {msg}",
     "puzzle.meta":               "Rating {rating} · {themes}",
 
@@ -264,6 +281,7 @@ const TRANSLATIONS = {
     "summary.precision":         "Accuracy",
     "summary.performance":       "Game score",
     "summary.performance_sub":   "(Performance Elo)",
+    "summary.scale":             "On the Chess.com scale",
     "summary.phases_title":      "Game phases",
     "summary.phase_opening":     "Opening",
     "summary.phase_middlegame":  "Middlegame",
@@ -294,7 +312,7 @@ const TRANSLATIONS = {
 
     // ----- variation explorer -----
     "variation.title":           "📐 In variation",
-    "variation.ply_count":       "({n} moves explored)",
+    "variation.depth":           "Depth of the moves you try",
     "variation.btn_back":        "↩ Back to game",
     "variation.eval_loading":    "eval ...",
     "variation.eval_mate_w":     "Mate for White",
@@ -314,6 +332,8 @@ const TRANSLATIONS = {
     "tag.mistake":                "Mistake",
     "tag.miss":                  "Missed opportunity",
     "tag.blunder":               "Blunder",
+    "tag.forced":                "Forced",
+    "tag.pending":               "Calculating",
 
     // ----- piece names -----
     "piece.pawn":                "the pawn",

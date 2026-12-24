@@ -196,6 +196,7 @@ body {
   font-size: 0.72rem;
   font-weight: 500;
 }
+.scale-note { display: block; font-size: 0.72rem; font-weight: 500; }
 
 /* ----- Game Phases section --------------------------------- */
 .phases-section { margin-top: 20px; padding-top: 14px; border-top: 1px solid #383530; }
@@ -295,13 +296,14 @@ body {
 
 /* Status row above the puzzle. Its height is reserved from the start (two lines
    of small text: enough for the notice at 390 px and for a typical error), so the
-   board does not move when the notice or an error replaces the estimate. The status
+   board does not move when the notice or an error replaces the counter. The status
    text is clamped to two lines; its title holds the full message. */
 .loading-row {
   min-height: 2.75rem;
   display: flex;
   align-items: center;
   justify-content: center;
+  color: #c9c5bf;
 }
 #loading-status {
   display: -webkit-box;
@@ -310,6 +312,8 @@ body {
   overflow: hidden;
 }
 .loading-error { color: #ff6b6b; }
+/* A saved review has nothing to wait for: only the status row, for an error. */
+#loading.reopening > :not(#loading-row) { display: none; }
 .review-ready {
   display: inline-flex;
   align-items: center;
@@ -338,6 +342,11 @@ body {
   font-size: 0.92rem;
 }
 .variation-banner .badge { font-variant-numeric: tabular-nums; }
+#variation-eval { white-space: normal; text-align: left; }  /* an error is a whole sentence */
+/* One line, so the board below does not move as moves are added. */
+.variation-moves { display: flex; gap: 0.75rem; overflow-x: auto; white-space: nowrap; padding: 0.35rem 0; }
+.tried-move { display: inline-flex; align-items: center; gap: 0.3rem; font-weight: 600; }
+.tried-move .badge-circle { width: 22px; height: 22px; font-size: 0.75rem; }
 
 /* ============================================================
    COMMENTARY box and CONTINUATION
@@ -431,6 +440,7 @@ body {
 .move-row:hover { background-color: rgba(0, 0, 0, 0.08); }
 .move-row.active { background-color: #0d6efd; color: #fff; }
 .move-row.active .move-tag { color: #fff !important; }
+.move-row.active .move-tag.tag-forced { background: transparent !important; }  /* white on its light tint */
 .move-num { color: #555; min-width: 32px; }
 .move-san { font-weight: 600; min-width: 60px; }
 .move-tag { margin-left: auto; font-size: 0.78rem; font-weight: 700; padding: 1px 6px; border-radius: 3px; }
@@ -451,6 +461,14 @@ body {
 .tag-mistake    { color: #fff; background: #e58a3a; }
 .tag-miss       { color: #fff; background: #d36e52; }
 .tag-blunder    { color: #fff; background: #ca3431; }
+.tag-forced     { color: #fff; background: #6b7a8f; }
+.badge.tag-forced { color: #000; }  /* with its name it is text: white is under 4.5:1 */
+/* A tried move still being searched: grey and pulsing, a full "?" means Mistake. */
+.tag-pending    { color: #fff; background: #8a8f98; animation: tag-pulse 1s ease-in-out infinite; }
+@keyframes tag-pulse { 50% { transform: scale(0.75); } }
+@media (prefers-reduced-motion: reduce) {
+  .tag-pending { animation: none; }
+}
 
 /* "Soft" version for chips / small labels when the background must stay neutral */
 .move-tag.tag-brilliant  { color: #1ba1a1; background: #cfeeed; }
@@ -463,6 +481,7 @@ body {
 .move-tag.tag-mistake    { color: #a85f1a; background: #fbe1c7; }
 .move-tag.tag-miss       { color: #a04830; background: #fadcd1; }
 .move-tag.tag-blunder    { color: #962522; background: #fadcd9; }
+.move-tag.tag-forced     { color: #46546a; background: #e3e8ef; }
 
 #current-move-info { min-height: 70px; font-size: 0.95rem; }
 #current-move-info .badge { font-size: 0.85rem; }
@@ -539,7 +558,7 @@ body {
    Mobile
    ============================================================ */
 @media (max-width: 767px) {
-  .eval-bar { height: 360px; width: 22px; }
+  .eval-bar { height: 360px; width: 22px; overflow: visible; }  /* the label is wider than the bar */
   .moves-list { max-height: 320px; }
   .square-tag-overlay { width: 20px; height: 20px; font-size: 0.7rem; }
   .metric-row { grid-template-columns: 70px 1fr 70px; }

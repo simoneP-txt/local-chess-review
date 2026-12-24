@@ -2,26 +2,27 @@
 import hashlib
 import re
 
-from tests.ui.conftest import AVATARS, UI
+from tests.ui.conftest import AVATARS, HOLD, UI
 
 PUZZLE = {"id": "t1", "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
           "moves": ["e2e4", "e7e5", "g1f3", "b8c6"], "rating": 1500, "themes": ["opening"]}
 
 
-def open_review(page, base_url):
-    page.add_init_script('sessionStorage.setItem("review_username", "alpha");'
-                         'sessionStorage.setItem("review_game_id", "0");')
-    page.route("**/api/puzzle*", lambda route: route.fulfill(json=PUZZLE))
+def open_review(page, base_url, fake):
+    """The loading screen, its analysis never done."""
+    page.add_init_script("""sessionStorage.review = '{"id": 1, "account": "alpha", "depth": 15}';""")
+    fake.answers.update(game={"white": "alpha", "black": "beta", "user_color": "white", "ended_at": 0},
+                        analyze=HOLD, puzzle=PUZZLE, settings={"explore_depth": 15})
     page.goto(f"{base_url}/review.html")
 
 
-def test_pages_load_offline(page, base_url):
+def test_pages_load_offline(page, base_url, fake):
     page.goto(f"{base_url}/index.html")
     assert page.title() == "Chess Review"
     assert page.inner_text(".navbar-brand") == "Chess Review"
     assert page.evaluate("getComputedStyle(document.querySelector('.navbar')).display") == "flex"  # Bootstrap
 
-    open_review(page, base_url)
+    open_review(page, base_url, fake)
     assert page.title() == "Chess Review"
     page.wait_for_function("""() => {
         const pieces = [...document.querySelectorAll("#puzzle-board img")];
@@ -30,14 +31,14 @@ def test_pages_load_offline(page, base_url):
     assert page.evaluate("typeof Chart") == "function"
 
 
-def test_broken_avatars_leave_the_initial(page, base_url):
+def test_broken_avatars_leave_the_initial(page, base_url, fake):
     page.goto(f"{base_url}/index.html")
     page.evaluate("url => { wrapper.innerHTML = playerBlock('alpha', 'IT', 1500, url); }", f"{AVATARS}a.png")
     page.wait_for_selector("#games-wrapper span.card-avatar-fallback")
     assert page.inner_text(".card-avatar").upper() == "A"
     assert page.locator("img.card-avatar").count() == 0
 
-    open_review(page, base_url)
+    open_review(page, base_url, fake)
     page.evaluate("""url => {
         meta = { white: "alpha", white_avatar: url };
         document.getElementById("loading").innerHTML = playerCardHtml("white");

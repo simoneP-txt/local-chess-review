@@ -44,8 +44,7 @@
 
     const other = document.getElementById("loading") ? "index.html" : "review.html";
     document.querySelector("#probe button").addEventListener("click", () => {
-      sessionStorage.setItem("review_username", "probe");  // or the review page goes back to the list
-      sessionStorage.setItem("review_game_id", "0");
+      sessionStorage.review = '{"id": 0, "account": "probe"}';  // or the review page goes back to the list
       location.href = `${other}?probe`;
     });
 

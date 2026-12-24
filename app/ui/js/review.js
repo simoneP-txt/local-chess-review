@@ -8,8 +8,8 @@
    structured keys + params and are rendered locally with the current language.
    ========================================== */
 
-const username = sessionStorage.getItem("review_username");
-const gameId = sessionStorage.getItem("review_game_id");
+// {id, account, depth?} from the list: with a depth the game is analyzed, without the saved review opens.
+const review = JSON.parse(sessionStorage.getItem("review"));
 
 let board = null;
 let chess = null;
@@ -24,11 +24,11 @@ let continuationTimer = null;
 let continuationStep = 0;
 let continuationMoves = [];
 
-/* "Variation explorer" state: the user can play alternative moves by
-   dragging pieces on the main board. */
-let variationActive = false;
-let variationPlyCount = 0;       // moves played in variation (off the actual game)
-let variationBaselinePly = 0;    // the ply we deviated from
+/* "Variation explorer" state: the moves tried on the main board after ply `currentPly`,
+   each {uci, san} plus the `answer` or the `error` of `explore`. */
+let tried = [];
+let exploreTurn = 0;             // the number of the last question: an older answer is dropped
+let settings = { explore_depth: 15 };  // replaced by what `settings` answers
 
 /* Mini-puzzle state on the loading screen */
 let puzzleBoard = null;
@@ -38,9 +38,6 @@ let puzzleStep = 0;              // index in the moves sequence
 let puzzleSolved = false;
 let puzzleHintShown = false;
 let puzzleTimer = null;          // the pending setup or reply move
-let progressTimer = null;
-let progressStartedAt = 0;
-let progressEstimateMs = 90000;  // initial estimate (refined from move count)
 
 /* Classification labels: symbol stays language-independent, label is
    resolved via i18n at render time. */
@@ -51,10 +48,12 @@ const TAG_META = {
   excellent:  { symbol: "👍", className: "tag-excellent"  },
   good:       { symbol: "✓",  className: "tag-good"       },
   book:       { symbol: "📖", className: "tag-book"       },
+  forced:     { symbol: "□",  className: "tag-forced"     },
   inaccuracy: { symbol: "?!", className: "tag-inaccuracy" },
   mistake:    { symbol: "?",  className: "tag-mistake"    },
   miss:       { symbol: "❌", className: "tag-miss"       },
   blunder:    { symbol: "??", className: "tag-blunder"    },
+  pending:    { symbol: "?",  className: "tag-pending"    },  // a tried move still being searched
 };
 function tagLabel(cls) { return t(`tag.${cls}`); }
 
@@ -66,6 +65,7 @@ const DOT_COLORS = {
   excellent:  "#95c771",
   good:       "#a3a3a3",
   book:       "#b58863",
+  forced:     "#6b7a8f",
   inaccuracy: "#f7c12a",
   mistake:    "#e58a3a",
   miss:       "#d36e52",
@@ -74,7 +74,7 @@ const DOT_COLORS = {
 
 /* Display order in the move-counts table (Brilliant and Great always separate). */
 const STATS_ORDER = [
-  "brilliant", "great", "best", "excellent", "good", "book",
+  "brilliant", "great", "best", "excellent", "good", "book", "forced",
   "inaccuracy", "mistake", "miss", "blunder",
 ];
 
@@ -97,36 +97,19 @@ function renderTacticalComment(commentField) {
   return "";
 }
 
-/* ---------- helpers ---------- */
-function flagEmoji(iso2) {
-  if (!iso2 || iso2.length !== 2) return "🏳";
-  const A = 0x1F1E6, a = "A".charCodeAt(0);
-  const cps = [...iso2.toUpperCase()].map((c) => A + (c.charCodeAt(0) - a));
-  return String.fromCodePoint(...cps);
-}
-
 /* =============================================================
-   PROGRESS BAR (estimated based on PGN move count)
+   PROGRESS of the analysis, as `analyze` reports it on its channel
    ============================================================= */
-function startProgressBar(estimatedMs) {
-  progressStartedAt = performance.now();
-  progressEstimateMs = Math.max(15000, estimatedMs); // never below 15s
-  if (progressTimer) clearInterval(progressTimer);
-  progressTimer = setInterval(() => {
-    const elapsed = performance.now() - progressStartedAt;
-    // Log curve: reaches ~90% in estimated time, then asymptotes.
-    const pct = Math.min(95, 100 * (1 - Math.exp(-elapsed / progressEstimateMs)));
-    const bar = document.getElementById("loading-progress-bar");
-    if (bar) bar.style.width = `${pct.toFixed(1)}%`;
-  }, 200);
+function setProgress(share) {
+  document.getElementById("loading-progress-bar").style.width = `${(share * 100).toFixed(1)}%`;
+}
+function showProgress({ step, done, total }) {
+  if (step === "searching") setProgress(done / total);
+  setLoadingStatus(t(step === "searching" ? "review.counter" : `review.${step}`, { done, total }));
 }
 function finishProgressBar() {
-  if (progressTimer) clearInterval(progressTimer);
-  const bar = document.getElementById("loading-progress-bar");
-  if (bar) {
-    bar.style.width = "100%";
-    bar.classList.remove("progress-bar-animated");
-  }
+  setProgress(1);
+  document.getElementById("loading-progress-bar").classList.remove("progress-bar-animated");
 }
 function setLoadingStatus(msg) {
   const el = document.getElementById("loading-status");
@@ -136,21 +119,9 @@ function setLoadingStatus(msg) {
   }
 }
 
-/* Time per ply of the last successful review, by engine settings:
-   {"<depth>x<threads>": ms}. The estimate above uses it; a setting never run uses 600 ms. */
-const MS_PER_PLY_KEY = "chessreview.review_ms_per_ply";
-function loadMsPerPly() {
-  try { return JSON.parse(localStorage.getItem(MS_PER_PLY_KEY)) || {}; }
-  catch { return {}; }
-}
-function saveMsPerPly(settingsKey, ms) {
-  try { localStorage.setItem(MS_PER_PLY_KEY, JSON.stringify({ ...loadMsPerPly(), [settingsKey]: ms })); }
-  catch { /* storage full or disabled: ignore */ }
-}
-
 /* =============================================================
    MINI PUZZLE (Lichess) during loading
-   - Loads /api/puzzle?difficulty=...
+   - Loads one with the `puzzle` command
    - FEN: position BEFORE the opponent's "setup" move
    - moves[0] = setup (auto-play), then alternating: user, opponent, user...
    ============================================================= */
@@ -161,23 +132,14 @@ async function loadPuzzle() {
   metaEl.textContent = "";
 
   try {
-    const r = await fetch(`/api/puzzle?difficulty=${difficulty}`);
-    const data = await r.json();
-    if (!r.ok) {
-      if (data.missing_db) {
-        setPuzzleStatus(t("puzzle.db_missing"), "error");
-      } else {
-        setPuzzleStatus(t("puzzle.error", { msg: data.error }), "error");
-      }
-      return;
-    }
-    puzzleData = data;
+    puzzleData = await invoke("puzzle", { difficulty });
     puzzleStep = 0;
     puzzleSolved = false;
     puzzleHintShown = false;
     setupPuzzleBoard();
   } catch (err) {
-    setPuzzleStatus(t("puzzle.error", { msg: err.message }), "error");
+    setPuzzleStatus(err.key === "error.puzzle_db"
+      ? t("puzzle.db_missing") : t("puzzle.error", { msg: errorText(err) }), "error");
   }
 }
 
@@ -306,80 +268,59 @@ function bindPuzzleControls() {
   });
 }
 
-async function fetchEngineLimits() {
-  const resp = await fetch("/api/engine");
-  const data = await resp.json();
-  if (!resp.ok) throw new Error(data.error || "/api/engine error");
-  return data;
-}
-
 /* ---------- bootstrap ---------- */
 async function init() {
-  if (!username || gameId === null) {
-    alert("No game selected. Going back to dashboard.");
+  if (!review) {
     window.location.href = "index.html";
     return;
   }
-  // The puzzle starts first, so it stays playable if the game or the analysis fails.
-  bindPuzzleControls();
-  loadPuzzle();   // not awaited: runs in parallel with the analysis
+  onBackButton(goBack);
+  bindExplorer();
+  if (review.depth) {
+    // The puzzle starts first, so it stays playable if the game or the analysis fails.
+    bindPuzzleControls();
+    loadPuzzle();   // not awaited: runs in parallel with the analysis
+  } else {
+    document.getElementById("loading").classList.add("reopening");
+  }
+  const onProgress = new window.__TAURI__.core.Channel();
+  onProgress.onmessage = showProgress;
   try {
-    meta = await fetch(`/api/game/${encodeURIComponent(username)}/${gameId}`).then((r) => r.json());
-    if (meta.error) throw new Error(meta.error);
+    meta = await invoke("game", { id: review.id, account: review.account });
 
+    const date = new Date(meta.ended_at * 1000).toLocaleDateString(getCurrentLang());
     document.getElementById("game-title").textContent =
-      `${meta.white} (${t("review.color_white")[0]}) vs ${meta.black} (${t("review.color_black")[0]}) · ${meta.date}`;
-    orientation = meta.user_color || "white";
+      `${playerName(meta, "white")} (${t("review.color_white")[0]}) vs ` +
+      `${playerName(meta, "black")} (${t("review.color_black")[0]}) · ${date}`;
+    orientation = meta.user_color;
 
-    // Depth and Threads chosen on the dashboard, brought into this host's range.
-    const { depth, threads } = loadEngineSettings(await fetchEngineLimits());
-
-    // Estimate analysis time from the last review with the same settings, else 600 ms per ply.
-    const counter = new Chess();
-    counter.load_pgn(meta.pgn);  // counts the moves, not the numbers in the headers and [%clk] comments
-    const plyEstimate = counter.history().length;
-    const settingsKey = `${depth}x${threads}`;
-    const savedMs = loadMsPerPly()[settingsKey];
-    startProgressBar(Math.max(20000, plyEstimate * (savedMs > 0 ? savedMs : 600)));
-    setLoadingStatus(t("review.loading_estimate", { plies: plyEstimate, depth }));
-
-    const startedAt = performance.now();
-    const resp = await fetch("/api/analyze", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        pgn: meta.pgn,
-        white_elo: meta.white_rating,
-        black_elo: meta.black_rating,
-        depth,
-        threads,
-      }),
-    });
-    const data = await resp.json();
-    if (!resp.ok) throw new Error(data.error || "analysis error");
-
-    analysis = data;
-    if (analysis.moves.length) {
-      saveMsPerPly(settingsKey, Math.round((performance.now() - startedAt) / analysis.moves.length));
+    if (!review.depth) {
+      ({ analysis } = await invoke("saved_review", { id: review.id }));
+      openSummary();
+      return;
     }
+    analysis = await invoke("analyze", { id: review.id, depth: review.depth, onProgress });
     finishProgressBar();
     // No screen change: the user may be in the middle of a puzzle. The notice
     // stays until they open the review or dismiss it.
     document.getElementById("loading-status").classList.add("d-none");
     document.getElementById("review-ready").classList.remove("d-none");
   } catch (err) {
+    onProgress.onmessage = () => {};  // a late message must not replace the error
     finishProgressBar();
     const bar = document.getElementById("loading-progress-bar");
     bar.classList.replace("bg-primary", "bg-danger");
-    setLoadingStatus(`${t("common.error")}: ${err.message}`);
+    setLoadingStatus(errorText(err));
     document.getElementById("loading-status").classList.add("loading-error");
   }
 }
 
-document.getElementById("btn-open-review").addEventListener("click", () => {
+function openSummary() {
   document.getElementById("loading").classList.add("d-none");
   showSummary();
-});
+}
+
+document.getElementById("btn-open-review").addEventListener("click", openSummary);
 
 document.getElementById("btn-dismiss-ready").addEventListener("click", () => {
   document.getElementById("review-ready").classList.add("dismissed");
@@ -392,8 +333,9 @@ function showSummary() {
   document.getElementById("main").classList.add("d-none");
   document.getElementById("summary-screen").classList.remove("d-none");
 
-  document.getElementById("summary-white-name").textContent = meta.white;
-  document.getElementById("summary-black-name").textContent = meta.black;
+  // the card's ratings: analysis.real_elo is converted to the Chess.com scale
+  document.getElementById("summary-white-name").textContent = playerName(meta, "white");
+  document.getElementById("summary-black-name").textContent = playerName(meta, "black");
   document.getElementById("summary-white-meta").innerHTML =
     `${flagEmoji(meta.white_country)} Elo ${meta.white_rating || "—"}`;
   document.getElementById("summary-black-meta").innerHTML =
@@ -403,6 +345,7 @@ function showSummary() {
   document.getElementById("summary-black-accuracy").textContent = analysis.accuracy.black.toFixed(1);
   document.getElementById("summary-white-elo").textContent = analysis.performance_elo.white;
   document.getElementById("summary-black-elo").textContent = analysis.performance_elo.black;
+  document.getElementById("summary-scale").classList.toggle("d-none", meta.site !== "lichess");
 
   renderPhases();
   renderMoveStats();
@@ -579,28 +522,26 @@ document.addEventListener("error", (e) => {
 }, true);
 
 function playerCardHtml(color) {
-  const name = color === "white" ? meta.white : meta.black;
+  const name = playerName(meta, color);
   const rating = color === "white" ? meta.white_rating : meta.black_rating;
   const country = color === "white" ? meta.white_country : meta.black_country;
   const avatar = color === "white" ? meta.white_avatar : meta.black_avatar;
   const chip = color === "white" ? "white-chip" : "black-chip";
   const colorLabel = color === "white" ? t("review.color_white") : t("review.color_black");
-  const initial = (name || "?").charAt(0).toUpperCase();
+  const initial = escapeHtml(name.charAt(0).toUpperCase());
   // The avatar replaces the old empty color chip. The chip class is kept on the
   // avatar div so the existing `:has(.white-chip|.black-chip)` selectors on the
   // parent card keep working (border-left color + dark background for black).
-  const avatarInner = avatar
-    ? `<img src="${avatar}" alt=""><span class="fallback">${initial}</span>`
-    : `<span class="fallback">${initial}</span>`;
-  const noImageClass = avatar ? "" : "no-image";
+  const image = avatar?.startsWith("https://") ? `<img src="${escapeHtml(avatar)}" alt="">` : "";
+  const noImageClass = image ? "" : "no-image";
   return `
     <div class="player-avatar ${chip} ${noImageClass}">
-      ${avatarInner}
+      ${image}<span class="fallback">${initial}</span>
     </div>
     <div class="player-info">
       <div class="player-name">
         <span class="flag">${flagEmoji(country)}</span>
-        <strong>${name || "?"}</strong>
+        <strong>${escapeHtml(name)}</strong>
         <span class="player-elo">(${rating || "—"})</span>
       </div>
       <div class="player-color-label">${colorLabel}</div>
@@ -785,9 +726,8 @@ function installClickToMove(kind, boardId, chessRefFn, boardRefFn, dropHandler) 
    - When the user drags a piece:
      a) if the move matches the actual game and we're NOT already in
         variation, navigate forward normally (natural UX).
-     b) otherwise enter (or stay in) variation mode: call /api/eval with
-        the new FEN, update the eval bar live and draw the engine's
-        best-move arrow.
+     b) otherwise the move joins the tried ones: `explore` gives the eval,
+        the best move from there and the class the move would have in the game.
    ============================================================= */
 function handleBoardDrop(source, target) {
   if (!analysis) return "snapback";
@@ -795,7 +735,7 @@ function handleBoardDrop(source, target) {
   if (source === target) return "snapback";
 
   // shortcut: no piece picker; revisit in the Phase 5 redesign
-  const gameUci = !variationActive && currentPly < analysis.moves.length ? analysis.moves[currentPly].uci : "";
+  const gameUci = !tried.length && currentPly < analysis.moves.length ? analysis.moves[currentPly].uci : "";
   const promotion = (gameUci.slice(0, 4) === source + target && gameUci[4]) || "q";
   const moveResult = chess.move({ from: source, to: target, promotion });
   if (moveResult === null) return "snapback";
@@ -803,93 +743,123 @@ function handleBoardDrop(source, target) {
   const userUci = source + target + (moveResult.promotion || "");
 
   // a) Match with the actual game move -> standard navigation.
-  if (!variationActive && currentPly < analysis.moves.length) {
+  if (!tried.length && currentPly < analysis.moves.length) {
     const expected = analysis.moves[currentPly];
     if (expected.uci === userUci) {
-      currentPly++;
-      board.position(chess.fen(), false);
-      highlightActiveRow();
-      updateCurrentMoveInfo();
-      updateCommentary();
-      updateEvalBar();
-      setTimeout(redrawArrowAndOverlay, 30);
+      goToPly(currentPly + 1);
       return;
     }
   }
 
-  // b) Variation: update state and call the engine.
-  if (!variationActive) enterVariationMode();
-  variationPlyCount++;
-  document.getElementById("variation-ply-text").textContent =
-    t("variation.ply_count", { n: variationPlyCount });
+  // b) Variation: the move is on the board, its class follows.
+  tried.push({ uci: userUci, san: moveResult.san });
   board.position(chess.fen(), false);
-  fetchVariationEval(chess.fen());
+  exploreMove(tried.length - 1);
 }
 
-function enterVariationMode() {
-  variationActive = true;
-  variationBaselinePly = currentPly;
-  variationPlyCount = 0;
-  document.getElementById("variation-banner").classList.remove("d-none");
-  // Hide overlay tag and game arrow (they no longer apply).
-  clearOverlay();
-}
-
-function exitVariationMode() {
-  // goToPly() turns off the banner and restores the "real" position.
-  goToPly(currentPly);
-}
-
-async function fetchVariationEval(fen) {
-  const evalEl = document.getElementById("variation-eval");
-  const bestEl = document.getElementById("variation-best");
-  evalEl.textContent = t("variation.eval_loading");
-  bestEl.textContent = "";
-
+/* Asks the core about the position after the tried move i. */
+async function exploreMove(i) {
+  const turn = ++exploreTurn;
+  const move = tried[i];
+  delete move.answer;
+  delete move.error;
+  showVariation();
   try {
-    const r = await fetch("/api/eval", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ fen }),
+    const answer = await invoke("explore", {
+      startFen: analysis.start_fen,
+      moves: [...analysis.moves.slice(0, currentPly), ...tried.slice(0, i + 1)].map((m) => m.uci),
+      ratings: analysis.real_elo,
+      depth: settings.explore_depth,
     });
-    const data = await r.json();
-    if (!r.ok) throw new Error(data.error || "/api/eval error");
-
-    const wpWhite = data.wp_white;
-    const evalWhiteCp = data.eval_white_cp;
-    const barWhite = document.getElementById("eval-bar-white");
-    const text = document.getElementById("eval-bar-text");
-    barWhite.style.height = `${(wpWhite * 100).toFixed(1)}%`;
-    let label;
-    if (Math.abs(evalWhiteCp) >= 9000) {
-      label = evalWhiteCp > 0 ? "M+" : "M-";
-    } else {
-      const pawns = (evalWhiteCp / 100).toFixed(1);
-      label = (evalWhiteCp >= 0 ? "+" : "") + pawns;
-    }
-    text.textContent = label;
-
-    let badge;
-    if (Math.abs(evalWhiteCp) >= 9000) {
-      badge = evalWhiteCp > 0 ? t("variation.eval_mate_w") : t("variation.eval_mate_b");
-    } else {
-      const v = `${(evalWhiteCp >= 0 ? "+" : "")}${(evalWhiteCp / 100).toFixed(2)}`;
-      badge = t("variation.eval_value", { value: v });
-    }
-    evalEl.textContent = badge;
-    bestEl.textContent = data.best_move_san ? t("variation.best", { san: data.best_move_san }) : "";
-
-    clearOverlay();
-    if (data.best_move_uci) {
-      drawArrow(data.best_move_uci.slice(0, 2), data.best_move_uci.slice(2, 4));
-    }
+    if (turn !== exploreTurn) return;
+    move.answer = answer;
   } catch (err) {
-    evalEl.textContent = t("variation.error", { msg: err.message });
-    bestEl.textContent = "";
+    if (turn !== exploreTurn) return;
+    move.error = errorText(err);
   }
+  showVariation();
+  const left = unanswered();
+  if (left >= 0) exploreMove(left);
 }
 
-document.getElementById("btn-variation-back").addEventListener("click", exitVariationMode);
+/* A newer move cancels the search of the one before: the last move left without a class, else -1. */
+function unanswered() {
+  return tried.findLastIndex((m) => !m.answer && !m.error);
+}
+
+/* The class of a tried move: "pending" until the answer, none after an error. */
+function triedClass(move) {
+  if (move.answer) return move.answer.played.classification;
+  return move.error ? null : "pending";
+}
+
+function triedMoveHtml(move) {
+  const cls = triedClass(move);
+  const tag = cls
+    ? `<span class="badge-circle ${TAG_META[cls].className}" role="img" aria-label="${tagLabel(cls)}"
+             title="${tagLabel(cls)}">${TAG_META[cls].symbol}</span>`
+    : "";
+  return `<span class="tried-move">${move.san}${tag}</span>`;
+}
+
+/* The banner, the eval bar and the board overlay of the tried moves. */
+function showVariation() {
+  document.getElementById("variation-banner").classList.toggle("d-none", !tried.length);
+  const list = document.getElementById("variation-moves");
+  list.innerHTML = tried.map(triedMoveHtml).join("");
+  list.scrollLeft = list.scrollWidth;
+  if (!tried.length) return;
+
+  const { answer, error } = tried[tried.length - 1];
+  let badge = error ? t("variation.error", { msg: error }) : t("variation.eval_loading");
+  if (answer) {
+    const cp = answer.eval_white_cp;
+    if (Math.abs(cp) >= 9000) badge = t(cp > 0 ? "variation.eval_mate_w" : "variation.eval_mate_b");
+    else badge = t("variation.eval_value", { value: `${cp >= 0 ? "+" : ""}${(cp / 100).toFixed(2)}` });
+    setEvalBar(answer.wp_white, cp);
+  }
+  document.getElementById("variation-eval").textContent = badge;
+  document.getElementById("variation-best").textContent =
+    answer?.best_move_san ? t("variation.best", { san: answer.best_move_san }) : "";
+  redrawArrowAndOverlay();
+}
+
+function leaveExplorer() {
+  tried = [];
+  exploreTurn++;
+  showVariation();
+}
+
+/* ◀ takes the last tried move away, else it goes back in the game. */
+function stepBack() {
+  if (!tried.length) return goToPly(currentPly - 1);
+  tried.pop();
+  if (!tried.length) return goToPly(currentPly);
+  exploreTurn++;
+  chess.undo();
+  board.position(chess.fen(), false);
+  // the new last move again if it has no answer, else an earlier one still waiting for its class
+  const left = tried[tried.length - 1].answer ? unanswered() : tried.length - 1;
+  if (left >= 0) exploreMove(left);
+  showVariation();
+}
+
+function bindExplorer() {
+  const depth = document.getElementById("explore-depth");
+  for (let n = 10; n <= 22; n++) depth.add(new Option(n, n));
+  depth.value = settings.explore_depth;
+  depth.addEventListener("change", () => {
+    settings.explore_depth = Number(depth.value);
+    invoke("save_settings", { settings }).catch(() => {});  // not saved: it still holds on this page
+    if (tried.length) exploreMove(tried.length - 1);
+  });
+  invoke("settings").then((saved) => {
+    settings = saved;
+    depth.value = saved.explore_depth;
+  }).catch(() => {});  // the default depth
+}
+
+document.getElementById("btn-variation-back").addEventListener("click", () => goToPly(currentPly));
 
 function renderMovesList() {
   const list = document.getElementById("moves-list");
@@ -928,12 +898,7 @@ function renderAccuracy() {
 /* ---------- move navigation ---------- */
 function goToPly(ply) {
   stopContinuation();
-  // Any "official" navigation exits variation mode.
-  if (variationActive) {
-    variationActive = false;
-    variationPlyCount = 0;
-    document.getElementById("variation-banner").classList.add("d-none");
-  }
+  leaveExplorer();  // any "official" navigation
   currentPly = Math.max(0, Math.min(ply, analysis.moves.length));
 
   chess = new Chess(analysis.start_fen);
@@ -1035,18 +1000,10 @@ function startContinuation() {
   const m = analysis.moves[currentPly - 1];
   if (!Array.isArray(m.pv_after_uci) || m.pv_after_uci.length < 1) return;
 
+  goToPly(currentPly);  // the punishment PV starts AFTER the played move, out of the explorer
   continuationActive = true;
   continuationMoves = m.pv_after_uci.slice(0, 6);
   continuationStep = 0;
-
-  // The punishment PV starts AFTER the played move.
-  chess = new Chess(analysis.start_fen);
-  for (let i = 0; i < currentPly; i++) {
-    const past = analysis.moves[i];
-    chess.move({ from: past.uci.slice(0, 2), to: past.uci.slice(2, 4), promotion: past.uci[4] });
-  }
-  board.position(chess.fen(), false);
-  setTimeout(redrawArrowAndOverlay, 30);
 
   document.getElementById("btn-show-continuation").classList.add("d-none");
   document.getElementById("btn-stop-continuation").classList.remove("d-none");
@@ -1085,18 +1042,8 @@ function stopContinuation() {
 }
 
 /* ---------- eval bar ---------- */
-function updateEvalBar() {
-  const barWhite = document.getElementById("eval-bar-white");
-  const text = document.getElementById("eval-bar-text");
-
-  let wpWhite = 0.5, evalWhiteCp = 0;
-  if (currentPly > 0) {
-    const m = analysis.moves[currentPly - 1];
-    wpWhite = m.wp_white_after;
-    evalWhiteCp = m.eval_white_cp;
-  }
-  barWhite.style.height = `${(wpWhite * 100).toFixed(1)}%`;
-
+function setEvalBar(wpWhite, evalWhiteCp) {
+  document.getElementById("eval-bar-white").style.height = `${(wpWhite * 100).toFixed(1)}%`;
   let label;
   if (Math.abs(evalWhiteCp) >= 9000) {
     label = evalWhiteCp > 0 ? "M+" : "M-";
@@ -1104,7 +1051,12 @@ function updateEvalBar() {
     const pawns = (evalWhiteCp / 100).toFixed(1);
     label = (evalWhiteCp >= 0 ? "+" : "") + pawns;
   }
-  text.textContent = label;
+  document.getElementById("eval-bar-text").textContent = label;
+}
+
+function updateEvalBar() {
+  const m = analysis.moves[currentPly - 1];
+  setEvalBar(m ? m.wp_white_after : 0.5, m ? m.eval_white_cp : 0);
 }
 
 /* ---------- overlay tag + best-move arrow ---------- */
@@ -1118,13 +1070,16 @@ function clearOverlay() {
 
 function redrawArrowAndOverlay() {
   clearOverlay();
-  if (currentPly === 0 || continuationActive || variationActive) return;
-  const m = analysis.moves[currentPly - 1];
+  if (continuationActive) return;
+  const trying = tried[tried.length - 1];
+  const m = trying || analysis.moves[currentPly - 1];
+  if (!m) return;
   highlightLastMove(m.uci.slice(0, 2), m.uci.slice(2, 4));
-  drawTagOverlay(m.uci.slice(2, 4), m.classification);
-  if (SHOW_ARROW_FOR.has(m.classification) && m.best_move_uci) {
-    drawArrow(m.best_move_uci.slice(0, 2), m.best_move_uci.slice(2, 4));
-  }
+  drawTagOverlay(m.uci.slice(2, 4), trying ? triedClass(trying) : m.classification);
+  // Game move: what should have been played instead of an error. Tried move: the best move from here.
+  const arrow = trying ? trying.answer?.best_move_uci
+    : SHOW_ARROW_FOR.has(m.classification) && m.best_move_uci;
+  if (arrow) drawArrow(arrow.slice(0, 2), arrow.slice(2, 4));
 }
 
 function highlightLastMove(fromSq, toSq) {
@@ -1171,7 +1126,7 @@ function squareToCenter(square) {
 }
 
 /* ---------- buttons / keyboard ---------- */
-document.getElementById("btn-prev").addEventListener("click", () => goToPly(currentPly - 1));
+document.getElementById("btn-prev").addEventListener("click", stepBack);
 document.getElementById("btn-next").addEventListener("click", () => goToPly(currentPly + 1));
 document.getElementById("btn-start").addEventListener("click", () => goToPly(0));
 document.getElementById("btn-end").addEventListener("click", () => goToPly(analysis.moves.length));
@@ -1182,38 +1137,28 @@ document.getElementById("btn-flip").addEventListener("click", () => {
   renderPlayerCards();
   setTimeout(redrawArrowAndOverlay, 30);
 });
-document.getElementById("btn-back-summary").addEventListener("click", () => {
+
+function backToSummary() {
   stopContinuation();
   document.getElementById("main").classList.add("d-none");
   document.getElementById("summary-screen").classList.remove("d-none");
-});
+}
+document.getElementById("btn-back-summary").addEventListener("click", backToSummary);
 
-/* Navbar "Back" arrow - contextual behavior:
-   - on the move-by-move review: go back to the SUMMARY (no navigation)
-   - on the SUMMARY: go to the dashboard with the same profile preloaded
-   - still loading: default link behavior (dashboard) */
+/* The arrow and Android's back button: from the moves to the summary, else to the list.
+   An analysis still running is cancelled by the list, when it opens. */
+function goBack() {
+  if (document.getElementById("main").classList.contains("d-none")) window.location.href = "index.html";
+  else backToSummary();
+}
 document.getElementById("btn-back-nav").addEventListener("click", (e) => {
-  const onReview = !document.getElementById("main").classList.contains("d-none");
-  const onSummary = !document.getElementById("summary-screen").classList.contains("d-none");
-
-  if (onReview) {
-    e.preventDefault();
-    stopContinuation();
-    document.getElementById("main").classList.add("d-none");
-    document.getElementById("summary-screen").classList.remove("d-none");
-    return;
-  }
-  if (onSummary) {
-    e.preventDefault();
-    if (username) sessionStorage.setItem("autoload_username", username);
-    window.location.href = "index.html";
-    return;
-  }
+  e.preventDefault();
+  goBack();
 });
 
 document.addEventListener("keydown", (e) => {
-  if (!analysis || !chess) return;
-  if (e.key === "ArrowLeft")  goToPly(currentPly - 1);
+  if (!analysis || !chess || e.target.matches("select")) return;  // in a list the arrows pick an option
+  if (e.key === "ArrowLeft")  stepBack();
   if (e.key === "ArrowRight") goToPly(currentPly + 1);
 });
 

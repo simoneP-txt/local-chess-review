@@ -27,6 +27,13 @@ class PageHandler(SimpleHTTPRequestHandler):
         pass
 
 
+class PageServer(ThreadingHTTPServer):
+    request_queue_size = 64  # a page asks for a dozen files at once; the default 5 refuses some on Windows
+
+
+HOLD = object()  # an answer the test gives later, from the page: see fake_core.js
+
+
 class CoreError(Exception):
     """What a command rejects with: a key to translate and its parameters."""
 
@@ -36,7 +43,7 @@ class CoreError(Exception):
 
 
 class FakeCore:
-    """`answers[command]` is a value, or a function of the arguments that returns it or raises CoreError."""
+    """`answers[command]` is HOLD, a value, or a function of the arguments that returns one or raises CoreError."""
 
     def __init__(self):
         self.answers, self.calls = {}, []
@@ -45,14 +52,15 @@ class FakeCore:
         self.calls.append((command, args))
         answer = self.answers[command]
         try:
-            return {"value": answer(args) if callable(answer) else answer}
+            value = answer(args) if callable(answer) else answer
+            return {"hold": True} if value is HOLD else {"value": value}
         except CoreError as err:
             return {"error": err.error}
 
 
 @pytest.fixture(scope="session")
 def base_url():
-    server = ThreadingHTTPServer(("127.0.0.1", 0), partial(PageHandler, directory=UI))
+    server = PageServer(("127.0.0.1", 0), partial(PageHandler, directory=UI))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     yield f"http://127.0.0.1:{server.server_port}"
     server.shutdown()

@@ -37,8 +37,8 @@
            role="progressbar" style="width: 0%"></div>
     </div>
     <!-- Status row with a reserved height (see style.css), so the puzzle below does
-         not move. Shows the estimate, then the "review ready" notice or an error. -->
-    <div id="loading-row" class="loading-row small text-muted text-center mt-2" aria-live="polite">
+         not move. Shows the counter, then the "review ready" notice or an error. -->
+    <div id="loading-row" class="loading-row small text-center mt-2" aria-live="polite">
       <span id="loading-status"></span>
       <div id="review-ready" class="review-ready d-none">
         <span class="ready-only" data-i18n="review.ready">Revisione pronta</span>
@@ -127,6 +127,7 @@
         <div class="metric-label">
           <span data-i18n="summary.performance">Punteggio partita</span>
           <span class="small" data-i18n="summary.performance_sub">(Performance Elo)</span>
+          <span id="summary-scale" class="scale-note d-none" data-i18n="summary.scale">Sulla scala di Chess.com</span>
         </div>
         <div class="metric-box black" id="summary-black-elo">—</div>
       </div>
@@ -165,17 +166,21 @@
       <div class="col-11 col-md-7">
         <div id="player-top" class="player-card mb-2"></div>
 
-        <!-- Variation banner: appears when the user plays a move different
-             from the actual game. Also shows live eval and best move. -->
+        <!-- Explorer banner: appears when the user plays a move different from the actual
+             game. Lists the tried moves; eval, best move and depth of the search. -->
         <div id="variation-banner" class="variation-banner d-none">
-          <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
-            <div>
-              <strong data-i18n="variation.title">📐 In variazione</strong>
-              <span class="ms-2 small" id="variation-ply-text"></span>
-              <span id="variation-eval" class="ms-2 badge bg-secondary">—</span>
-              <span id="variation-best" class="ms-2 small text-muted"></span>
-            </div>
+          <div class="d-flex align-items-center justify-content-between gap-2">
+            <strong data-i18n="variation.title">📐 In variazione</strong>
             <button id="btn-variation-back" class="btn btn-sm btn-warning" data-i18n="variation.btn_back">↩ Torna alla partita</button>
+          </div>
+          <div id="variation-moves" class="variation-moves"></div>
+          <div class="d-flex align-items-center flex-wrap gap-2">
+            <span id="variation-eval" class="badge bg-secondary" aria-live="polite">—</span>
+            <span id="variation-best" class="small"></span>
+            <label class="ms-auto small d-flex align-items-center gap-2">
+              <span data-i18n="variation.depth">Profondità delle mosse provate</span>
+              <select id="explore-depth" class="form-select form-select-sm w-auto"></select>
+            </label>
           </div>
         </div>
 
@@ -236,7 +241,7 @@
   <script src="vendor/chessboard-1.0.0.min.js"></script>
   <script src="vendor/chart.umd.js"></script>
   <script src="js/i18n.js"></script>
-  <script src="js/engine_settings.js"></script>
+  <script src="js/core.js"></script>
   <script src="js/review.js"></script>
 </body>
 </html>

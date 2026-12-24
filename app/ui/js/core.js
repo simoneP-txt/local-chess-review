@@ -2,6 +2,11 @@
 
 const invoke = (cmd, args) => window.__TAURI__.core.invoke(cmd, args);
 
+/* The back button of the phone; Windows has none and refuses the listener. */
+function onBackButton(handler) {
+  window.__TAURI__.app.onBackButtonPress(handler).catch(() => {});
+}
+
 /* The text of an error of the core, {key, params}. Plain text, not HTML. */
 function errorText(err) {
   return err?.key ? t(err.key, err.params) : String(err);
