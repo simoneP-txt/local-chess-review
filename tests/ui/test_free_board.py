@@ -377,6 +377,9 @@ def test_save_open_and_delete_a_position(page, base_url, fake):
 
 # ---------- explorer ----------
 
+TOP = "document.getElementById('board').getBoundingClientRect().top + scrollY"  # of the board, on the page
+
+
 def test_explored_moves_get_tags_from_a_free_position(page, base_url, fake):
     fake.answers["explore"] = explore(e2e4="great", e8d7="blunder")
     open_board(page, base_url, fake)
@@ -392,7 +395,10 @@ def test_explored_moves_get_tags_from_a_free_position(page, base_url, fake):
                    "#btn-back-summary", "#variation-banner"):
         expect(page.locator(hidden)).to_be_hidden()
 
+    fixed = page.evaluate(TOP)
     play(page, "e2", "e4", "drag")
+    expect(page.locator("#variation-banner")).to_be_visible()
+    assert page.evaluate(TOP) == fixed
     expect(box).to_have_text("Muove il Nero")
     expect(overlay(page, "e4")).to_have_class(re.compile("tag-great"))
     assert asked(fake, "explore")[-1] == {"startFen": ENDGAME, "moves": ["e2e4"], "ratings": NOBODY, "depth": 15}

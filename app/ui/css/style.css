@@ -343,7 +343,7 @@ body {
 .review-ready.dismissed .ready-only { display: none; }
 
 /* ============================================================
-   Variation banner above the chessboard
+   Variation banner
    ============================================================ */
 .variation-banner {
   background: #1f3550;
@@ -358,7 +358,7 @@ body {
 /* A finger on a piece drags it, on an empty square it scrolls the page. */
 #board img, #puzzle-board img { touch-action: none; }
 #variation-eval { white-space: normal; text-align: left; }  /* an error is a whole sentence */
-/* One line, so the board below does not move as moves are added. */
+/* One line, so what is below does not move as moves are added. */
 .variation-moves { display: flex; gap: 0.75rem; overflow-x: auto; white-space: nowrap; padding: 0.35rem 0; }
 .tried-move { display: inline-flex; align-items: center; gap: 0.3rem; font-weight: 600; }
 .tried-move .badge-circle { width: 22px; height: 22px; font-size: 0.75rem; }
@@ -585,6 +585,7 @@ body {
 .free-board #player-top, .free-board #player-bottom, .free-board #moves-column, .free-board #btn-start,
 .free-board #btn-next, .free-board #btn-end, .free-board #btn-back-summary { display: none; }
 .free-board #main > .row { justify-content: center; }
+.free-board #current-move-info { min-height: 0; margin-bottom: 8px; }  /* one line, so the explorer stays on the screen */
 
 /* ============================================================
    Mobile
@@ -596,4 +597,6 @@ body {
   .metric-row { grid-template-columns: 70px 1fr 70px; }
   .metric-box { font-size: 1.15rem; padding: 8px 0; }
   .stat-move-row { grid-template-columns: 50px 1fr 50px; }
+  /* The notes on the game's move give their place, under the buttons, to the explorer. */
+  body:not(.free-board) #main:has(#variation-banner:not(.d-none)) #move-panel { display: none; }
 }

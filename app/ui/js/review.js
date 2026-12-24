@@ -1301,6 +1301,7 @@ async function askPositions(command, args) {
 
 function openFreeBoard() {
   document.body.classList.add("free-board");
+  byId("move-panel").append(byId("variation-banner"));  // there is no list of moves to stand above
   meta = {};  // no players, no clocks
   byId("loading").classList.add("d-none");
   byId("editor").classList.remove("d-none");

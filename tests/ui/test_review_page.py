@@ -601,6 +601,18 @@ def by_move(**classes):
     return lambda args: explored(classes.get(args["moves"][-1], "good"), depth=args["depth"])
 
 
+@pytest.mark.parametrize("page", [PHONE, DESKTOP], indirect=True, ids=["390x844", "1440x900"])
+def test_a_tried_move_leaves_the_board_where_it_is(page, base_url, fake):
+    fake.answers["explore"] = explored()
+    start_review(page, base_url, fake)
+    page.wait_for_selector("#board img")
+    before = [box(page, fixed) for fixed in ("#board", "#btn-next")]
+    play(page, "d2", "d4")
+    expect(page.locator("#variation-eval")).to_have_text("eval +0.35")
+    assert [box(page, fixed) for fixed in ("#board", "#btn-next")] == before
+    expect(page.locator("#btn-variation-back")).to_be_in_viewport()  # the way out needs no scrolling
+
+
 @pytest.mark.parametrize("how", ["click", "drag"])
 def test_explored_moves_get_their_tags(page, base_url, fake, how):
     fake.answers["explore"] = by_move(d2d4="inaccuracy", a2a3="forced")
