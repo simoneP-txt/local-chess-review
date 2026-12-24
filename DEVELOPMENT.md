@@ -10,7 +10,7 @@ The Python files are tools: they fetch Stockfish and the puzzles, and keep
 ## The Python analyzer
 
 `analyzer.py` and `openings.py` are the analysis of the first version of the project, a web
-app that is now only on the `main` branch. The core was ported from them and then calibrated:
+app that is now only in the `v1.0.0` tag. The core was ported from them and then calibrated:
 [Calibrated rules](#calibrated-rules) lists the differences. They stay because they wrote the
 analyses of the recorded [fixtures](#recording-the-fixtures).
 
@@ -161,6 +161,8 @@ which is not tracked.
   no network request: it skips the variant games. Always runs.
 - `test_fetch_stockfish.py` — `fetch_stockfish.py` on a fake download,
   with no network request. Always runs.
+- `test_licenses.py` — `app/ui/licenses.txt` holds the credits, the two GNU licenses and
+  the crate versions of `Cargo.lock`. Always runs.
 - `test_fixtures.py` — checks the stored fixtures; skipped when `tests/fixtures/`
   is missing.
 - `fixtures/` — local only (git-ignored). Per game: `<id>.pgn` (public API),
@@ -214,8 +216,10 @@ only the avatars are missing.
 ```text
 app/
 ├── package.json, package-lock.json  # the Tauri command line (npm ci)
+├── notices.txt             # the credits written by hand, first part of ui/licenses.txt
 ├── ui/                     # the pages, served as they are
-│   ├── index.html          # list: account, months, games, engine panel, free board button
+│   ├── index.html          # list: account, months, games, engine panel, free board button, credits
+│   ├── licenses.txt        # written by scripts/licenses.py
 │   ├── review.html         # loading, summary, move by move, explorer, free board
 │   ├── css/style.css
 │   ├── js/
@@ -298,8 +302,22 @@ The release APK is signed with the key named in `app/src-tauri/gen/android/keyst
 updates an app only if the key is the same: without the key, a new version means uninstalling the old one and losing
 its data.
 
-The version is in `app/src-tauri/tauri.conf.json` and `Cargo.toml`. Android gets a `versionCode` from the first three
-numbers, so two alphas of the same version have the same one; it installs one over the other all the same.
+### Release
+
+1. Write the new version in `app/src-tauri/tauri.conf.json`, `Cargo.toml` and `Cargo.lock`, and raise
+   `bundle.android.versionCode` in `tauri.conf.json` by one: Android refuses a lower number than the one installed.
+2. If `Cargo.lock` changed, run `python scripts\licenses.py`: it writes `app/ui/licenses.txt`, the text behind "Credits
+   and licenses" in the app. The part written by hand is `app/notices.txt`.
+3. Run the tests, build both packages and try them.
+4. Tag the commit and publish the packages in a GitHub release. The GPL asks for the source of what is published, so
+   the tag must hold the code of the packages.
+
+### License
+
+The project is under the GPL 3 or later (`LICENSE`), as Stockfish and `shakmaty` ask. The accuracy comes from lila and
+is under the AGPL 3 or later (`core/LICENSE-AGPL.txt`): `core/src/accuracy.rs`, the same functions of `analyzer.py`, and
+their tests with lila's cases. The GPL allows the two in one program. A new dependency needs a license that the GPL 3
+accepts.
 
 ### Tests
 
@@ -433,7 +451,8 @@ not rewrite while searching. `--features shared-network` also defines `SF_SHARED
 turns on a patch of `src/shm.h` (written in `fetch_stockfish.py`, with its SHA-256) that makes the
 engines of the process share one copy of the network: on the test phone 4 engines go 1.26 times
 faster, in 846 MiB against 1176. Without the feature the compiled code is that of sf_19. The test
-phone uses 4 engines. `analyze --linked N` takes the place of `--engine` and `--engines`, and prints
+phone uses 4 engines. A phone without the dotprod instructions can open the app but not analyze:
+`LinkedIo::new` refuses it and the page says why. `analyze --linked N` takes the place of `--engine` and `--engines`, and prints
 `peak memory <MiB> MiB` (`VmHWM`) before the `total` line. `cc` is a plain build dependency: Cargo
 reads `cfg(target_os)` of a build dependency from the target, so a Windows build would compile
 `build.rs` without it.
@@ -528,6 +547,7 @@ local-chess-review/
 ├── requirements.txt        # dependencies of the Python tools
 ├── requirements-dev.txt    # extra deps: pytest, playwright
 ├── DEVELOPMENT.md          # this file
+├── LICENSE                 # GPL 3; core/LICENSE-AGPL.txt is for the accuracy (see "License")
 ├── app/                    # the Windows and Android app: Tauri shell and pages (see "The app")
 ├── core/                   # Rust core: analysis, engines, cache, game sites, library (package review-core)
 │   ├── Cargo.toml          # package review-core, library review_core, dependencies
@@ -582,6 +602,7 @@ local-chess-review/
 │       ├── test_stockfish.rs # the real engine; skipped without engine/stockfish.exe
 │       └── data/           # mini.pgn + its engine answers and analysis: an invented game
 ├── scripts/
+│   ├── licenses.py         # writes app/ui/licenses.txt, the credits shown in the app
 │   ├── fetch_stockfish.py  # downloads sf_19 and its net into core/vendor/, checks the hashes
 │   ├── download_puzzles.py # one-shot: downloads + filters Lichess puzzles
 │   ├── trim_puzzles.py     # one-shot: trims an existing puzzles.db
@@ -596,6 +617,7 @@ local-chess-review/
 │   ├── test_engine_replay.py
 │   ├── test_baseline.py
 │   ├── test_fetch_stockfish.py # fetch_stockfish.py on a fake download
+│   ├── test_licenses.py    # app/ui/licenses.txt is up to date
 │   ├── test_fixtures.py    # skipped without fixtures/
 │   ├── ui/                 # browser tests of the app's pages, on a fake core
 │   ├── fixtures/           # LOCAL ONLY: PGNs, recorded engine answers, analyses

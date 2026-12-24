@@ -53,6 +53,7 @@ const TRANSLATIONS = {
     "error.unreadable_game":     "L'app non riesce a leggere questa partita: {detail}",
     "error.invalid_position":    "Questa posizione non si può giocare: controlla i re, i pedoni, chi muove e che non ci siano troppi pezzi.",
     "error.engine":              "Stockfish si è fermato con un errore: {detail}",
+    "error.old_cpu":             "Il processore di questo telefono è troppo vecchio per Stockfish: qui l'app non può analizzare.",
     "error.cancelled":           "Analisi annullata.",
 
     // ----- engine settings panel -----
@@ -66,6 +67,9 @@ const TRANSLATIONS = {
     "engine.cache_used":         "Usati {mb} MB",
     "engine.saving":             "Salvataggio...",
     "engine.close":              "Chiudi",
+
+    // ----- credits -----
+    "credits.title":             "Crediti e licenze",
 
     // ----- game card -----
     "game.win":                  "Vittoria",
@@ -250,6 +254,7 @@ const TRANSLATIONS = {
     "error.unreadable_game":     "The app cannot read this game: {detail}",
     "error.invalid_position":    "This position cannot be played: check the kings, the pawns, the side to move and that there are not too many pieces.",
     "error.engine":              "Stockfish stopped with an error: {detail}",
+    "error.old_cpu":             "This phone's processor is too old for Stockfish: the app cannot analyze here.",
     "error.cancelled":           "Analysis cancelled.",
 
     // ----- engine settings panel -----
@@ -263,6 +268,9 @@ const TRANSLATIONS = {
     "engine.cache_used":         "{mb} MB used",
     "engine.saving":             "Saving...",
     "engine.close":              "Close",
+
+    // ----- credits -----
+    "credits.title":             "Credits and licenses",
 
     // ----- game card -----
     "game.win":                  "Win",

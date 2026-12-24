@@ -1,4 +1,5 @@
 //! Game accuracy ported from lila: modules/analyse AccuracyPercent.scala (lichess-org/lila 2e3e641).
+//! SPDX-License-Identifier: AGPL-3.0-or-later (core/LICENSE-AGPL.txt)
 use review_core::ByColor;
 use review_core::accuracy::*;
 use review_core::model::Model;

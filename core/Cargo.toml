@@ -1,6 +1,8 @@
 [package]
 name = "review-core"
 version = "0.1.0"
+# AGPL: src/accuracy.rs, adapted from lila (LICENSE-AGPL.txt)
+license = "GPL-3.0-or-later AND AGPL-3.0-or-later"
 edition = "2024"
 rust-version = "1.100"
 publish = false

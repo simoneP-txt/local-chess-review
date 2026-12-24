@@ -1,5 +1,9 @@
 //! Accuracy: lila's AccuracyPercent, with the move decay and the weight of the two means taken
 //! from the Model (calibrated in Phase 3).
+//!
+//! Adapted from lila, modules/analyse AccuracyPercent.scala (<https://github.com/lichess-org/lila>),
+//! copyright (c) 2012-2026 the lila authors; rewritten in Rust and changed in 2026.
+//! SPDX-License-Identifier: AGPL-3.0-or-later (core/LICENSE-AGPL.txt)
 use crate::ByColor;
 use crate::model::Model;
 use crate::py::py_round;

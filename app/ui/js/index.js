@@ -111,6 +111,17 @@ let panelDepth = invoke("settings").then((s) => s.depth, () => 15);
 })();
 
 // =============================================================
+// Credits and licenses. The full texts are half a megabyte: they load when somebody opens them.
+// =============================================================
+document.getElementById("btn-credits").addEventListener("click", () => {
+  document.getElementById("credits-dialog").showModal();
+});
+document.getElementById("credits-texts").addEventListener("toggle", async (e) => {
+  const texts = await fetch("licenses.txt");
+  e.target.querySelector("pre").textContent = await texts.text();
+}, { once: true });
+
+// =============================================================
 // The depth menu of a card closes with a tap outside it, Esc or the back button.
 // =============================================================
 const openMenu = () => wrapper.querySelector("details[open]");
@@ -137,9 +148,10 @@ document.getElementById("btn-free-board").addEventListener("click", () => {
   window.location.href = "review.html";
 });
 
-// Android only: the back button of the phone. It closes the panel or the menu, else the app.
+// Android only: the back button of the phone. It closes the dialog or the menu, else the app.
 onBackButton(() => {
-  if (engineDialog.open) engineDialog.close();
+  const dialog = document.querySelector("dialog[open]");
+  if (dialog) dialog.close();
   else if (openMenu()) openMenu().open = false;
   else invoke("quit");
 });

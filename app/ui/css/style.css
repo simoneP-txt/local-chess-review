@@ -46,6 +46,8 @@ body {
 .list-page .form-select { min-height: 2.75rem; }
 .list-page .btn { min-width: 2.75rem; }
 .list-page label.btn { display: flex; align-items: center; }
+#credits-dialog { overflow-wrap: anywhere; }
+#credits-texts pre { font-size: 0.75rem; white-space: pre-wrap; }
 .search-name { flex: 1 1 14rem; }
 .search-name .btn { flex-shrink: 0; }
 .month-label { min-width: 11rem; text-align: center; font-weight: 600; }

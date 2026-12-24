@@ -1,6 +1,7 @@
 //! Stockfish 19 compiled into the library (cpp/sfshim.cpp, built by build.rs), on Android.
 use std::ffi::{CString, c_char, c_int, c_void};
 
+use crate::pool::OLD_CPU;
 use crate::uci::EngineIo;
 
 unsafe extern "C" {
@@ -22,6 +23,10 @@ unsafe impl Send for LinkedIo {}
 
 impl LinkedIo {
     pub fn new() -> Result<LinkedIo, String> {
+        // before the first call into Stockfish, which build.rs compiles for these processors only
+        if !std::arch::is_aarch64_feature_detected!("dotprod") {
+            return Err(OLD_CPU.to_string());
+        }
         // SAFETY: sf_new takes no argument and returns a new handle or null.
         let handle = unsafe { sf_new() };
         if handle.is_null() {

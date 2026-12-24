@@ -11,6 +11,9 @@ use crate::uci::{EngineIo, UciEngine};
 /// The error of a search_all that `set_cancel` stopped.
 pub const CANCELLED: &str = "cancelled";
 
+/// The error of a `start_pool` on a phone whose processor cannot run the linked Stockfish.
+pub const OLD_CPU: &str = "the processor has no dotprod instructions";
+
 /// One finished search: engine index, request index, the answer, the engine's infos.
 type Done = (
     usize,

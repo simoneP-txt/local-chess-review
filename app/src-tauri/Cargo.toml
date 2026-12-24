@@ -1,6 +1,7 @@
 [package]
 name = "chess-review"
-version = "2.0.0-alpha.4"
+version = "2.0.0-alpha.5"
+license = "GPL-3.0-or-later"
 edition = "2024"
 rust-version = "1.100"
 publish = false

@@ -14,7 +14,7 @@ use review_core::linked::LinkedIo;
 use review_core::live::{self, Event, Explored, Variant, analyze_game};
 use review_core::model::Model;
 use review_core::openings::Book;
-use review_core::pool::{CANCELLED, Pool, start_pool};
+use review_core::pool::{CANCELLED, OLD_CPU, Pool, start_pool};
 #[cfg(not(target_os = "android"))]
 use review_core::process::ProcessIo;
 use review_core::puzzles::{Puzzle, Puzzles};
@@ -169,10 +169,11 @@ pub fn analyzed_depths(cache: &Path, games: &[StoredGame]) -> HashMap<i64, Vec<u
 }
 
 fn engine_error(detail: String) -> AppError {
-    if detail == CANCELLED {
-        return AppError::new("error.cancelled", json!({}));
+    match detail.as_str() {
+        CANCELLED => AppError::new("error.cancelled", json!({})),
+        OLD_CPU => AppError::new("error.old_cpu", json!({})),
+        _ => AppError::new("error.engine", json!({ "detail": detail })),
     }
-    AppError::new("error.engine", json!({ "detail": detail }))
 }
 
 pub struct Reviews {
@@ -714,6 +715,12 @@ mod tests {
         let result = reviews.analyze(reviews.stop(), 1, 15, &|_| {});
         assert_eq!(key(result), "error.engine");
         assert_eq!(key(reviews.puzzle("easy")), "error.puzzle_db");
+    }
+
+    #[test]
+    fn test_a_phone_too_old_for_stockfish_has_its_own_error() {
+        let error: Result<(), AppError> = Err(engine_error(OLD_CPU.to_string()));
+        assert_eq!(key(error), "error.old_cpu");
     }
 
     #[test]

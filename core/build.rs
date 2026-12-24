@@ -43,9 +43,9 @@ const SOURCES: &[&str] = &[
     "memory.cpp",
 ];
 
-// shortcut: the code needs a CPU with dotprod (armv8.2-a+dotprod) and checks nothing at run time,
-// so an older phone dies on an illegal instruction; add a build without dotprod and pick one at
-// start before the app ships to phones other than the test phone.
+// shortcut: the code needs a CPU with dotprod (armv8.2-a+dotprod); on an older phone LinkedIo::new
+// refuses and the app cannot analyze. Add a build without dotprod and pick one at start if those
+// phones matter.
 // CXXFLAGS of `make build ARCH=armv8-dotprod COMP=ndk` in sf_19, the target the official binary
 // picked on the phone in the phase 4 spike, minus -fPIE (cc builds -fPIC) and -flto=full (rustc
 // runs the final link).

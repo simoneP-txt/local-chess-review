@@ -221,6 +221,15 @@ def test_analysis_error_shows_in_the_status_row_and_keeps_the_puzzle(page, base_
     assert box(page, ".puzzle-card") == puzzle_card
 
 
+@pytest.mark.parametrize("lang, text", [("it", "troppo vecchio"), ("en", "too old")])
+def test_a_phone_too_old_for_stockfish_is_told(page, base_url, fake, lang, text):
+    page.add_init_script(f'localStorage.setItem("chessreview.lang", "{lang}");')
+    fake.answers["analyze"] = HOLD
+    open_review(page, base_url, fake)
+    reject(page, "analyze", "error.old_cpu")
+    expect(page.locator("#loading-status")).to_contain_text(text)
+
+
 def test_ready_notice_in_english(page, base_url, fake):
     page.add_init_script('localStorage.setItem("chessreview.lang", "en");')
     open_review(page, base_url, fake)
