@@ -4,6 +4,9 @@ Review your chess games on your own device. Type your username, pick a game, and
 [Stockfish](https://stockfishchess.org/) goes through it move by move: a tag for
 each move, the accuracy of both players, and the move you should have played.
 
+The app is completely free, and reviews work offline on the games you have already
+downloaded.
+
 ![The app on a PC: a move tried on the board, with its tag](docs/media/app-pc.png)
 
 *Paul Morphy won this game at the Paris Opera in 1858. He took the pawn on b5;
@@ -33,8 +36,7 @@ there but no longer developed.
   played it.
 - Gives you a free board to set up any position, explore it and save it.
 - Lists the games of any month, Lichess included.
-- Keeps games and reviews on the device: a finished review opens again at once, and
-  you need no network for the games already downloaded.
+- Keeps games and reviews on the device: a finished review opens again at once.
 - Gives you a puzzle to solve while the analysis runs.
 - Speaks Italian and English.
 
