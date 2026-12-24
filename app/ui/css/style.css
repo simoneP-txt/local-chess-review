@@ -41,22 +41,19 @@ body {
   margin: 2px 0; text-transform: uppercase; letter-spacing: 1px;
 }
 
+/* Touch targets of the list page. */
+.list-page .btn,
+.list-page .form-control,
+.list-page .form-select { min-height: 2.75rem; }
+.list-page .btn { min-width: 2.75rem; }
+.list-page label.btn { display: flex; align-items: center; }
+.search-name { flex: 1 1 14rem; }
+.search-name .btn { flex-shrink: 0; }
+.month-label { min-width: 11rem; text-align: center; font-weight: 600; }
+.player-line .name { min-width: 0; overflow-wrap: anywhere; }
 /* "Recent searches" chips below the dashboard search bar. */
-.recent-chip {
-  cursor: pointer;
-  font-size: 0.85rem;
-  padding: 6px 10px;
-  font-weight: 500;
-  user-select: none;
-  transition: background 0.12s ease;
-}
-.recent-chip:hover { background: #0a58ca !important; }
-.recent-chip-x {
-  font-weight: 700;
-  cursor: pointer;
-  opacity: 0.7;
-}
-.recent-chip-x:hover { opacity: 1; }
+.recent-chip { max-width: 100%; }
+.recent-open { min-width: 0; overflow-wrap: anywhere; }
 
 /* ============================================================
    SUMMARY SCREEN

@@ -27,13 +27,29 @@ const TRANSLATIONS = {
     "dashboard.title":           "Cerca giocatore",
     "dashboard.placeholder":     "es. GothamChess",
     "dashboard.intro":           "Inserisci uno username della piattaforma per scaricare le sue partite.",
-    "dashboard.period_notice":   "⚠ Vengono scaricate solo le partite del mese corrente: <strong>dal 1° {month} {year}</strong> a oggi. Le partite dei mesi precedenti non sono incluse.",
     "dashboard.no_recent":       "Nessuna ricerca recente.",
-    "dashboard.no_games":        "Nessuna partita trovata per il mese corrente.",
     "dashboard.found_games":     "Trovate <strong>{count}</strong> partite per <strong>{username}</strong>.",
     "dashboard.fetching":        "Scarico le partite...",
     "dashboard.lang_label":      "Lingua",
     "dashboard.remove_recent":   "Rimuovi",
+
+    "dashboard.site":            "Sito",
+    "time.daily":                "Corrispondenza",
+    "time.daily_days":           "Corrispondenza {days} g",
+    "month.prev":                "Mese precedente",
+    "month.next":                "Mese successivo",
+    "month.empty":               "Nessuna partita in questo mese.",
+    "notice.saved_copy":         "{reason} Mostro le partite già salvate.",
+    "player.computer":           "Stockfish livello {level}",
+
+    // ----- errors of the app's core -----
+    "error.user_not_found":      "Utente non trovato.",
+    "error.offline":             "Nessuna connessione, o il sito non risponde.",
+    "error.too_many_requests":   "Troppe richieste: riprova fra {seconds} secondi.",
+    "error.site":                "Il sito ha risposto con un errore ({status}).",
+    "error.site_answer":         "Il sito ha dato una risposta che l'app non capisce. Riprova più tardi.",
+    "error.game_not_found":      "Partita non trovata.",
+    "error.storage":             "Errore nell'archivio dell'app: {detail}",
 
     // ----- engine settings panel -----
     "engine.btn":                "Motore",
@@ -47,7 +63,6 @@ const TRANSLATIONS = {
     "game.win":                  "Vittoria",
     "game.loss":                 "Sconfitta",
     "game.draw":                 "Patta",
-    "game.no_date":              "data n/d",
     "game.result_label":         "Risultato:",
     "game.analyze_btn":          "Analizza",
 
@@ -156,7 +171,7 @@ const TRANSLATIONS = {
     "comment.mistake_default":        "Concedi all'avversario un'iniziativa concreta e una posizione sensibilmente migliore.",
     "comment.inaccuracy_default":     "L'avversario può sfruttare questa mossa per migliorare un po' la sua posizione.",
 
-    // ----- months (for dashboard period notice) -----
+    // ----- months (for the month above the list) -----
     "month.0":  "gennaio", "month.1":  "febbraio", "month.2":  "marzo",
     "month.3":  "aprile",  "month.4":  "maggio",   "month.5":  "giugno",
     "month.6":  "luglio",  "month.7":  "agosto",   "month.8":  "settembre",
@@ -175,13 +190,29 @@ const TRANSLATIONS = {
     "dashboard.title":           "Search player",
     "dashboard.placeholder":     "e.g. GothamChess",
     "dashboard.intro":           "Enter the username of the chess platform to download their games.",
-    "dashboard.period_notice":   "⚠ Only games from the current month are downloaded: <strong>from {month} 1, {year}</strong> until today. Games from previous months are not included.",
     "dashboard.no_recent":       "No recent searches.",
-    "dashboard.no_games":        "No games found for the current month.",
     "dashboard.found_games":     "Found <strong>{count}</strong> games for <strong>{username}</strong>.",
     "dashboard.fetching":        "Downloading games...",
     "dashboard.lang_label":      "Language",
     "dashboard.remove_recent":   "Remove",
+
+    "dashboard.site":            "Site",
+    "time.daily":                "Daily",
+    "time.daily_days":           "Daily {days}d",
+    "month.prev":                "Previous month",
+    "month.next":                "Next month",
+    "month.empty":               "No games in this month.",
+    "notice.saved_copy":         "{reason} Showing the saved games.",
+    "player.computer":           "Stockfish level {level}",
+
+    // ----- errors of the app's core -----
+    "error.user_not_found":      "User not found.",
+    "error.offline":             "No connection, or the site is not answering.",
+    "error.too_many_requests":   "Too many requests: try again in {seconds} seconds.",
+    "error.site":                "The site answered with an error ({status}).",
+    "error.site_answer":         "The site gave an answer the app does not understand. Try again later.",
+    "error.game_not_found":      "Game not found.",
+    "error.storage":             "The app's library failed: {detail}",
 
     // ----- engine settings panel -----
     "engine.btn":                "Engine",
@@ -195,7 +226,6 @@ const TRANSLATIONS = {
     "game.win":                  "Win",
     "game.loss":                 "Loss",
     "game.draw":                 "Draw",
-    "game.no_date":              "no date",
     "game.result_label":         "Result:",
     "game.analyze_btn":          "Analyze",
 

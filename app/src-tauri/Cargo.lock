@@ -313,6 +313,7 @@ dependencies = [
  "review-core",
  "rusqlite",
  "rustls",
+ "serde",
  "serde_json",
  "tauri",
  "tauri-build",
