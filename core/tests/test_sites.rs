@@ -1,16 +1,19 @@
 use std::collections::VecDeque;
-use std::io::{BufRead, BufReader, Cursor, Write};
+use std::io::{self, BufRead, BufReader, Cursor, Read, Write};
 use std::net::TcpListener;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 use std::time::Duration;
 
+use review_core::ByColor;
 use review_core::archive::{ArchiveError, MonthList, month_games};
 use review_core::dates::Month;
-use review_core::library::{Library, Player, Site, Winner};
+use review_core::library::{Library, Player, Side, Site, SiteGame, StoredGame, Winner};
+use review_core::sites::lichess::chesscom_rating;
 use review_core::sites::online::UreqHttp;
 use review_core::sites::{Hint, Http, HttpRequest, HttpResponse, MonthFetch, SiteError, Sites};
+use serde_json::{Value, json};
 
 const HOUR: i64 = 3600;
 const API: &str = "https://api.chess.com/pub/player";
@@ -272,6 +275,17 @@ fn test_unknown_user() {
         sites.first_month(Site::ChessCom, "alpha", 0),
         Err(SiteError::Status(500))
     );
+    fake.status(404);
+    assert_eq!(
+        sites.first_month(Site::Lichess, "alpha", 0),
+        Err(SiteError::UserNotFound)
+    );
+    fake.status(404);
+    let hint = Hint::default();
+    assert_eq!(
+        sites.month(Site::Lichess, "alpha", month("2026-12"), &hint, 0),
+        Err(SiteError::UserNotFound)
+    );
 }
 
 #[test]
@@ -305,8 +319,9 @@ fn test_after_429_the_site_rests_60_seconds() {
         Err(SiteError::TooManyRequests { seconds: 60 })
     );
     fake.urls();
+    // 3 s more than 60: the whole seconds cut off the clock never shorten the rest
     assert_eq!(
-        first(Site::ChessCom, 1059),
+        first(Site::ChessCom, 1062),
         Err(SiteError::TooManyRequests { seconds: 1 })
     );
     // a caller that read the clock before the request that got the 429
@@ -315,10 +330,12 @@ fn test_after_429_the_site_rests_60_seconds() {
         Err(SiteError::TooManyRequests { seconds: 60 })
     );
     assert!(fake.urls().is_empty());
-    // the other site has its own rest: 501 is its own answer until it is written
-    assert_eq!(first(Site::Lichess, 1001), Err(SiteError::Status(501)));
+    // the other site has its own rest
+    fake.ok(&user(month("2026-11")));
+    assert_eq!(first(Site::Lichess, 1001), Ok(Some(month("2026-11"))));
+    assert_eq!(fake.urls(), [format!("{LICHESS}/user/alpha")]);
     fake.ok(&archives(&["2026-12"]));
-    assert_eq!(first(Site::ChessCom, 1060), Ok(Some(month("2026-12"))));
+    assert_eq!(first(Site::ChessCom, 1063), Ok(Some(month("2026-12"))));
     assert_eq!(fake.urls().len(), 1);
 }
 
@@ -367,11 +384,11 @@ fn test_the_rest_counts_from_the_moment_the_429_arrives() {
         in_flight.recv().unwrap();
         assert_eq!(first("beta", 1000), resting(60));
     });
-    assert_eq!(first("beta", 1060), resting(1));
+    assert_eq!(first("beta", 1063), resting(1));
 
     // a 429 that is slow to come
     assert_eq!(first("gamma", 2000), resting(60));
-    assert_eq!(first("beta", 2060), resting(1));
+    assert_eq!(first("beta", 2063), resting(1));
 
     // the second request of a month list
     let mut library = library("late");
@@ -382,7 +399,7 @@ fn test_the_rest_counts_from_the_moment_the_429_arrives() {
             seconds: 60
         }))
     );
-    assert_eq!(first("beta", now + 60), resting(1));
+    assert_eq!(first("beta", now + 63), resting(1));
 }
 
 #[test]
@@ -709,4 +726,402 @@ fn test_ureq_hands_back_any_status() {
         assert!(head.starts_with("get /x "), "{head}");
         assert!(head.contains("user-agent: test-agent\r\n"), "{head}");
     }
+}
+
+const LICHESS: &str = "https://lichess.org/api";
+
+/// The profile of an account created in `month`.
+fn user(month: Month) -> String {
+    let created = month.start() * 1000 + 5_000;
+    json!({"id": "alpha", "username": "Alpha", "createdAt": created}).to_string()
+}
+
+fn lichess_game(id: &str, created_ms: i64) -> Value {
+    json!({
+        "id": id, "rated": true, "variant": "standard", "speed": "blitz", "perf": "blitz",
+        "createdAt": created_ms, "lastMoveAt": created_ms + 90_500, "status": "resign",
+        "players": {
+            "white": {"user": {"name": "Alpha", "id": "alpha"}, "rating": 1500},
+            "black": {"user": {"name": "beta", "id": "beta"}, "rating": 1600},
+        },
+        "winner": "white", "moves": "e4 e5", "clock": {"initial": 180, "increment": 2},
+        "pgn": "1. e4 e5 *",
+    })
+}
+
+fn ndjson(games: &[Value]) -> String {
+    games.iter().map(|g| format!("{g}\n")).collect()
+}
+
+fn lichess_url(since: i64, of: Month) -> String {
+    let until = of.next().start() * 1000;
+    format!(
+        "{LICHESS}/games/user/alpha?since={since}&until={until}\
+         &pgnInJson=true&clocks=true&ongoing=true"
+    )
+}
+
+fn ask_lichess(
+    library: &mut Library,
+    sites: &Sites,
+    of: Option<&str>,
+    now: i64,
+) -> Result<MonthList, ArchiveError> {
+    month_games(library, sites, Site::Lichess, "alpha", of.map(month), now)
+}
+
+#[test]
+fn test_lichess_month() {
+    let (fake, sites) = setup();
+    let start = month("2026-12").start() * 1000;
+    let game = |id: &str| lichess_game(id, start + 1_000);
+    let with = |id: &str, field: &str, value: Value| {
+        let mut game = game(id);
+        game[field] = value;
+        game
+    };
+    let mut computer = game("ai");
+    computer["players"]["black"] = json!({"aiLevel": 3});
+    computer["winner"] = "black".into();
+    let mut anonymous = game("anon");
+    anonymous["players"]["white"] = json!({});
+    anonymous.as_object_mut().unwrap().remove("winner");
+    anonymous["status"] = "draw".into();
+    let mut daily = with("daily", "speed", "correspondence".into());
+    daily.as_object_mut().unwrap().remove("clock");
+    daily["daysPerTurn"] = 3.into();
+    let list = [
+        game("std"),
+        with("pos", "variant", "fromPosition".into()),
+        with("c960", "variant", "chess960".into()),
+        computer,
+        anonymous,
+        daily,
+        with("aborted", "status", "aborted".into()),
+        with("nostart", "status", "noStart".into()),
+        with("still", "moves", "".into()),
+        with("nopgn", "pgn", "".into()),
+    ];
+    fake.ok(&ndjson(&list));
+
+    let ask = || {
+        let hint = Hint::default();
+        match sites.month(Site::Lichess, " Alpha ", month("2026-12"), &hint, 0) {
+            Ok(MonthFetch::Games {
+                games,
+                etag: None,
+                ongoing,
+            }) => (games, ongoing),
+            other => panic!("{other:?}"),
+        }
+    };
+    let (games, ongoing) = ask();
+    assert!(!ongoing);
+    let ids: Vec<&str> = games.iter().map(|g| g.site_id.as_str()).collect();
+    assert_eq!(ids, ["std", "pos", "ai", "anon", "daily"]);
+    let side = |name: &str, rating, ai_level| Side {
+        name: name.to_string(),
+        rating,
+        ai_level,
+    };
+    assert_eq!(
+        games[0],
+        SiteGame {
+            site_id: "std".to_string(),
+            month: month("2026-12"),
+            started_ms: Some(start + 1_000),
+            ended_at: start / 1000 + 91,
+            white: side("Alpha", Some(1500), None),
+            black: side("beta", Some(1600), None),
+            winner: Winner::White,
+            time_class: "blitz".to_string(),
+            time_control: "180+2".to_string(),
+            pgn: "1. e4 e5 *".to_string(),
+        }
+    );
+    assert_eq!(games[2].black, side("Stockfish livello 3", None, Some(3)));
+    assert_eq!(games[2].winner, Winner::Black);
+    assert_eq!(games[3].white, side("Anonymous", None, None));
+    assert_eq!(games[3].winner, Winner::Draw);
+    assert_eq!(
+        (games[4].time_class.as_str(), games[4].time_control.as_str()),
+        ("correspondence", "1/259200")
+    );
+
+    let request = fake.requests.lock().unwrap().pop().unwrap();
+    assert_eq!(request.url, lichess_url(start, month("2026-12")));
+    assert_eq!(request.body, None);
+    assert_eq!(
+        request.headers[0],
+        ("Accept", "application/x-ndjson".to_string())
+    );
+    assert_eq!(request.headers[1].0, "User-Agent");
+
+    // games still going on say the month is not over; one of a variant does not matter
+    let mut other = with("c960", "variant", "chess960".into());
+    other["status"] = "started".into();
+    fake.ok(&ndjson(&[other]));
+    assert_eq!(ask(), (Vec::new(), false));
+    for status in ["created", "started"] {
+        let mut running = with("now", "status", status.into());
+        running["moves"] = "".into();
+        fake.ok(&ndjson(&[running, game("std")]));
+        let (games, ongoing) = ask();
+        assert_eq!((games.len(), ongoing), (1, true), "{status}");
+    }
+}
+
+/// Fails when read past its text, as a reader that wants the whole body does.
+struct Cut(String);
+
+struct Broken;
+
+impl Read for Broken {
+    fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+        Err(io::Error::other("cut"))
+    }
+}
+
+impl Http for Cut {
+    fn send(&self, _: &HttpRequest) -> Result<HttpResponse, String> {
+        let body = Cursor::new(self.0.clone().into_bytes()).chain(Broken);
+        Ok(HttpResponse {
+            status: 200,
+            etag: None,
+            body: Box::new(BufReader::new(body)),
+        })
+    }
+}
+
+#[test]
+fn test_lichess_reads_line_by_line() {
+    let start = month("2026-12").start() * 1000;
+    let good = ndjson(&[lichess_game("a", start)]);
+    let fetch = |body: String| {
+        let sites = Sites::new(Box::new(Cut(body)));
+        let hint = Hint::default();
+        sites.month(Site::Lichess, "alpha", month("2026-12"), &hint, 0)
+    };
+    // the broken line is met before the rest of the body is asked for
+    let broken = fetch(format!("{good}\n{{\"id\":\n"));
+    assert!(
+        matches!(broken, Err(SiteError::Unreadable(_))),
+        "{broken:?}"
+    );
+    let cut = fetch(good.clone());
+    assert_eq!(cut, Err(SiteError::Offline("cut".to_string())));
+
+    let (fake, sites) = setup();
+    let mut library = library("lines");
+    let now = month("2026-12").start() + HOUR;
+    fake.ok(&user(month("2026-12")));
+    fake.ok(&format!("{good}{{\"id\":\n"));
+    assert!(matches!(
+        ask_lichess(&mut library, &sites, None, now),
+        Err(ArchiveError::Site(SiteError::Unreadable(_)))
+    ));
+    let december = month("2026-12");
+    let state = library.month_state(Site::Lichess, "alpha", december);
+    assert_eq!(state.unwrap(), None);
+    let saved = library.month_games(Site::Lichess, "alpha", december);
+    assert!(saved.unwrap().is_empty());
+}
+
+#[test]
+fn test_lichess_asks_only_from_the_last_saved_game() {
+    let (fake, sites) = setup();
+    let mut library = library("since");
+    let december = month("2026-12");
+    let start = december.start() * 1000;
+    let now = december.start() + 100 * HOUR;
+    let game = |id: &str, hours: i64| lichess_game(id, start + hours * HOUR * 1000 + 7);
+
+    fake.ok(&user(month("2025-03")));
+    fake.ok(&ndjson(&[game("b", 20), game("a", 10)]));
+    let list = ask_lichess(&mut library, &sites, None, now).unwrap();
+    assert_eq!(list.first, month("2025-03"));
+    assert_eq!(ids(&list), ["b", "a"]);
+    assert_eq!(
+        fake.urls(),
+        [
+            format!("{LICHESS}/user/alpha"),
+            lichess_url(start, december)
+        ]
+    );
+    // the site's spelling
+    assert_eq!(recents(&library), ["Alpha"]);
+
+    // the last one again, as `since` includes it, and a newer one
+    fake.ok(&ndjson(&[game("c", 90), game("b", 20)]));
+    let list = ask_lichess(&mut library, &sites, None, now + HOUR).unwrap();
+    assert_eq!(ids(&list), ["c", "b", "a"]);
+    let since = start + 20 * HOUR * 1000 + 7;
+    assert_eq!(fake.urls(), [lichess_url(since, december)]);
+
+    // nothing new
+    fake.ok("");
+    let list = ask_lichess(&mut library, &sites, None, now + 2 * HOUR).unwrap();
+    assert_eq!(ids(&list), ["c", "b", "a"]);
+    let since = start + 90 * HOUR * 1000 + 7;
+    assert_eq!(fake.urls(), [lichess_url(since, december)]);
+}
+
+#[test]
+fn test_lichess_asks_the_whole_month_after_an_ongoing_game() {
+    let (fake, sites) = setup();
+    let mut library = library("ongoing");
+    let december = month("2026-12");
+    let start = december.start() * 1000;
+    let now = december.start() + 100 * HOUR;
+    let done = lichess_game("b", start + 20 * HOUR * 1000);
+    let mut running = lichess_game("a", start + 10 * HOUR * 1000);
+    running["status"] = "started".into();
+
+    fake.ok(&user(december));
+    fake.ok(&ndjson(&[done.clone(), running]));
+    let list = ask_lichess(&mut library, &sites, None, now).unwrap();
+    assert_eq!(ids(&list), ["b"]);
+    fake.urls();
+
+    // it started before the last saved game, and has ended since
+    let ended = lichess_game("a", start + 10 * HOUR * 1000);
+    fake.ok(&ndjson(&[done, ended]));
+    let list = ask_lichess(&mut library, &sites, None, now + HOUR).unwrap();
+    assert_eq!(ids(&list), ["b", "a"]);
+    assert_eq!(fake.urls(), [lichess_url(start, december)]);
+}
+
+#[test]
+fn test_a_correspondence_game_that_ends_after_its_month_is_not_lost() {
+    let (fake, sites) = setup();
+    let mut library = library("daily");
+    let november = month("2026-11");
+    let start = november.start() * 1000;
+    let end = month("2026-12").start();
+    let mut game = lichess_game("d", start + 1_000);
+    game["speed"] = "correspondence".into();
+    let mut running = game.clone();
+    running["status"] = "started".into();
+
+    fake.ok(&user(november));
+    fake.ok(&ndjson(&[running]));
+    let list = ask_lichess(&mut library, &sites, Some("2026-11"), end + 500 * HOUR).unwrap();
+    assert!(list.games.is_empty());
+    fake.urls();
+
+    game["lastMoveAt"] = ((end + 600 * HOUR) * 1000).into();
+    fake.ok(&ndjson(&[game]));
+    let list = ask_lichess(&mut library, &sites, Some("2026-11"), end + 700 * HOUR).unwrap();
+    assert_eq!(ids(&list), ["d"]);
+    assert_eq!(list.games[0].game.month, november);
+    assert_eq!(fake.urls(), [lichess_url(start, november)]);
+    // final now
+    let list = ask_lichess(&mut library, &sites, Some("2026-11"), end + 800 * HOUR).unwrap();
+    assert_eq!(ids(&list), ["d"]);
+    assert!(fake.urls().is_empty());
+}
+
+#[test]
+fn test_lichess_players_in_one_request() {
+    let (fake, sites) = setup();
+    let player = |name: &str, country: &str| Player {
+        name: name.to_string(),
+        country: country.to_string(),
+        avatar: String::new(),
+    };
+    let ask = |names: &[String]| sites.players(Site::Lichess, names, 0).unwrap();
+    let names = |list: &[&str]| -> Vec<String> { list.iter().map(|n| n.to_string()).collect() };
+
+    fake.ok(&json!([
+        {"id": "gamma", "username": "Gamma", "profile": {"flag": "_earth"}},
+        {"id": "alpha", "username": "Alpha", "profile": {"flag": "IT"}},
+        {"id": "delta", "username": "delta"},
+    ])
+    .to_string());
+    let asked = ["Alpha", "beta", "Stockfish livello 3", "gamma", "delta"];
+    assert_eq!(
+        ask(&names(&asked)),
+        [
+            player("Alpha", "IT"),
+            player("beta", ""),
+            player("Stockfish livello 3", ""),
+            player("gamma", ""),
+            player("delta", ""),
+        ]
+    );
+    let request = fake.requests.lock().unwrap().pop().unwrap();
+    assert_eq!(request.url, format!("{LICHESS}/users"));
+    assert_eq!(request.body.as_deref(), Some("alpha,beta,gamma,delta"));
+    assert_eq!(
+        request.headers[0],
+        ("Content-Type", "text/plain".to_string())
+    );
+
+    // the first 300 names
+    let many: Vec<String> = (0..305).map(|i| format!("p{i}")).collect();
+    fake.ok("[]");
+    assert_eq!(ask(&many).len(), 300);
+    let request = fake.requests.lock().unwrap().pop().unwrap();
+    let body = request.body.unwrap();
+    assert_eq!(body.split(',').count(), 300);
+    assert!(body.ends_with(",p299"));
+
+    // no name a site can have: no request
+    assert_eq!(ask(&names(&["a/b"])), [player("a/b", "")]);
+    assert_eq!(ask(&[]), []);
+    assert!(fake.urls().is_empty());
+}
+
+#[test]
+fn test_chesscom_rating() {
+    for (speed, lichess, chesscom) in [
+        ("bullet", 1500, 1050),
+        ("blitz", 2000, 1895),
+        ("rapid", 1000, 525),
+        ("classical", 2000, 1920),
+        ("ultraBullet", 2000, 1695),
+        ("correspondence", 2000, 1920),
+        // never under 100
+        ("blitz", 600, 100),
+    ] {
+        assert_eq!(
+            chesscom_rating(speed, lichess),
+            chesscom,
+            "{speed} {lichess}"
+        );
+    }
+}
+
+#[test]
+fn test_analysis_ratings() {
+    let side = |rating| Side {
+        name: "alpha".to_string(),
+        rating,
+        ai_level: None,
+    };
+    let stored = |site| StoredGame {
+        id: 1,
+        site,
+        game: SiteGame {
+            site_id: "a".to_string(),
+            month: month("2026-12"),
+            started_ms: None,
+            ended_at: 0,
+            white: side(Some(2000)),
+            black: side(None),
+            winner: Winner::Draw,
+            time_class: "blitz".to_string(),
+            time_control: "180+2".to_string(),
+            pgn: String::new(),
+        },
+    };
+    let ratings = |white| ByColor { white, black: None };
+    assert_eq!(
+        stored(Site::ChessCom).analysis_ratings(),
+        ratings(Some(2000))
+    );
+    assert_eq!(
+        stored(Site::Lichess).analysis_ratings(),
+        ratings(Some(1895))
+    );
 }

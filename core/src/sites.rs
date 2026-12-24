@@ -1,6 +1,7 @@
 //! The game sites (app spec 6): the only way to the network, one request at a time, and the rest
 //! of a site after a 429.
 pub mod chesscom;
+pub mod lichess;
 pub mod online;
 
 use std::io::BufRead;
@@ -15,6 +16,8 @@ use crate::library::{Player, Site, SiteGame};
 const USER_AGENT: &str =
     "ChessReviewLocal/1.0 (contact: https://github.com/simoneP-txt/local-chess-review)";
 const REST_SECONDS: i64 = 60;
+/// The caller's `now` and up to two elapsed times lose their fraction of a second.
+const CUT_SECONDS: i64 = 3;
 /// A longer wait left means the clock was set back, and the site must not rest for hours.
 const CLOCK_SLACK_SECONDS: i64 = 600;
 
@@ -91,16 +94,21 @@ fn valid(name: &str) -> Option<&str> {
     ((2..=30).contains(&name.len()) && name.bytes().all(allowed)).then_some(name)
 }
 
-/// The JSON of a 200.
-fn read_json<T: DeserializeOwned>(response: HttpResponse) -> Result<T, SiteError> {
+/// Only a 200 has what was asked.
+fn ok(response: HttpResponse) -> Result<HttpResponse, SiteError> {
     match response.status {
-        200 => serde_json::from_reader(response.body).map_err(|e| match e.is_io() {
-            true => SiteError::Offline(e.to_string()),
-            false => SiteError::Unreadable(e.to_string()),
-        }),
+        200 => Ok(response),
         404 => Err(SiteError::UserNotFound),
         status => Err(SiteError::Status(status)),
     }
+}
+
+/// The JSON of a 200.
+fn read_json<T: DeserializeOwned>(response: HttpResponse) -> Result<T, SiteError> {
+    serde_json::from_reader(ok(response)?.body).map_err(|e| match e.is_io() {
+        true => SiteError::Offline(e.to_string()),
+        false => SiteError::Unreadable(e.to_string()),
+    })
 }
 
 pub struct Sites {
@@ -134,7 +142,7 @@ impl Sites {
         request.headers.push(("User-Agent", USER_AGENT.to_string()));
         let response = self.http.send(&request).map_err(SiteError::Offline)?;
         if response.status == 429 {
-            free_at[site as usize] = clock.now() + REST_SECONDS;
+            free_at[site as usize] = clock.now() + REST_SECONDS + CUT_SECONDS;
             return Err(SiteError::TooManyRequests {
                 seconds: REST_SECONDS,
             });
@@ -152,7 +160,7 @@ impl Sites {
         let name = valid(account).ok_or(SiteError::UserNotFound)?;
         match site {
             Site::ChessCom => chesscom::first_month(self, name, Clock::new(now)),
-            Site::Lichess => Err(SiteError::Status(501)),
+            Site::Lichess => lichess::first_month(self, name, Clock::new(now)),
         }
     }
 
@@ -167,7 +175,7 @@ impl Sites {
         let name = valid(account).ok_or(SiteError::UserNotFound)?;
         match site {
             Site::ChessCom => chesscom::month(self, name, month, hint, Clock::new(now)),
-            Site::Lichess => Err(SiteError::Status(501)),
+            Site::Lichess => lichess::month(self, name, month, hint, Clock::new(now)),
         }
     }
 
@@ -185,7 +193,7 @@ impl Sites {
                 .map(|name| chesscom::player(self, name, clock))
                 .into_iter()
                 .collect(),
-            Site::Lichess => Err(SiteError::Status(501)),
+            Site::Lichess => lichess::players(self, names, clock),
         }
     }
 }

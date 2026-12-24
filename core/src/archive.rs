@@ -123,7 +123,7 @@ pub fn month_games(
     })
 }
 
-// here and not in tests/: only Lichess reads `since_ms`, and it is not written yet
+// here and not in tests/: `last_start` is private
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -6,7 +6,9 @@ use std::str::FromStr;
 use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
 
+use crate::ByColor;
 use crate::dates::Month;
+use crate::sites::lichess::chesscom_rating;
 
 /// Step i brings the schema from version i to i + 1. Add steps, never edit one that shipped.
 const MIGRATIONS: &[&str] = &["
@@ -123,6 +125,20 @@ pub struct StoredGame {
     pub id: i64,
     pub site: Site,
     pub game: SiteGame,
+}
+
+impl StoredGame {
+    /// The ratings the analysis takes: a Lichess one on Chess.com's scale (app spec 6).
+    pub fn analysis_ratings(&self) -> ByColor<Option<i64>> {
+        let of = |rating: Option<i64>| match self.site {
+            Site::ChessCom => rating,
+            Site::Lichess => rating.map(|r| chesscom_rating(&self.game.time_class, r)),
+        };
+        ByColor {
+            white: of(self.game.white.rating),
+            black: of(self.game.black.rating),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
