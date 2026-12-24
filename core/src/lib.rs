@@ -1,5 +1,6 @@
 pub mod accuracy;
 pub mod analysis;
+pub mod archive;
 pub mod cache;
 pub mod compare;
 pub mod dates;
@@ -19,6 +20,7 @@ pub mod record;
 pub mod replay;
 pub mod scoring;
 pub mod see;
+pub mod sites;
 pub mod special;
 pub mod stats;
 pub mod uci;

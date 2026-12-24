@@ -11,9 +11,12 @@ name = "review_core"
 [dependencies]
 pgn-reader = "0.29.2"
 rusqlite = { version = "0.43.0", features = ["bundled"] }
+# ring, not aws-lc: it builds for Android without cmake
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = { version = "1.0.154", features = ["preserve_order", "float_roundtrip"] }
 shakmaty = "0.30.3"
+ureq = { version = "3.6.0", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "gzip"] }
 
 # Not target-specific: Cargo reads cfg(target_os) of the target, so a Windows build would compile build.rs without cc.
 [build-dependencies]
