@@ -119,7 +119,7 @@ const TRANSLATIONS = {
     "puzzle.solution":           "Ecco la soluzione.",
     "puzzle.db_missing":         "Il database dei puzzle manca: reinstalla l'app.",
     "puzzle.error":              "Errore puzzle: {msg}",
-    "puzzle.meta":               "Rating {rating} · {themes}",
+    "puzzle.rating":             "Difficoltà del puzzle: {rating}",
     "puzzle.elo":                "Elo {elo}",
 
     // ----- summary -----
@@ -327,7 +327,7 @@ const TRANSLATIONS = {
     "puzzle.solution":           "Here is the solution.",
     "puzzle.db_missing":         "The puzzle database is missing: reinstall the app.",
     "puzzle.error":              "Puzzle error: {msg}",
-    "puzzle.meta":               "Rating {rating} · {themes}",
+    "puzzle.rating":             "Puzzle difficulty: {rating}",
     "puzzle.elo":                "Elo {elo}",
 
     // ----- summary -----

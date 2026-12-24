@@ -794,14 +794,15 @@ mod tests {
         let won = reviews
             .save_puzzle(&first.puzzle.id, &result(&first.puzzle, 1))
             .unwrap();
-        assert_eq!((won.elo, won.change), (1240, 40)); // the most a puzzle gives
+        assert!((1..=40).contains(&won.change));
+        assert_eq!(won.elo, 1200 + won.change);
         let second = reviews.puzzle().unwrap().unwrap();
-        assert_eq!(second.elo, 1240);
+        assert_eq!(second.elo, won.elo);
         let lost = reviews
             .save_puzzle(&second.puzzle.id, &result(&second.puzzle, 0))
             .unwrap();
         assert!(lost.change < 0);
-        assert_eq!(lost.elo, 1240 + lost.change);
+        assert_eq!(lost.elo, won.elo + lost.change);
     }
 
     #[test]

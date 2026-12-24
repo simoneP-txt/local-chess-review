@@ -94,7 +94,8 @@ def test_a_solved_puzzle_raises_the_elo(page, base_url, fake):
     start_puzzle(page, base_url, fake, PUZZLE["fen"], PUZZLE["moves"], ready="puzzleBoard !== null", paused=True)
     page.clock.run_for(700)
     expect(page.locator("#puzzle-elo")).to_have_text("Elo 1200")
-    expect(page.locator("#puzzle-meta")).to_have_text("")  # the themes would help
+    expect(page.locator("#puzzle-rating")).to_have_text("Difficoltà del puzzle: 1500")
+    expect(page.locator("#puzzle-themes")).to_have_text("")  # they would help
     expect(page.locator("#btn-puzzle-new")).to_be_disabled()
     page.clock.run_for(5_000)
     play(page, "click", "e7", "e5")
@@ -104,7 +105,7 @@ def test_a_solved_puzzle_raises_the_elo(page, base_url, fake):
     play(page, "click", "b8", "c6")
     expect_status(page, SOLVED)
     expect(page.locator("#puzzle-elo")).to_have_text("Elo 1213 (+13)")
-    expect(page.locator("#puzzle-meta")).to_have_text("Rating 1500 · opening")
+    expect(page.locator("#puzzle-themes")).to_have_text("opening")
     expect(page.locator("#btn-puzzle-solution")).to_be_hidden()
     expect(page.locator("#btn-puzzle-new")).to_be_enabled()
     assert results(fake) == [saved(2, 2)]

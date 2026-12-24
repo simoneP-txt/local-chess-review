@@ -7,8 +7,11 @@
 use serde::Deserialize;
 
 /// `doubt` is the standard deviation of the Elo: the larger it is, the more a puzzle moves the Elo.
-const DOUBT_START: f64 = 200.0;
+/// At the start a puzzle moves it by about 25 points, by 10 once the doubt is at its minimum.
+const DOUBT_START: f64 = 100.0;
 const DOUBT_MIN: f64 = 60.0;
+/// How many times faster than in Glicko-1 the doubt falls: it reaches the minimum in about ten puzzles.
+const DOUBT_FALL: f64 = 2.0;
 /// What a day without puzzles adds to the square of the doubt.
 const DOUBT_A_DAY: f64 = 100.0;
 const MAX_CHANGE: f64 = 40.0;
@@ -53,7 +56,7 @@ impl PuzzleElo {
 
         let q = std::f64::consts::LN_10 / 400.0;
         let doubt = (self.doubt.powi(2) + DOUBT_A_DAY * days.max(0.0)).min(DOUBT_START.powi(2));
-        let doubt = 1.0 / (1.0 / doubt + q * q * chance * (1.0 - chance));
+        let doubt = 1.0 / (1.0 / doubt + DOUBT_FALL * q * q * chance * (1.0 - chance));
         let doubt = doubt.max(DOUBT_MIN.powi(2));
         let k = q * doubt;
 

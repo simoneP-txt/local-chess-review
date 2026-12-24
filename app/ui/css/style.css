@@ -302,7 +302,7 @@ body {
 /* Wide enough for the points too: moving to a line of their own they would push the board down. */
 #puzzle-elo { min-width: 7.5em; margin-left: auto; text-align: right; font-variant-numeric: tabular-nums; }
 #puzzle-start label { color: #c9c5bf; }
-#puzzle-meta   { color: #c9c5bf; opacity: 0.85; }
+#puzzle-rating, #puzzle-themes { color: #c9c5bf; opacity: 0.85; }
 .puzzle-status-ok    { color: #95c771; }
 .puzzle-status-error { color: #e58a3a; }
 .puzzle-status-info  { color: #c9c5bf; }

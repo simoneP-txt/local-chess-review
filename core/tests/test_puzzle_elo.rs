@@ -43,6 +43,38 @@ fn test_points_follow_difficulty_moves_and_speed() {
 }
 
 #[test]
+fn test_the_points_vary_from_the_first_puzzle_and_settle_after_ten() {
+    let start = PuzzleElo::start(1200.0);
+    // solved in half the usual time, in that time, in twice that time; wrong after 0, 1, 2
+    for (moves_right, seconds, points) in [
+        (3, 13.0, 37.0),
+        (3, 26.0, 31.0),
+        (3, 52.0, 26.0),
+        (0, 5.0, -25.0),
+        (1, 5.0, -16.0),
+        (2, 5.0, -8.0),
+    ] {
+        let change = start.after(&result(1200, moves_right, seconds), 0.0).elo - 1200.0;
+        assert_eq!(change.round(), points, "{moves_right} {seconds}");
+    }
+    // the cap: much harder and at once
+    assert_eq!(start.after(&result(1500, 3, 0.0), 0.0).elo, 1240.0);
+
+    let mut now = start;
+    let lost: Vec<f64> = (0..13)
+        .map(|_| {
+            now = PuzzleElo { elo: 1200.0, ..now }.after(&result(1200, 0, 5.0), 0.0);
+            1200.0 - now.elo
+        })
+        .collect();
+    assert!(lost.windows(2).all(|pair| pair[0] >= pair[1]), "{lost:?}");
+    assert!(
+        lost[2] > 18.0 && lost[9] < 13.0 && lost[12] < 10.5,
+        "{lost:?}"
+    );
+}
+
+#[test]
 fn test_a_longer_puzzle_has_more_time() {
     let solved = |moves| PuzzleResult {
         rating: 1200,
@@ -88,21 +120,27 @@ fn test_the_elo_stays_inside_its_range() {
 #[test]
 fn test_the_doubt_falls_puzzle_by_puzzle_and_grows_with_the_days() {
     let mut now = PuzzleElo::start(1200.0);
-    assert_eq!((now.elo, now.doubt), (1200.0, 200.0));
+    assert_eq!((now.elo, now.doubt), (1200.0, 100.0));
     let puzzles = (1..100)
         .find(|n| {
             now = now.after(&result(1200, 3 * (n % 2), 60.0), 0.0);
             now.doubt == 60.0
         })
         .unwrap();
-    assert!((25..=40).contains(&puzzles), "{puzzles}");
+    assert!((10..=13).contains(&puzzles), "{puzzles}");
 
     let doubt_after = |days| settled(1200.0).after(&result(1200, 0, 5.0), days).doubt;
     assert_eq!(doubt_after(0.0), 60.0);
-    assert!(doubt_after(180.0) > 100.0);
+    assert!(doubt_after(30.0) > 70.0 && doubt_after(180.0) > 90.0);
     // no more than at the start, however long the pause
     let start = PuzzleElo::start(1200.0).after(&result(1200, 0, 5.0), 0.0);
     assert_eq!(doubt_after(1e6), start.doubt);
+    // a history whose doubt started from 200, as in the first builds
+    let old = PuzzleElo {
+        elo: 1200.0,
+        doubt: 200.0,
+    };
+    assert_eq!(old.after(&result(1200, 0, 5.0), 0.0), start);
     // the clock of the device went back
     assert_eq!(doubt_after(-1000.0), 60.0);
 }

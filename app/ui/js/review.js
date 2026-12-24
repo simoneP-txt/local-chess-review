@@ -124,7 +124,8 @@ async function loadPuzzle() {
     puzzleDecided = false;
     puzzleSeconds = 0;
     showPuzzleElo(next.elo);
-    document.getElementById("puzzle-meta").textContent = "";
+    document.getElementById("puzzle-rating").textContent = t("puzzle.rating", next);
+    document.getElementById("puzzle-themes").textContent = "";
     document.getElementById("btn-puzzle-solution").classList.add("d-none");
     setupPuzzleBoard();
   } catch (err) {
@@ -155,9 +156,7 @@ async function decidePuzzle() {
     moves_right: puzzleSolved ? moves : (puzzleStep - 1) / 2,
     seconds: puzzleSeconds + (performance.now() - puzzleTurnStart) / 1000,
   };
-  // only now: the themes help
-  document.getElementById("puzzle-meta").textContent =
-    t("puzzle.meta", { rating, themes: themes.slice(0, 3).join(", ") || "—" });
+  document.getElementById("puzzle-themes").textContent = themes.slice(0, 3).join(", ");  // only now: they help
   document.getElementById("btn-puzzle-solution").classList.toggle("d-none", puzzleSolved);
   try {
     const { elo, change } = await invoke("save_puzzle", { id, result });
