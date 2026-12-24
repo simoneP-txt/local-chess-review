@@ -1,5 +1,5 @@
-//! The game library, in SQLite (app spec 5): games, downloaded months, players, accounts and
-//! settings. Names compare ignoring case (the sites' names are ASCII) and keep the site's writing.
+//! The game library, in SQLite (app spec 5): games, downloaded months, players, accounts,
+//! settings and saved positions. Names compare ignoring case (the sites' names are ASCII) and keep the site's writing.
 use std::path::Path;
 use std::str::FromStr;
 
@@ -11,7 +11,8 @@ use crate::dates::Month;
 use crate::sites::lichess::chesscom_rating;
 
 /// Step i brings the schema from version i to i + 1. Add steps, never edit one that shipped.
-const MIGRATIONS: &[&str] = &["
+const MIGRATIONS: &[&str] = &[
+    "
 CREATE TABLE games (
     id INTEGER PRIMARY KEY,
     site TEXT NOT NULL,
@@ -58,7 +59,17 @@ CREATE TABLE accounts (
     PRIMARY KEY (site, name)
 );
 CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-"];
+",
+    "
+CREATE TABLE positions (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    fen TEXT NOT NULL,
+    black_view INTEGER NOT NULL,
+    created_at INTEGER NOT NULL
+);
+",
+];
 
 const GAME_COLUMNS: &str = "id, site, site_id, month, started_ms, ended_at, white_name, \
     white_rating, white_ai, black_name, black_rating, black_ai, winner, time_class, \
@@ -161,6 +172,16 @@ pub struct Account {
     pub site: Site,
     pub name: String,
     pub first_month: Option<Month>,
+}
+
+/// A position composed on the free board. An empty `name` shows as the date.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct SavedPosition {
+    pub id: i64,
+    pub name: String,
+    pub fen: String,
+    pub black_view: bool,
+    pub created_at: i64,
 }
 
 fn db(e: rusqlite::Error) -> String {
@@ -502,6 +523,53 @@ impl Library {
                 "INSERT OR REPLACE INTO settings (key, value) VALUES (?1, ?2)",
                 [key, value],
             )
+            .map_err(db)?;
+        Ok(())
+    }
+
+    /// The last one saved first.
+    pub fn positions(&self) -> Result<Vec<SavedPosition>, String> {
+        let mut query = self
+            .conn
+            .prepare(
+                "SELECT id, name, fen, black_view, created_at FROM positions \
+                 ORDER BY created_at DESC, id DESC",
+            )
+            .map_err(db)?;
+        query
+            .query_map([], |row| {
+                Ok(SavedPosition {
+                    id: row.get(0)?,
+                    name: row.get(1)?,
+                    fen: row.get(2)?,
+                    black_view: row.get(3)?,
+                    created_at: row.get(4)?,
+                })
+            })
+            .and_then(Iterator::collect)
+            .map_err(db)
+    }
+
+    pub fn save_position(
+        &mut self,
+        name: &str,
+        fen: &str,
+        black_view: bool,
+        now: i64,
+    ) -> Result<(), String> {
+        self.conn
+            .execute(
+                "INSERT INTO positions (name, fen, black_view, created_at) \
+                 VALUES (?1, ?2, ?3, ?4)",
+                params![name, fen, black_view, now],
+            )
+            .map_err(db)?;
+        Ok(())
+    }
+
+    pub fn delete_position(&mut self, id: i64) -> Result<(), String> {
+        self.conn
+            .execute("DELETE FROM positions WHERE id = ?1", [id])
             .map_err(db)?;
         Ok(())
     }

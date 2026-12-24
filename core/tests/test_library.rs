@@ -1,7 +1,9 @@
 use std::path::PathBuf;
 
 use review_core::dates::Month;
-use review_core::library::{Library, MonthState, Player, Side, Site, SiteGame, Winner};
+use review_core::library::{
+    Library, MonthState, Player, SavedPosition, Side, Site, SiteGame, Winner,
+};
 use rusqlite::Connection;
 
 fn temp(name: &str) -> PathBuf {
@@ -91,8 +93,15 @@ fn test_new_library_has_the_schema() {
     let version: i64 = conn
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(version, 1);
-    for table in ["games", "months", "players", "accounts", "settings"] {
+    assert_eq!(version, 2);
+    for table in [
+        "games",
+        "months",
+        "players",
+        "accounts",
+        "settings",
+        "positions",
+    ] {
         conn.prepare(&format!("SELECT * FROM {table}")).unwrap();
     }
 }
@@ -315,4 +324,56 @@ fn test_settings_round_trip() {
         serde_json::from_str::<Site>("\"lichess\"").unwrap(),
         Site::Lichess
     );
+}
+
+#[test]
+fn test_saved_positions() {
+    let path = temp("positions");
+    let mut lib = Library::open(&path).unwrap();
+    assert!(lib.positions().unwrap().is_empty());
+    let first = "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1";
+    let second = "4k3/4p3/8/8/8/8/8/4K3 b - - 0 1";
+    lib.save_position("pawn up", first, false, 10).unwrap();
+    lib.save_position("", second, true, 20).unwrap();
+    // the same second: the last one saved is the newest
+    lib.save_position("again", first, false, 20).unwrap();
+    drop(lib);
+    let mut lib = Library::open(&path).unwrap();
+    let saved = lib.positions().unwrap();
+    let names: Vec<&str> = saved.iter().map(|p| p.name.as_str()).collect();
+    assert_eq!(names, ["again", "", "pawn up"]);
+    assert_eq!(
+        saved[1],
+        SavedPosition {
+            id: saved[1].id,
+            name: String::new(),
+            fen: second.to_string(),
+            black_view: true,
+            created_at: 20,
+        }
+    );
+    lib.delete_position(saved[1].id).unwrap();
+    assert_eq!(
+        lib.positions().unwrap(),
+        [saved[0].clone(), saved[2].clone()]
+    );
+}
+
+#[test]
+fn test_an_archive_without_positions_gets_them() {
+    let path = temp("without");
+    let mut lib = Library::open(&path).unwrap();
+    save(&mut lib, "alpha", &[game("g1", "alpha", "beta", 10)]);
+    drop(lib);
+    // as the version before wrote it
+    Connection::open(&path)
+        .unwrap()
+        .execute_batch("DROP TABLE IF EXISTS positions; PRAGMA user_version = 1")
+        .unwrap();
+    let mut lib = Library::open(&path).unwrap();
+    assert!(lib.positions().unwrap().is_empty());
+    lib.save_position("", "4k3/8/8/8/8/8/8/4K3 w - - 0 1", false, 1)
+        .unwrap();
+    assert_eq!(lib.positions().unwrap().len(), 1);
+    assert_eq!(ids(&lib, "alpha"), ["g1"]);
 }

@@ -145,6 +145,13 @@ fn game_key(stored: &StoredGame) -> String {
     format!("{}:{}", stored.site.as_str(), stored.game.site_id)
 }
 
+/// Refuses what the explorer cannot play; the free board saves only what passes.
+pub fn check_position(start_fen: &str, moves: &[String]) -> Result<(), AppError> {
+    game_from_moves(start_fen, moves, &BOOK)
+        .map(drop)
+        .map_err(|e| AppError::new("error.invalid_position", json!({ "detail": e })))
+}
+
 /// The depths each of these games is analyzed at, by game id. A cache that does not open has none:
 /// the list works without.
 pub fn analyzed_depths(cache: &Path, games: &[StoredGame]) -> HashMap<i64, Vec<u32>> {
@@ -367,8 +374,7 @@ impl Reviews {
         depth: u32,
     ) -> Result<Explored, AppError> {
         // here and not from the search, whose errors are all the engine's then
-        game_from_moves(start_fen, moves, &BOOK)
-            .map_err(|e| AppError::new("error.invalid_position", json!({ "detail": e })))?;
+        check_position(start_fen, moves)?;
         let mut guard = self.engines(|| {});
         if self.explore.load(Ordering::SeqCst) != number {
             return Err(engine_error(CANCELLED.to_string()));

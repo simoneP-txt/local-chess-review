@@ -1,4 +1,4 @@
-//! The commands of the list of games: accounts, a month, its players and one game.
+//! The commands of the list: accounts, a month, its players, one game and the saved positions.
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -6,7 +6,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use review_core::archive;
 use review_core::dates::Month;
-use review_core::library::{Account, Library, Player, Side, Site, StoredGame, Winner};
+use review_core::library::{
+    Account, Library, Player, SavedPosition, Side, Site, StoredGame, Winner,
+};
 use review_core::sites::Sites;
 use review_core::sites::online::UreqHttp;
 use serde::Serialize;
@@ -14,7 +16,7 @@ use serde_json::{Value, json};
 use tauri::State;
 
 use crate::error::AppError;
-use crate::review::analyzed_depths;
+use crate::review::{analyzed_depths, check_position};
 
 /// What the commands share. Each opens its own connection to the library; the sites are one, so
 /// that requests stay one at a time.
@@ -294,6 +296,51 @@ pub async fn game(data: State<'_, Data>, id: i64, account: String) -> Result<Gam
     .await
 }
 
+#[tauri::command]
+pub async fn positions(data: State<'_, Data>) -> Result<Vec<SavedPosition>, AppError> {
+    let data = data.inner().clone();
+    blocking(move || data.library()?.positions().map_err(AppError::storage)).await
+}
+
+fn save(
+    data: &Data,
+    name: &str,
+    fen: &str,
+    black_view: bool,
+) -> Result<Vec<SavedPosition>, AppError> {
+    check_position(fen, &[])?;
+    let mut library = data.library()?;
+    library
+        .save_position(name, fen, black_view, now())
+        .map_err(AppError::storage)?;
+    library.positions().map_err(AppError::storage)
+}
+
+#[tauri::command]
+pub async fn save_position(
+    data: State<'_, Data>,
+    name: String,
+    fen: String,
+    black_view: bool,
+) -> Result<Vec<SavedPosition>, AppError> {
+    let data = data.inner().clone();
+    blocking(move || save(&data, &name, &fen, black_view)).await
+}
+
+#[tauri::command]
+pub async fn delete_position(
+    data: State<'_, Data>,
+    id: i64,
+) -> Result<Vec<SavedPosition>, AppError> {
+    let data = data.inner().clone();
+    blocking(move || {
+        let mut library = data.library()?;
+        library.delete_position(id).map_err(AppError::storage)?;
+        library.positions().map_err(AppError::storage)
+    })
+    .await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -340,6 +387,21 @@ mod tests {
         );
         assert_eq!(params(Some(account(None))), json!({}));
         assert_eq!(params(None), json!({}));
+    }
+
+    #[test]
+    fn test_only_a_position_the_explorer_takes_is_saved() {
+        let dir = std::env::temp_dir().join(format!("positions-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let data = Data::new(dir.join("library.db"), dir.join("cache.db"));
+        // no black king
+        let refused = save(&data, "bad", "8/8/8/8/8/8/8/4K3 w - - 0 1", false);
+        let error = serde_json::to_value(refused.unwrap_err()).unwrap();
+        assert_eq!(error["key"], "error.invalid_position");
+        assert!(data.library().unwrap().positions().unwrap().is_empty());
+        let saved = save(&data, "kings", "4k3/8/8/8/8/8/8/4K3 w - - 0 1", true).unwrap();
+        assert_eq!((saved.len(), saved[0].black_view), (1, true));
     }
 
     #[test]

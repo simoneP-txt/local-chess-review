@@ -86,8 +86,8 @@ def fake():
 
 @pytest.fixture
 def page(browser, base_url, fake, request):
-    width, height = getattr(request, "param", PHONE)
-    context = browser.new_context(viewport={"width": width, "height": height})
+    width, height, *touch = getattr(request, "param", PHONE)  # a third value: a touch screen
+    context = browser.new_context(viewport={"width": width, "height": height}, has_touch=bool(touch))
     page = context.new_page()
     page.set_default_timeout(15_000)
     page.expose_binding("fakeInvoke", fake.invoke)

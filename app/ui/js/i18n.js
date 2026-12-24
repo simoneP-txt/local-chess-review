@@ -52,7 +52,7 @@ const TRANSLATIONS = {
     "error.storage":             "Errore nell'archivio dell'app: {detail}",
     "error.no_review":           "Nessuna analisi salvata per questa partita.",
     "error.unreadable_game":     "L'app non riesce a leggere questa partita: {detail}",
-    "error.invalid_position":    "Questa posizione non si può giocare: controlla i re, i pedoni e chi muove.",
+    "error.invalid_position":    "Questa posizione non si può giocare: controlla i re, i pedoni, chi muove e che non ci siano troppi pezzi.",
     "error.engine":              "Stockfish si è fermato con un errore: {detail}",
     "error.cancelled":           "Analisi annullata.",
 
@@ -145,6 +145,23 @@ const TRANSLATIONS = {
     "review.cont_end":           "Fine della linea ({total} semimosse). Premi \"Torna alla mossa\" per uscire.",
     "review.cont_diverge":       "La PV diverge dalla posizione corrente, interrompo.",
 
+    // ----- free board -----
+    "board.btn":                 "Scacchiera libera",
+    "board.eraser":              "Gomma",
+    "board.start":               "Posizione iniziale",
+    "board.clear":               "Svuota",
+    "board.white_moves":         "Muove il Bianco",
+    "board.black_moves":         "Muove il Nero",
+    "board.white_view":          "Vista del Bianco",
+    "board.black_view":          "Vista del Nero",
+    "board.castling":            "Arrocchi possibili",
+    "board.explore":             "Esplora",
+    "board.name":                "Nome (facoltativo)",
+    "board.save":                "Salva",
+    "board.saved":               "Posizioni salvate",
+    "board.delete":              "Elimina {name}",
+    "board.btn_back":            "↩ Torna alla posizione",
+
     // ----- variation explorer -----
     "variation.title":           "📐 In variazione",
     "variation.depth":           "Profondità delle mosse provate",
@@ -233,7 +250,7 @@ const TRANSLATIONS = {
     "error.storage":             "The app's library failed: {detail}",
     "error.no_review":           "No saved review for this game.",
     "error.unreadable_game":     "The app cannot read this game: {detail}",
-    "error.invalid_position":    "This position cannot be played: check the kings, the pawns and the side to move.",
+    "error.invalid_position":    "This position cannot be played: check the kings, the pawns, the side to move and that there are not too many pieces.",
     "error.engine":              "Stockfish stopped with an error: {detail}",
     "error.cancelled":           "Analysis cancelled.",
 
@@ -326,6 +343,23 @@ const TRANSLATIONS = {
     "review.cont_end":           "End of line ({total} half-moves). Press \"Back to move\" to exit.",
     "review.cont_diverge":       "PV diverges from current position, stopping.",
 
+    // ----- free board -----
+    "board.btn":                 "Free board",
+    "board.eraser":              "Eraser",
+    "board.start":               "Starting position",
+    "board.clear":               "Clear",
+    "board.white_moves":         "White to move",
+    "board.black_moves":         "Black to move",
+    "board.white_view":          "White's view",
+    "board.black_view":          "Black's view",
+    "board.castling":            "Castling rights",
+    "board.explore":             "Explore",
+    "board.name":                "Name (optional)",
+    "board.save":                "Save",
+    "board.saved":               "Saved positions",
+    "board.delete":              "Delete {name}",
+    "board.btn_back":            "↩ Back to position",
+
     // ----- variation explorer -----
     "variation.title":           "📐 In variation",
     "variation.depth":           "Depth of the moves you try",
@@ -399,7 +433,7 @@ function t(key, params) {
   }
   if (params) {
     for (const [k, v] of Object.entries(params)) {
-      str = str.replace(new RegExp(`\\{${k}\\}`, "g"), String(v));
+      str = str.replace(new RegExp(`\\{${k}\\}`, "g"), () => String(v));
     }
   }
   return str;

@@ -131,6 +131,23 @@ def play(page, source, target, how="click"):
         page.drag_and_drop(source, target)
 
 
+def touch_drag(page, source, target):
+    """A finger from one element to another, as the browser gets it: it scrolls what may scroll."""
+    def centre(selector):
+        x, y, width, height = page.eval_on_selector(
+            selector, "el => { const r = el.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; }")
+        return {"x": x + width / 2, "y": y + height / 2}
+
+    start, end = centre(source), centre(target)
+    cdp = page.context.new_cdp_session(page)
+    cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [start]})
+    for step in range(1, 11):
+        point = {key: start[key] + (end[key] - start[key]) * step / 10 for key in start}
+        cdp.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [point]})
+        page.wait_for_timeout(30)  # chessboard.js throttles the moves of a drag
+    cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+
+
 def overlay(page, square):
     return page.locator(f'#board [data-square="{square}"] .square-tag-overlay')
 

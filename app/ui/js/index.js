@@ -131,6 +131,12 @@ document.addEventListener("keydown", (e) => {
   menu.open = false;
 });
 
+// The free board is the review page with no game.
+document.getElementById("btn-free-board").addEventListener("click", () => {
+  sessionStorage.setItem("review", JSON.stringify({ board: true }));
+  window.location.href = "review.html";
+});
+
 // Android only: the back button of the phone. It closes the panel or the menu, else the app.
 onBackButton(() => {
   if (engineDialog.open) engineDialog.close();
