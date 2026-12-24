@@ -78,3 +78,11 @@ docs/measurements/
 
 # --- Stockfish sources and net for the Android build (scripts/fetch_stockfish.py) ---
 core/vendor/
+
+# --- Tauri app: build output, npm packages, the APK signing key ---
+app/node_modules/
+app/src-tauri/target/
+app/src-tauri/gen/schemas/
+keystore.properties
+*.jks
+*.keystore
