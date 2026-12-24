@@ -1,15 +1,20 @@
 //! A cache of engine answers per position, in SQLite (spec 6.3, 6.4, 6.6).
+use std::collections::HashMap;
 use std::path::Path;
 
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use shakmaty::fen::Fen;
 use shakmaty::uci::UciMove;
 use shakmaty::{CastlingMode, Chess, Position};
 
 use crate::engine::{EngineRequest, Line, Score};
 use crate::game::fen;
+use crate::live::Variant;
 
 const SCHEMA_VERSION: &str = "1";
+
+/// The positions one transaction drops when a file is over a lowered limit.
+const TRIM_BATCH: usize = 1000;
 
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -154,23 +159,31 @@ impl Cache {
             conn.execute_batch("PRAGMA auto_vacuum = INCREMENTAL")
                 .map_err(|e| fail(db(e)))?;
         }
+        // immediate: a deferred transaction that reads and then writes gets no busy wait
         conn.execute_batch(&format!(
-            "BEGIN; {SCHEMA} INSERT OR IGNORE INTO meta (key, value) \
+            "BEGIN IMMEDIATE; {SCHEMA} INSERT OR IGNORE INTO meta (key, value) \
              VALUES ('schema_version', '{SCHEMA_VERSION}'); COMMIT;"
         ))
         .map_err(|e| fail(db(e)))?;
         if let Some(limit) = limit_bytes.filter(|&l| used(&conn).is_ok_and(|u| u > l)) {
-            // shortcut: one transaction for all, so 1 GB to 500 MB takes 34 s on the PC and a 379 MB
-            // journal; drop in batches when the app lets the user lower the limit.
-            let tx = conn.transaction().map_err(|e| fail(db(e)))?;
-            trim(&tx, limit).map_err(&fail)?;
-            tx.commit().map_err(|e| fail(db(e)))?;
-            // step the pragma to its end: it frees a page per step, so give the pages back to the disk
-            let mut vacuum = conn
-                .prepare("PRAGMA incremental_vacuum")
-                .map_err(|e| fail(db(e)))?;
-            let mut rows = vacuum.query([]).map_err(|e| fail(db(e)))?;
-            while rows.next().map_err(|e| fail(db(e)))?.is_some() {}
+            // In batches, so that the journal stays small and an interrupted trim keeps its work.
+            loop {
+                // immediate: trim reads before it writes, and waits for another writer only so
+                let tx = conn
+                    .transaction_with_behavior(TransactionBehavior::Immediate)
+                    .map_err(|e| fail(db(e)))?;
+                let dropped = trim(&tx, limit, TRIM_BATCH).map_err(&fail)?;
+                tx.commit().map_err(|e| fail(db(e)))?;
+                // step the pragma to its end: it frees a page per step, so give the pages back to the disk
+                let mut vacuum = conn
+                    .prepare("PRAGMA incremental_vacuum")
+                    .map_err(|e| fail(db(e)))?;
+                let mut rows = vacuum.query([]).map_err(|e| fail(db(e)))?;
+                while rows.next().map_err(|e| fail(db(e)))?.is_some() {}
+                if dropped < TRIM_BATCH {
+                    break;
+                }
+            }
         }
         Ok(Cache {
             conn,
@@ -219,9 +232,62 @@ impl Cache {
         )
         .map_err(db)?;
         if let Some(limit) = limit {
-            trim(&tx, limit)?;
+            trim(&tx, limit, usize::MAX)?;
         }
         tx.commit().map_err(db)
+    }
+
+    /// Moves these positions to the end of the queue the size limit drops from, as if just
+    /// written; a key that is not there is skipped.
+    pub fn touch(&mut self, keys: &[String]) -> Result<(), String> {
+        let tx = self.conn.transaction().map_err(db)?;
+        {
+            let mut again = tx
+                .prepare(
+                    "INSERT OR REPLACE INTO positions (key, lines, infos) \
+                     SELECT key, lines, infos FROM positions WHERE key = ?1",
+                )
+                .map_err(db)?;
+            for key in keys {
+                again.execute([key]).map_err(db)?;
+            }
+        }
+        tx.commit().map_err(db)
+    }
+
+    /// For each of these games, the depths (ascending) of the one pass analyses whose positions
+    /// are all still here; a game without one is not in the map.
+    pub fn analyzed(
+        &self,
+        engine_id: &str,
+        game_keys: &[String],
+    ) -> Result<HashMap<String, Vec<u32>>, String> {
+        let games = serde_json::to_string(game_keys).map_err(|e| e.to_string())?;
+        let mut query = self
+            .conn
+            .prepare(
+                "SELECT game_key, variant FROM games \
+                 WHERE engine_id = ?1 AND game_key IN (SELECT value FROM json_each(?2)) \
+                 AND NOT EXISTS (SELECT 1 FROM json_each(games.positions) AS wanted \
+                     WHERE NOT EXISTS (SELECT 1 FROM positions WHERE key = wanted.value))",
+            )
+            .map_err(db)?;
+        let rows = query
+            .query_map([engine_id, &games], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+            })
+            .map_err(db)?;
+        let mut found: HashMap<String, Vec<u32>> = HashMap::new();
+        for row in rows {
+            let (game, label) = row.map_err(db)?;
+            if let Ok(variant) = Variant::parse(&label)
+                && !variant.is_two_pass()
+            {
+                found.entry(game).or_default().push(variant.depth());
+            }
+        }
+        found.values_mut().for_each(|depths| depths.sort_unstable());
+        Ok(found)
     }
 
     /// Replaces the entry of (game_key, variant).
@@ -278,10 +344,12 @@ fn used(conn: &Connection) -> Result<u64, String> {
     Ok((pragma("page_count")? - pragma("freelist_count")?) * pragma("page_size")?)
 }
 
-/// Drops the oldest positions, first in first out, while the used size is over the limit.
-fn trim(conn: &Connection, limit: u64) -> Result<(), String> {
+/// Drops the oldest positions, first in first out, while the used size is over the limit, `max`
+/// of them at most; gives how many.
+fn trim(conn: &Connection, limit: u64, max: usize) -> Result<usize, String> {
+    let mut count = 0;
     // Stops when no position is left, even over the limit: the schema takes pages too.
-    while used(conn)? > limit {
+    while count < max && used(conn)? > limit {
         let dropped = conn
             .execute(
                 "DELETE FROM positions WHERE id = (SELECT MIN(id) FROM positions)",
@@ -291,6 +359,7 @@ fn trim(conn: &Connection, limit: u64) -> Result<(), String> {
         if dropped == 0 {
             break;
         }
+        count += 1;
     }
-    Ok(())
+    Ok(count)
 }

@@ -8,7 +8,7 @@ use common::{analyze, scripted, scripted_with};
 use review_core::accuracy::pstdev;
 use review_core::analysis::{Carry, classify, classify_ply, evaluate, summarize};
 use review_core::engine::{Line, Score};
-use review_core::game::{Game, parse_elo, read_game};
+use review_core::game::{Game, parse_elo, read_game, read_position};
 use review_core::openings::{Book, epd};
 use review_core::py::{py_round, py_round_int};
 use review_core::replay::ReplayEngine;
@@ -395,7 +395,7 @@ fn test_phases_of_a_game_from_a_fen() {
     assert_eq!(phases(after_e4, "1... e5 2. Nf3"), ["opening"; 2]);
     let odds = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/R1BQKBNR w KQkq - 0 1";
     assert_eq!(phases(odds, "1. e4 e5"), ["opening"; 2]);
-    assert_eq!(from("w - - 0 4294967295", "1. h3"), ["middlegame"]);
+    assert_eq!(from("w - - 0 100000", "100000. h3"), ["middlegame"]);
 }
 
 #[test]
@@ -413,6 +413,28 @@ fn test_chess960_and_invalid_positions_are_errors() {
     }
     let error = read_error("[FEN \"8/8/8/8/8/8/8/4K3 w - - 0 1\"]\n\n*\n").unwrap();
     assert!(error.starts_with("invalid FEN"), "{error}");
+}
+
+#[test]
+fn test_huge_move_numbers_are_refused() {
+    // Stockfish exits past its limits: move number 100000, halfmove clock 32767 (backlog B7)
+    let fen = |clocks: &str| format!("4k3/8/8/8/8/8/4P3/4K3 w - - {clocks}");
+    let pgn = |clocks: &str| format!("[FEN \"{}\"]\n\n*\n", fen(clocks));
+    let top = read_position(&fen("32767 100000")).unwrap();
+    assert_eq!((top.halfmoves(), top.fullmoves().get()), (32_767, 100_000));
+    assert_eq!(read_error(&pgn("32767 100000")), None);
+    for clocks in [
+        "0 100001",
+        "0 1000000",
+        "0 99999999999999999999",
+        "32768 1",
+        "99999999999999999999 1",
+    ] {
+        for error in [read_position(&fen(clocks)).err(), read_error(&pgn(clocks))] {
+            let error = error.unwrap_or_else(|| panic!("{clocks} was read"));
+            assert!(error.starts_with("invalid FEN"), "{clocks}: {error}");
+        }
+    }
 }
 
 #[test]

@@ -17,12 +17,15 @@ pub struct ProcessIo {
 
 impl ProcessIo {
     pub fn spawn(exe: &Path) -> Result<ProcessIo, String> {
-        // shortcut: no CREATE_NO_WINDOW, so on Windows an app without a console would open one per engine;
-        // set it when the app shell starts the engines.
-        let mut child = Command::new(exe)
+        let mut command = Command::new(exe);
+        command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
+            .stderr(Stdio::null());
+        // CREATE_NO_WINDOW: else an app without a console opens one per engine
+        #[cfg(windows)]
+        std::os::windows::process::CommandExt::creation_flags(&mut command, 0x0800_0000);
+        let mut child = command
             .spawn()
             .map_err(|e| format!("cannot start {}: {e}", exe.display()))?;
         let stdout = child.stdout.take().map(BufReader::new);

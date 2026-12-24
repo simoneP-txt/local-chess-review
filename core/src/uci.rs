@@ -11,6 +11,12 @@ use crate::engine::{Engine, EngineRequest, Line, Score};
 
 const STARTING_FEN: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 
+/// The Hash of every engine, in MB.
+pub const HASH_MB: u32 = 128;
+/// The engine id of the cache keys for the bundled Stockfish with `HASH_MB`: its name and the
+/// Hash, for reading the cache with no engine to ask.
+pub const BUNDLED_ENGINE_ID: &str = "Stockfish 19 hash 128";
+
 /// One command line in, one answer line out.
 pub trait EngineIo: Send {
     fn send(&mut self, line: &str) -> Result<(), String>;

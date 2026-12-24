@@ -16,9 +16,10 @@ use review_core::analysis::{
 use review_core::cache::Cache;
 use review_core::engine::{Engine, EngineRequest, Line, Score};
 use review_core::game::{Game, read_game};
-use review_core::live::{Event, Variant, analyze_game, in_doubt};
+use review_core::live::{Event, Explored, Variant, analyze_game, explore, in_doubt};
 use review_core::openings::Book;
-use review_core::pool::Pool;
+use review_core::pool::{CANCELLED, Pool};
+use review_core::replay::ReplayEngine;
 use review_core::scoring::{WP_K, classification_k, cp_to_wp};
 use serde_json::Value;
 use shakmaty::{Chess, Color, Position};
@@ -1090,4 +1091,354 @@ fn test_pool_without_engines_answers_from_a_full_cache() {
     assert_eq!(cached, (true, 34));
     assert_eq!(uncached, Err("no engine left in the pool".to_string()));
     remove_db(&path);
+}
+
+/// Says yes from the n-th search on: the pool asks once before it hands out each one.
+fn cancel_after(n: usize) -> Option<Box<dyn Fn() -> bool + Send>> {
+    let asked = AtomicUsize::new(0);
+    Some(Box::new(move || asked.fetch_add(1, Ordering::SeqCst) >= n))
+}
+
+/// Four counting engines with the cache at `path`.
+fn cached_pool(path: &std::path::Path, searches: &Arc<AtomicUsize>) -> Pool {
+    let engines = (0..4)
+        .map(|_| {
+            let engine = Lagged::new(scripted_with(cp));
+            Box::new(Counting(engine, Arc::clone(searches))) as Box<dyn Engine + Send>
+        })
+        .collect();
+    let mut pool = Pool::new(engines).unwrap();
+    pool.set_cache(Some((Cache::open(path, None).unwrap(), "fake".to_string())));
+    pool
+}
+
+/// OPERA at `depth` on `pool`, recorded as "game-1"; `answered` gets the position of each answer.
+fn opera_recorded(
+    pool: &mut Pool,
+    depth: u32,
+    answered: &mut Vec<usize>,
+) -> Result<Analysis, String> {
+    analyze_game(
+        OPERA,
+        None,
+        None,
+        &Book::load(),
+        pool,
+        &Variant::one_pass(depth),
+        &Model::default(),
+        Some("game-1"),
+        &mut |event| {
+            if let Event::Answer { request, .. } = event {
+                answered.push(request.moves.len());
+            }
+        },
+    )
+}
+
+#[test]
+fn test_cancel_hands_out_nothing_more() {
+    let path = temp_db("cancel");
+    let searches = Arc::new(AtomicUsize::new(0));
+    let mut pool = cached_pool(&path, &searches);
+    let game = read_game(OPERA, &Book::load()).unwrap();
+    let ucis = game_ucis(&game);
+    let requests = requests(&game, &ucis, 15);
+    let keys = pool.cache_keys(&requests).unwrap();
+
+    pool.set_cancel(cancel_after(6));
+    let mut done = 0;
+    let result = pool.search_all(&requests, &mut |_, _, _| done += 1);
+    assert_eq!(result, Err(CANCELLED.to_string()));
+    // the searches in flight end, are reported and are in the cache; no other one starts
+    assert_eq!((searches.load(Ordering::SeqCst), done), (6, 6));
+    assert_eq!(pool.len(), 4);
+    let mut cache = Cache::open(&path, None).unwrap();
+    for (i, key) in keys.iter().enumerate() {
+        assert_eq!(cache.get(key).unwrap().is_some(), i < 6, "position {i}");
+    }
+    drop(cache);
+
+    // the pool is usable right away
+    pool.set_cancel(None);
+    let answers = pool.search_all(&requests, &mut |_, _, _| {}).unwrap();
+    assert_eq!(answers.len(), 34);
+    assert_eq!(searches.load(Ordering::SeqCst), 34);
+    drop(pool);
+    remove_db(&path);
+}
+
+#[test]
+fn test_a_cancelled_game_resumes_from_the_cache() {
+    let path = temp_db("resume");
+    let searches = Arc::new(AtomicUsize::new(0));
+    let mut pool = cached_pool(&path, &searches);
+    pool.set_cancel(cancel_after(10));
+    let result = opera_recorded(&mut pool, 15, &mut Vec::new());
+    assert_eq!(result.err(), Some(CANCELLED.to_string()));
+
+    pool.set_cancel(None);
+    let mut answered = Vec::new();
+    let analysis = opera_recorded(&mut pool, 15, &mut answered).unwrap();
+    assert_eq!(answered.len(), 34);
+    assert_eq!(answered[..10], (0..10).collect::<Vec<_>>());
+    assert_eq!(searches.load(Ordering::SeqCst), 34);
+    assert_eq!(
+        json(&analysis),
+        json(&analyze(OPERA, &mut scripted_with(cp)))
+    );
+    drop(pool);
+    remove_db(&path);
+}
+
+#[test]
+fn test_a_cancelled_deeper_analysis_keeps_the_old_one() {
+    let path = temp_db("cancel-deeper");
+    let searches = Arc::new(AtomicUsize::new(0));
+    let mut pool = cached_pool(&path, &searches);
+    let first = opera_recorded(&mut pool, 15, &mut Vec::new()).unwrap();
+    pool.set_cancel(cancel_after(3));
+    let result = opera_recorded(&mut pool, 18, &mut Vec::new());
+    assert_eq!(result.err(), Some(CANCELLED.to_string()));
+    drop(pool);
+
+    let cache = Cache::open(&path, None).unwrap();
+    let analyzed = cache.analyzed("fake", &["game-1".to_string()]).unwrap();
+    assert_eq!(analyzed["game-1"], [15]);
+    let mut pool = Pool::cache_only(cache, "fake".to_string());
+    let reopened = opera_recorded(&mut pool, 15, &mut Vec::new()).unwrap();
+    assert_eq!(json(&reopened), json(&first));
+    drop(pool);
+    remove_db(&path);
+}
+
+#[test]
+fn test_cache_only_pool() {
+    let path = temp_db("cache-only");
+    let searches = Arc::new(AtomicUsize::new(0));
+    let mut pool = cached_pool(&path, &searches);
+    let first = opera_recorded(&mut pool, 15, &mut Vec::new()).unwrap();
+    let game = read_game(OPERA, &Book::load()).unwrap();
+    let ucis = game_ucis(&game);
+    let keys = pool.cache_keys(&requests(&game, &ucis, 15)).unwrap();
+    drop(pool);
+
+    let open = || Pool::cache_only(Cache::open(&path, None).unwrap(), "fake".to_string());
+    let mut pool = open();
+    assert_eq!(pool.len(), 0);
+    let reopened = opera_recorded(&mut pool, 15, &mut Vec::new()).unwrap();
+    assert_eq!(json(&reopened), json(&first));
+    drop(pool);
+
+    // one position missing: an error, not a search and not a partial review
+    let conn = rusqlite::Connection::open(&path).unwrap();
+    let gone = conn
+        .execute("DELETE FROM positions WHERE key = ?1", [&keys[5]])
+        .unwrap();
+    assert_eq!(gone, 1);
+    drop(conn);
+    let mut pool = open();
+    assert!(opera_recorded(&mut pool, 15, &mut Vec::new()).is_err());
+    drop(pool);
+    remove_db(&path);
+}
+
+fn moves(text: &str) -> Vec<String> {
+    text.split_whitespace().map(String::from).collect()
+}
+
+fn explored(
+    pool: &mut Pool,
+    start_fen: &str,
+    played: &[String],
+    elo: ByColor<Option<i64>>,
+) -> Result<Explored, String> {
+    let book = Book::load();
+    explore(start_fen, played, elo, &book, pool, 15, &Model::default())
+}
+
+/// The review of `pgn` on `engine()`, then each prefix of its moves explored: the move must come
+/// out as in the review, apart from the clock. Gives the classes seen.
+fn compare_with_review(pgn: &str, engine: &dyn Fn() -> Box<dyn Engine + Send>) -> Vec<String> {
+    let book = Book::load();
+    let mut pool = Pool::new(vec![engine()]).unwrap();
+    let review = analyze_game(
+        pgn,
+        None,
+        None,
+        &book,
+        &mut pool,
+        &Variant::one_pass(15),
+        &Model::default(),
+        None,
+        &mut |_| {},
+    )
+    .unwrap();
+    let ucis = game_ucis(&read_game(pgn, &book).unwrap());
+    let mut pool = Pool::new(vec![engine()]).unwrap();
+    let mut classes = Vec::new();
+    for (i, expected) in review.moves.iter().enumerate() {
+        let found = explore(
+            &review.start_fen,
+            &ucis[..=i],
+            review.real_elo,
+            &book,
+            &mut pool,
+            15,
+            &Model::default(),
+        )
+        .unwrap();
+        assert_eq!(found.eval_white_cp, expected.eval_white_cp, "ply {}", i + 1);
+        let mut expected = serde_json::to_value(expected).unwrap();
+        expected["clock_after"] = Value::Null;
+        let played = found.played.unwrap();
+        assert_eq!(
+            serde_json::to_value(&played).unwrap(),
+            expected,
+            "ply {}",
+            i + 1
+        );
+        classes.push(played.classification.to_string());
+    }
+    classes
+}
+
+#[test]
+fn test_explored_moves_have_the_classes_of_the_review() {
+    let recorded = || -> Box<dyn Engine + Send> {
+        let (engine, depth) =
+            ReplayEngine::from_json(include_str!("data/mini.engine.json")).unwrap();
+        assert_eq!(depth, 15);
+        Box::new(engine)
+    };
+    let mini = compare_with_review(include_str!("data/mini.pgn"), &recorded);
+    assert_eq!(mini.len(), 23);
+    // the swinging scores reach the classes that read the move before: Miss above all
+    let opera = compare_with_review(OPERA, &|| Box::new(scripted_with(cp)));
+    for class in ["miss", "book"] {
+        assert!(
+            mini.iter().chain(&opera).any(|c| c == class),
+            "no {class}: {mini:?} {opera:?}"
+        );
+    }
+}
+
+#[test]
+fn test_an_explored_move_costs_one_search() {
+    let path = temp_db("explore");
+    let searches = Arc::new(AtomicUsize::new(0));
+    let mut pool = cached_pool(&path, &searches);
+    opera_recorded(&mut pool, 15, &mut Vec::new()).unwrap();
+    let ucis = game_ucis(&read_game(OPERA, &Book::load()).unwrap());
+    let start = Chess::default();
+    let start = review_core::game::fen(&start);
+    let asked = |searches: &Arc<AtomicUsize>| searches.swap(0, Ordering::SeqCst);
+    assert_eq!(asked(&searches), 34);
+
+    // a move of the game: nothing to search
+    let mut line = ucis[..10].to_vec();
+    explored(&mut pool, &start, &line, real_elo()).unwrap();
+    assert_eq!(asked(&searches), 0);
+    // a move tried from there, and one more on the variation
+    line.push("a2a3".to_string());
+    explored(&mut pool, &start, &line, real_elo()).unwrap();
+    assert_eq!(asked(&searches), 1);
+    line.push("a7a6".to_string());
+    explored(&mut pool, &start, &line, real_elo()).unwrap();
+    assert_eq!(asked(&searches), 1);
+    drop(pool);
+    remove_db(&path);
+}
+
+#[test]
+fn test_explore_without_moves() {
+    // the en passant square has no capture, so the engine must get the FEN without it
+    const AFTER_E4: &str = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1";
+    const CANONICAL: &str = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1";
+    let answer = vec![Line {
+        score: Score::Cp(35),
+        pv: moves("g8f6 e4e5"),
+    }];
+    let engine = scripted_with(cp).with_answer(CANONICAL, answer);
+    let searches = Arc::new(AtomicUsize::new(0));
+    let mut pool = Pool::new(vec![Box::new(Counting(engine, Arc::clone(&searches)))]).unwrap();
+    let found = explored(&mut pool, AFTER_E4, &[], real_elo()).unwrap();
+    assert!(found.played.is_none());
+    assert_eq!(found.eval_white_cp, -35);
+    assert_eq!(found.wp_white, (cp_to_wp(-35, WP_K) * 1e4).round() / 1e4);
+    assert_eq!(
+        (&*found.best_move_uci, &*found.best_move_san),
+        ("g8f6", "Nf6")
+    );
+    assert_eq!(found.depth, 15);
+    assert_eq!(searches.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn test_explore_the_end_of_a_game() {
+    let start = review_core::game::fen(&Chess::default());
+    let mut pool = Pool::new(vec![Box::new(scripted_with(cp))]).unwrap();
+    let mut end = |start_fen: &str, played: &str| {
+        let found = explored(&mut pool, start_fen, &moves(played), real_elo()).unwrap();
+        let ply = found.played.unwrap();
+        assert_eq!(
+            (&*found.best_move_uci, &*found.best_move_san),
+            ("", ""),
+            "{played}"
+        );
+        (found.eval_white_cp, found.wp_white, ply.san, ply.color)
+    };
+    // White mated, Black mated, and a stalemate that Black is to move in
+    assert_eq!(
+        end(&start, "f2f3 e7e5 g2g4 d8h4"),
+        (-10000, 0.0, "Qh4#".to_string(), "black")
+    );
+    assert_eq!(
+        end(&start, "e2e4 e7e5 f1c4 b8c6 d1h5 g8f6 h5f7"),
+        (10000, 1.0, "Qxf7#".to_string(), "white")
+    );
+    assert_eq!(
+        end("7k/8/6K1/8/8/8/8/5Q2 w - - 0 1", "f1f7"),
+        (0, 0.5, "Qf7".to_string(), "white")
+    );
+}
+
+#[test]
+fn test_explore_refuses_a_bad_position_or_move() {
+    let searches = Arc::new(AtomicUsize::new(0));
+    let engine = Counting(scripted_with(cp), Arc::clone(&searches));
+    let mut pool = Pool::new(vec![Box::new(engine)]).unwrap();
+    let start = review_core::game::fen(&Chess::default());
+    for fen in [
+        "",
+        "not a fen",
+        "8/8/8/8/8/8/8/4K3 w - - 0 1",
+        "4k3/8/8/8/8/8/8/1R2K2R w KQ - 0 1",
+        "4k3/8/8/8/8/8/8/4K3 w - - 0 1000000",
+    ] {
+        let error = explored(&mut pool, fen, &[], real_elo()).err().unwrap();
+        assert!(error.starts_with("invalid FEN: "), "{fen}: {error}");
+        assert_eq!(error.matches("invalid FEN").count(), 1, "{error}");
+    }
+    for played in ["e2e5", "xyz", "0000", "e2e4 e2e4"] {
+        let error = explored(&mut pool, &start, &moves(played), real_elo())
+            .err()
+            .unwrap();
+        assert!(error.starts_with("illegal move "), "{played}: {error}");
+    }
+    assert_eq!(searches.load(Ordering::SeqCst), 0);
+}
+
+#[test]
+fn test_an_unreadable_game_leaves_the_pool_usable() {
+    let book = Arc::new(Book::load());
+    let bad = "[FEN \"8/8/8/8/8/8/8/4K3 w - - 0 1\"]\n\n*\n";
+    let (result, pool) = game_on(bad, &book, lagged_pool(2), |_| {});
+    let error = result.err().unwrap();
+    assert!(error.starts_with("invalid FEN"), "{error}");
+    let (result, pool) = game_on(SCHOLAR, &book, pool, |_| {});
+    assert_eq!(pool.len(), 2);
+    assert_eq!(
+        json(&result.unwrap()),
+        json(&analyze(SCHOLAR, &mut scripted_with(cp)))
+    );
 }

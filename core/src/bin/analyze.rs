@@ -15,12 +15,12 @@ use review_core::linked::LinkedIo;
 use review_core::live::{Event, Variant, analyze_game};
 use review_core::model::Model;
 use review_core::openings::Book;
-use review_core::pool::Pool;
+use review_core::pool::{Pool, start_pool};
 #[cfg(not(target_os = "android"))]
 use review_core::process::ProcessIo;
 use review_core::record::Recorder;
 use review_core::replay::ReplayEngine;
-use review_core::uci::{EngineIo, UciEngine};
+use review_core::uci::HASH_MB;
 use serde_json::json;
 
 #[cfg(not(target_os = "android"))]
@@ -31,7 +31,6 @@ const USAGE: &str = "usage: analyze --pgn-dir <dir> --out <dir> [--engine <exe> 
 const USAGE: &str = "usage: analyze --pgn-dir <dir> --out <dir> (--linked N | --replay <dir> [--model <file>]) \
                      [--variant d15 | d12-15-m0.02] [--hash <MB>] [--record] \
                      [--cache <file> [--cache-limit-mb <n>]] [id ...]";
-const HASH_MB: u32 = 128;
 
 /// What --engine names on Windows (the exe); --linked names no file on Android.
 #[cfg(not(target_os = "android"))]
@@ -267,25 +266,6 @@ fn game_ids(args: &Args) -> Result<Vec<String>, String> {
     }
     ids.sort();
     Ok(ids)
-}
-
-/// `n` Stockfish engines, each on the line pair that `open` makes, in a pool, and the name the
-/// first one gives itself.
-fn start_pool<I: EngineIo + 'static>(
-    n: usize,
-    hash_mb: u32,
-    mut open: impl FnMut() -> Result<I, String>,
-) -> Result<(Pool, String), String> {
-    let mut engines: Vec<Box<dyn Engine + Send>> = Vec::new();
-    let mut name = String::new();
-    for _ in 0..n {
-        let engine = UciEngine::start(open()?, hash_mb)?;
-        if name.is_empty() {
-            name = engine.id_name().to_string();
-        }
-        engines.push(Box::new(engine));
-    }
-    Ok((Pool::new(engines)?, name))
 }
 
 /// A pool of `n` replays of `<id>.engine.json`, and the depth of its meta.

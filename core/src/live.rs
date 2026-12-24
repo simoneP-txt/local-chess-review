@@ -1,16 +1,19 @@
 //! A game analysed on a pool of engines, its plies handed out one at a time.
-use shakmaty::{Color, Position};
+use shakmaty::san::SanPlus;
+use shakmaty::uci::UciMove;
+use shakmaty::{CastlingMode, Color, Position};
 
 use crate::ByColor;
 use crate::analysis::{
     Analysis, Carry, MoveAnalysis, classify_ply, game_ucis, requests, summarize,
 };
 use crate::engine::{EngineRequest, Line};
-use crate::game::{Game, read_game};
+use crate::game::{Game, fen as fen_of, game_from_moves, read_game};
 use crate::model::Model;
 use crate::openings::Book;
 use crate::pool::Pool;
-use crate::scoring::{classification_k, score_to_wp};
+use crate::py::py_round;
+use crate::scoring::{WP_K, classification_k, score_to_cp, score_to_wp};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Variant {
@@ -355,4 +358,71 @@ pub fn analyze_game(
         }
     }
     Ok(summarize(&game, stream.moves, real_elo, model))
+}
+
+/// A position of the variation explorer, and the move that led to it.
+#[derive(Debug, serde::Serialize)]
+pub struct Explored {
+    /// From White; a mate is near 10000 either way.
+    pub eval_white_cp: i32,
+    /// White's, on the curve of the evaluation bar.
+    pub wp_white: f64,
+    /// Empty on a mate or a stalemate.
+    pub best_move_uci: String,
+    pub best_move_san: String,
+    pub depth: u32,
+    /// The last move, classed as a review would class it; None without moves.
+    pub played: Option<MoveAnalysis>,
+}
+
+/// The position after `moves` (UCI) from `start_fen`. Only the last three positions are searched:
+/// the last move reads the two around it, and Miss the move before. The requests are those of a
+/// game analysis, so the positions of a reviewed game come from the cache.
+pub fn explore(
+    start_fen: &str,
+    moves: &[String],
+    real_elo: ByColor<Option<i64>>,
+    book: &Book,
+    pool: &mut Pool,
+    depth: u32,
+    model: &Model,
+) -> Result<Explored, String> {
+    let game = game_from_moves(start_fen, moves, book)?;
+    let ucis = game_ucis(&game);
+    let first = game.plies.len().saturating_sub(2);
+    let evals = pool.search_all(&requests(&game, &ucis, depth)[first..], &mut |_, _, _| {})?;
+    let (mut played, mut carry) = (None, Carry::default());
+    for (i, pair) in (first..).zip(evals.windows(2)) {
+        let (analysis, next) = classify_ply(&game, i, &pair[0], &pair[1], carry, real_elo, model)?;
+        (played, carry) = (Some(analysis), next);
+    }
+    let mut position = game.start.clone();
+    if let Some(ply) = game.plies.last() {
+        position = ply.before.clone();
+        position.play_unchecked(ply.played);
+    }
+    let Some(line) = evals.last().and_then(|lines| lines.first()) else {
+        return Err(format!(
+            "no lines in the engine answer: {}",
+            fen_of(&position)
+        ));
+    };
+    let turn = position.turn();
+    let best = line
+        .pv
+        .first()
+        .and_then(|uci| uci.parse::<UciMove>().ok())
+        .and_then(|uci| uci.to_move(&position).ok());
+    Ok(Explored {
+        eval_white_cp: score_to_cp(line.score, turn, Color::White),
+        wp_white: py_round(score_to_wp(line.score, turn, Color::White, WP_K), 4),
+        best_move_uci: best.map_or_else(String::new, |m| {
+            m.to_uci(CastlingMode::Standard).to_string()
+        }),
+        best_move_san: best.map_or_else(String::new, |m| {
+            SanPlus::from_move(position.clone(), m).to_string()
+        }),
+        depth,
+        played,
+    })
 }

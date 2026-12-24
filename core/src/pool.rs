@@ -6,6 +6,10 @@ use std::thread;
 
 use crate::cache::{Cache, cache_key};
 use crate::engine::{Engine, EngineRequest, Line};
+use crate::uci::{EngineIo, UciEngine};
+
+/// The error of a search_all that `set_cancel` stopped.
+pub const CANCELLED: &str = "cancelled";
 
 /// One finished search: engine index, request index, the answer, the engine's infos.
 type Done = (
@@ -20,6 +24,26 @@ pub struct Pool {
     /// The cache and the engine id its keys carry.
     cache: Option<(Cache, String)>,
     cache_error: Option<String>,
+    cancel: Option<Box<dyn Fn() -> bool + Send>>,
+}
+
+/// `n` Stockfish engines, each on the line pair that `open` makes, in a pool, and the name the
+/// first one gives itself.
+pub fn start_pool<I: EngineIo + 'static>(
+    n: usize,
+    hash_mb: u32,
+    mut open: impl FnMut() -> Result<I, String>,
+) -> Result<(Pool, String), String> {
+    let mut engines: Vec<Box<dyn Engine + Send>> = Vec::new();
+    let mut name = String::new();
+    for _ in 0..n {
+        let engine = UciEngine::start(open()?, hash_mb)?;
+        if name.is_empty() {
+            name = engine.id_name().to_string();
+        }
+        engines.push(Box::new(engine));
+    }
+    Ok((Pool::new(engines)?, name))
 }
 
 /// The first cache error turns the cache off; the pool goes on with searches.
@@ -39,7 +63,24 @@ impl Pool {
             engines,
             cache: None,
             cache_error: None,
+            cancel: None,
         })
+    }
+
+    /// No engine, only the cache, for a saved review: a position it does not hold is an error.
+    pub fn cache_only(cache: Cache, engine_id: String) -> Pool {
+        Pool {
+            engines: Vec::new(),
+            cache: Some((cache, engine_id)),
+            cache_error: None,
+            cancel: None,
+        }
+    }
+
+    /// `cancelled` is asked before each search is handed out. Once it says yes, `search_all`
+    /// waits for the searches in flight, stores them and returns `CANCELLED`.
+    pub fn set_cancel(&mut self, cancelled: Option<Box<dyn Fn() -> bool + Send>>) {
+        self.cancel = cancelled;
     }
 
     /// With a cache, `search_all` reads it before searching and stores every new answer. A
@@ -79,8 +120,8 @@ impl Pool {
     /// Answers in request order. Requests go to free engines in order; `on_done(i, lines, infos)`
     /// runs on the caller's thread as each answer arrives. The first error stops the handing
     /// out, waits for the searches in flight and is returned.
-    // shortcut: no time limit on a search, so an engine that never answers blocks this call;
-    // add a limit or a cancel when the app has one (the shell, the rest of phase 4).
+    // shortcut: a cancel waits for the searches in flight, and an engine that never answers still
+    // blocks this call; send UCI stop (and keep the cut answers out of the cache) if that bothers.
     #[allow(clippy::type_complexity)] // on_done has the type the brief gives
     pub fn search_all(
         &mut self,
@@ -105,6 +146,17 @@ impl Pool {
                         break;
                     }
                 }
+            }
+        }
+        // Before any new answer pushes old positions out: those of this game go last.
+        if let (Some((cache, _)), Some(keys)) = (&mut self.cache, &keys) {
+            let found: Vec<String> = keys
+                .iter()
+                .zip(&answers)
+                .filter_map(|(key, answer)| answer.as_ref().map(|_| key.clone()))
+                .collect();
+            if let Err(message) = cache.touch(&found) {
+                turn_off(&mut self.cache, &mut self.cache_error, message);
             }
         }
         // The requests the cache did not answer, in game order.
@@ -153,6 +205,10 @@ impl Pool {
                     let Some(engine) = free.pop_front() else {
                         break;
                     };
+                    if self.cancel.as_ref().is_some_and(|cancelled| cancelled()) {
+                        error = Some(CANCELLED.to_string());
+                        break;
+                    }
                     // An engine thread ends only after its own failed search, so a free one is alive.
                     work[engine]
                         .send(pending[next])

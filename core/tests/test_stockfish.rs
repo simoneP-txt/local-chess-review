@@ -12,11 +12,11 @@ use review_core::analysis::{game_ucis, requests};
 use review_core::cache::Cache;
 use review_core::engine::{Engine, EngineRequest};
 use review_core::game::read_game;
-use review_core::live::{Event, Variant, analyze_game};
+use review_core::live::{Event, Variant, analyze_game, explore};
 use review_core::openings::Book;
-use review_core::pool::Pool;
+use review_core::pool::{Pool, start_pool};
 use review_core::process::ProcessIo;
-use review_core::uci::{EngineIo, UciEngine};
+use review_core::uci::{BUNDLED_ENGINE_ID, EngineIo, HASH_MB, UciEngine};
 use serde_json::Value;
 
 /// The first 12 plies of the Opera Game (Morphy, Paris 1858), public domain.
@@ -197,4 +197,34 @@ fn test_cached_answers_equal_fresh_searches() {
         |all: Vec<Vec<Value>>| -> Vec<Vec<Value>> { all.into_iter().map(without_times).collect() };
     assert_eq!(strip(from_cache), strip(fresh));
     remove();
+}
+
+#[test]
+fn test_the_bundled_engine_id_is_the_real_one() {
+    if stockfish().is_none() {
+        return;
+    }
+    let exe = engine_dir().join(format!("stockfish{}", std::env::consts::EXE_SUFFIX));
+    let (mut pool, name) = start_pool(1, HASH_MB, || ProcessIo::spawn(&exe)).unwrap();
+    assert_eq!(format!("{name} hash {HASH_MB}"), BUNDLED_ENGINE_ID);
+    // and what explore reads from the real engine: a mate on the board and a stalemate
+    let book = Book::load();
+    let mut eval = |fen: &str| {
+        let elo = review_core::ByColor {
+            white: None,
+            black: None,
+        };
+        explore(fen, &[], elo, &book, &mut pool, 12, &Model::default()).unwrap()
+    };
+    let mated = eval("rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3");
+    assert_eq!((mated.eval_white_cp, mated.wp_white), (-10000, 0.0));
+    assert_eq!(mated.best_move_uci, "");
+    let stale = eval("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1");
+    assert_eq!((stale.eval_white_cp, stale.wp_white), (0, 0.5));
+    // the highest clocks the core lets through do not end the engine (backlog B7)
+    assert_ne!(
+        eval("4k3/8/8/8/8/8/4P3/4K3 w - - 32767 100000").best_move_uci,
+        ""
+    );
+    assert_eq!(pool.len(), 1);
 }
