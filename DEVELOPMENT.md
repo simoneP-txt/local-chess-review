@@ -76,8 +76,8 @@ The Windows build of the app, the tests and the `analyze` command look for it th
 
 ### 3. Lichess puzzle database
 
-Generates `engine/puzzles.db` (~18 MiB, at most 5000 puzzles per 100-point
-rating band), the puzzles of the loading screen. The build of the app needs it:
+Generates `engine/puzzles.db` (~19 MiB, at most 5000 puzzles per 100-point
+rating band), the puzzles of the app. The build needs it:
 
 ```powershell
 python scripts\download_puzzles.py
@@ -153,7 +153,7 @@ which is not tracked.
   `result["opening"]` through `analyze_pgn` with a scripted engine. Needs no
   engine; always runs.
 - `test_puzzles_db.py` — `engine/puzzles.db`, opened read only: columns, at
-  least one row, 2 or 4 plies, ratings in 400-2800, legal solutions (the
+  least one row, an even number of plies, ratings in 400-2800, legal solutions (the
   slowest test; skipped without the file). `trim_puzzles.trim` on a
   temporary DB, and `download_puzzles.stream_csv` and `main` on a fake
   download (a failed one keeps the old DB), always run.
@@ -218,9 +218,9 @@ app/
 ├── package.json, package-lock.json  # the Tauri command line (npm ci)
 ├── notices.txt             # the credits written by hand, first part of ui/licenses.txt
 ├── ui/                     # the pages, served as they are
-│   ├── index.html          # list: account, months, games, engine panel, free board button, credits
+│   ├── index.html          # list: account, months, games, engine panel, free board and puzzles buttons, credits
 │   ├── licenses.txt        # written by scripts/licenses.py
-│   ├── review.html         # loading, summary, move by move, explorer, free board
+│   ├── review.html         # loading, puzzles, summary, move by move, explorer, free board
 │   ├── css/style.css
 │   ├── js/
 │   │   ├── core.js         # invoke(), error texts, back button, names and flags
@@ -256,6 +256,11 @@ app/
   list, cancels the running one. If the cache fails the review still ends, and the page says it was not saved.
 - `explore(startFen, moves, ratings, depth)` gives the last tried move the class it would have in the game. The
   explorer has its own depth (`explore_depth`). The free board is the same page with a composed position and no game.
+- `puzzle()` gives a puzzle never seen, rated from 200 points below the player's puzzle Elo to 100 above, or nothing until
+  `start_puzzles(elo)` sets the first level. `save_puzzle(id, result)` moves the Elo (`core/src/puzzle_elo.rs`): Glicko-1
+  against the rating of the puzzle, with up to double the points for speed, a share of the loss given back for the moves
+  that were right, and at most 40 points a puzzle. The page calls it once per puzzle, at the first of: solved, a wrong
+  move, a hint. The same card is on the loading screen and, alone, behind the "Puzzles" button of the list.
 - Windows never shows the phone layout (`minWidth` in `tauri.conf.json`); a phone stays upright, a tablet can turn
   (`MainActivity.kt`). While the engines search, the loading screen must not animate: on a phone the drawing takes
   cores from them.
@@ -267,7 +272,7 @@ app/
 | | Windows | Android |
 | --- | --- | --- |
 | Folder | `%LOCALAPPDATA%\org.localchessreview.chessreview` | the private folder of the app, left out of the system backup |
-| `library.db` | games, months, players, accounts, settings, saved positions | same |
+| `library.db` | games, months, players, accounts, settings, saved positions, puzzle history | same |
 | `cache.db` | engine answers and the list of analyzed games | same |
 | Stockfish, puzzles | files next to the app | inside the APK |
 
@@ -580,9 +585,10 @@ local-chess-review/
 │   │   ├── dates.rs        # Month, UTC dates
 │   │   ├── sites.rs        # the way to the game sites: one request at a time, rest after a 429
 │   │   ├── sites/          # chesscom.rs, lichess.rs (rating conversion included), online.rs (HTTP)
-│   │   ├── library.rs      # Library: games, months, players, settings, saved positions, in SQLite
+│   │   ├── library.rs      # Library: games, months, players, settings, saved positions, puzzle history, in SQLite
 │   │   ├── archive.rs      # a month of an account: what to ask the site, what to keep
-│   │   ├── puzzles.rs      # a random puzzle of a rating band
+│   │   ├── puzzle_elo.rs   # the player's Elo on the puzzles: the points of each one
+│   │   ├── puzzles.rs      # a random puzzle near an Elo
 │   │   ├── bin/analyze.rs  # the analyze command
 │   │   └── bin/replay.rs   # the replay command (compares two sets of analyses)
 │   └── tests/
@@ -597,7 +603,8 @@ local-chess-review/
 │       ├── test_pool.rs    # Pool, variants, the plies and their order
 │       ├── test_cache.rs   # Cache: keys, limit, files it refuses
 │       ├── test_sites.rs   # both sites on invented answers, the months, the library behind them
-│       ├── test_library.rs # Library: migrations, games, settings, saved positions
+│       ├── test_library.rs # Library: migrations, games, settings, saved positions, puzzle history
+│       ├── test_puzzle_elo.rs # the points: difficulty, speed, right moves, limits
 │       ├── test_puzzles.rs # Puzzles on a small database
 │       ├── test_stockfish.rs # the real engine; skipped without engine/stockfish.exe
 │       └── data/           # mini.pgn + its engine answers and analysis: an invented game

@@ -39,6 +39,8 @@ pub fn run() {
             review::cancel_analysis,
             review::explore,
             review::puzzle,
+            review::start_puzzles,
+            review::save_puzzle,
             quit,
         ])
         .run(tauri::generate_context!())

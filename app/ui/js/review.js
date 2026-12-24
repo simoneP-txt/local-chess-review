@@ -10,6 +10,7 @@
 
 // {id, account, depth?} from the list: with a depth the game is analyzed, without the saved review opens.
 // {board: true} is the free board: a position composed here, then explored as a game without moves.
+// {puzzles: true} is the puzzle card alone.
 const review = JSON.parse(sessionStorage.getItem("review"));
 
 let board = null;
@@ -31,13 +32,16 @@ let tried = [];
 let exploreTurn = 0;             // the number of the last question: an older answer is dropped
 let settings = { explore_depth: 15 };  // replaced by what `settings` answers
 
-/* Mini-puzzle state on the loading screen */
+/* Puzzle card state */
 let puzzleBoard = null;
 let puzzleChess = null;
-let puzzleData = null;           // {id, fen, moves: [], rating, themes}
+let puzzleData = null;           // {id, fen, moves: [], rating, themes, elo}
 let puzzleStep = 0;              // index in the moves sequence
-let puzzleSolved = false;
-let puzzleTimer = null;          // the pending setup or reply move
+let puzzleSolved = false;        // all the moves are on the board
+let puzzleDecided = false;       // won or lost: from here on it is practice
+let puzzleSeconds = 0;           // the player's thinking time before this turn
+let puzzleTurnStart = 0;
+let puzzleTimer = null;          // the pending setup, reply or solution move
 
 /* Classification labels: symbol stays language-independent, label is
    resolved via i18n at render time. */
@@ -86,26 +90,82 @@ function setLoadingStatus(msg) {
 }
 
 /* =============================================================
-   MINI PUZZLE (Lichess) during loading
-   - Loads one with the `puzzle` command
+   PUZZLES (Lichess), during the analysis or alone
+   - `puzzle` gives one near the player's Elo, `save_puzzle` moves the Elo
    - FEN: position BEFORE the opponent's "setup" move
    - moves[0] = setup (auto-play), then alternating: user, opponent, user...
    ============================================================= */
+function showPuzzleError(err) {
+  setPuzzleStatus(err.key === "error.puzzle_db"
+    ? t("puzzle.db_missing") : t("puzzle.error", { msg: errorText(err) }), "error");
+}
+
+function showPuzzleElo(elo, change) {
+  const el = document.getElementById("puzzle-elo");
+  const sign = change > 0 ? "+" : change < 0 ? "−" : "";
+  el.textContent = t("puzzle.elo", { elo }) + (change === undefined ? "" : ` (${sign}${Math.abs(change)})`);
+  el.className = { "+": "puzzle-status-ok", "−": "puzzle-status-error" }[sign] ?? "";
+}
+
 async function loadPuzzle() {
-  const difficulty = document.getElementById("puzzle-difficulty").value;
-  const metaEl = document.getElementById("puzzle-meta");
+  const newButton = document.getElementById("btn-puzzle-new");
+  newButton.disabled = true;
   setPuzzleStatus(t("puzzle.loading"), "info");
-  metaEl.textContent = "";
 
   try {
-    puzzleData = await invoke("puzzle", { difficulty });
+    const next = await invoke("puzzle");
+    // no Elo yet: the player chooses the level first
+    document.getElementById("puzzle-start").classList.toggle("d-none", next !== null);
+    document.getElementById("puzzle-play").classList.toggle("d-none", next === null);
+    if (next === null) return setPuzzleStatus("", "info");
+    puzzleData = next;
     puzzleStep = 0;
     puzzleSolved = false;
+    puzzleDecided = false;
+    puzzleSeconds = 0;
+    showPuzzleElo(next.elo);
+    document.getElementById("puzzle-meta").textContent = "";
+    document.getElementById("btn-puzzle-solution").classList.add("d-none");
     setupPuzzleBoard();
   } catch (err) {
-    setPuzzleStatus(err.key === "error.puzzle_db"
-      ? t("puzzle.db_missing") : t("puzzle.error", { msg: errorText(err) }), "error");
+    showPuzzleError(err);
+    newButton.disabled = false;
   }
+}
+
+async function startPuzzles(event) {
+  event.preventDefault();
+  try {
+    await invoke("start_puzzles", { elo: Number(document.getElementById("puzzle-level").value) });
+  } catch (err) {
+    return showPuzzleError(err);
+  }
+  loadPuzzle();
+}
+
+/* Solved, a wrong move or a hint: the first of them decides the puzzle and moves the Elo. */
+async function decidePuzzle() {
+  if (puzzleDecided) return;
+  puzzleDecided = true;
+  const { id, rating, themes } = puzzleData;
+  const moves = puzzleData.moves.length / 2;
+  const result = {
+    rating,
+    moves,
+    moves_right: puzzleSolved ? moves : (puzzleStep - 1) / 2,
+    seconds: puzzleSeconds + (performance.now() - puzzleTurnStart) / 1000,
+  };
+  // only now: the themes help
+  document.getElementById("puzzle-meta").textContent =
+    t("puzzle.meta", { rating, themes: themes.slice(0, 3).join(", ") || "—" });
+  document.getElementById("btn-puzzle-solution").classList.toggle("d-none", puzzleSolved);
+  try {
+    const { elo, change } = await invoke("save_puzzle", { id, result });
+    showPuzzleElo(elo, change);
+  } catch (err) {
+    showPuzzleError(err);
+  }
+  document.getElementById("btn-puzzle-new").disabled = false;  // the next one is chosen on the new Elo
 }
 
 function setupPuzzleBoard() {
@@ -143,15 +203,11 @@ function setupPuzzleBoard() {
   });
   installClickToMove("puzzle", "puzzle-board", () => puzzleChess, () => puzzleBoard, handlePuzzleDrop);
 
-  document.getElementById("puzzle-meta").textContent = t("puzzle.meta", {
-    rating: puzzleData.rating,
-    themes: puzzleData.themes.slice(0, 3).join(", ") || "—",
-  });
-
   // Auto-play setup move after a short pause.
   puzzleTimer = setTimeout(() => {
     puzzleChess.move(setupMove);
     puzzleStep = 1;
+    puzzleTurnStart = performance.now();
     puzzleBoard.position(puzzleChess.fen(), true);
     setPuzzleStatus(
       userColor === "white" ? t("puzzle.your_turn_white") : t("puzzle.your_turn_black"),
@@ -177,34 +233,63 @@ function handlePuzzleDrop(source, target) {
   if (!isExpected && !isMate) {
     puzzleChess.undo();
     setPuzzleStatus(t("puzzle.wrong"), "error");
+    decidePuzzle();
     return "snapback";
   }
 
   puzzleStep++;
-  setPuzzleStatus(t("puzzle.correct"), "ok");
+  clearPuzzleHint();
 
   // Unless it is mate, the opponent replies automatically if there are more moves in the sequence.
   if (!isMate && puzzleStep < puzzleData.moves.length) {
+    puzzleSeconds += (performance.now() - puzzleTurnStart) / 1000;
+    setPuzzleStatus(t("puzzle.correct"), "ok");
     puzzleTimer = setTimeout(() => {
-      const reply = puzzleData.moves[puzzleStep];
-      puzzleChess.move({
-        from: reply.slice(0, 2),
-        to: reply.slice(2, 4),
-        promotion: reply[4],
-      });
-      puzzleStep++;
-      puzzleBoard.position(puzzleChess.fen(), true);
-      if (puzzleStep >= puzzleData.moves.length) {
-        puzzleSolved = true;
-        setPuzzleStatus(t("puzzle.solved"), "ok");
-      } else {
-        setPuzzleStatus(t("puzzle.continue"), "info");
-      }
+      playPuzzleMove();
+      puzzleTurnStart = performance.now();
+      setPuzzleStatus(t("puzzle.continue"), "info");
     }, 600);
   } else {
     puzzleSolved = true;
-    setPuzzleStatus(t("puzzle.solved"), "ok");
+    setPuzzleStatus(t(puzzleDecided ? "puzzle.finished" : "puzzle.solved"), "ok");
+    document.getElementById("btn-puzzle-solution").classList.add("d-none");
+    decidePuzzle();
   }
+}
+
+/* Plays the next move of the sequence on the board. */
+function playPuzzleMove() {
+  const uci = puzzleData.moves[puzzleStep];
+  puzzleChess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
+  puzzleStep++;
+  puzzleBoard.position(puzzleChess.fen(), true);
+}
+
+function clearPuzzleHint() {
+  document.querySelector("#puzzle-board .hint-square")?.classList.remove("hint-square");
+}
+
+function showPuzzleHint() {
+  if (!puzzleData || puzzleSolved || puzzleStep % 2 === 0) return;  // even: the other side is to move
+  const square = puzzleData.moves[puzzleStep].slice(0, 2);
+  document.querySelector(`#puzzle-board [data-square="${square}"]`).classList.add("hint-square");
+  setPuzzleStatus(t("puzzle.hint", { square }), "info");
+  decidePuzzle();
+}
+
+function showPuzzleSolution() {
+  clearTimeout(puzzleTimer);  // a pending reply: it is the first move played here
+  puzzleSolved = true;        // the board takes no more moves
+  clickSelection.puzzle = null;
+  clearClickSelection("puzzle-board");
+  clearPuzzleHint();
+  document.getElementById("btn-puzzle-solution").classList.add("d-none");
+  setPuzzleStatus(t("puzzle.solution"), "info");
+  const next = () => {
+    playPuzzleMove();
+    if (puzzleStep < puzzleData.moves.length) puzzleTimer = setTimeout(next, 900);
+  };
+  next();
 }
 
 function setPuzzleStatus(msg, kind) {
@@ -218,18 +303,16 @@ function setPuzzleStatus(msg, kind) {
 }
 
 function bindPuzzleControls() {
-  document.getElementById("puzzle-difficulty").addEventListener("change", loadPuzzle);
+  document.getElementById("puzzle-start").addEventListener("submit", startPuzzles);
   document.getElementById("btn-puzzle-new").addEventListener("click", loadPuzzle);
   window.addEventListener("resize", () => {
     clickSelection.puzzle = null;  // resize() redraws the squares without the selection highlight
+    const hinted = document.querySelector("#puzzle-board .hint-square")?.dataset.square;
     if (puzzleBoard) puzzleBoard.resize();
+    document.querySelector(`#puzzle-board [data-square="${hinted}"]`)?.classList.add("hint-square");
   });
-  document.getElementById("btn-puzzle-hint").addEventListener("click", () => {
-    if (!puzzleData || puzzleSolved) return;
-    if (puzzleStep >= puzzleData.moves.length) return;
-    const next = puzzleData.moves[puzzleStep];
-    setPuzzleStatus(t("puzzle.hint", { square: next.slice(0, 2) }), "info");
-  });
+  document.getElementById("btn-puzzle-hint").addEventListener("click", showPuzzleHint);
+  document.getElementById("btn-puzzle-solution").addEventListener("click", showPuzzleSolution);
 }
 
 /* ---------- bootstrap ---------- */
@@ -241,6 +324,12 @@ async function init() {
   onBackButton(goBack);
   bindExplorer();
   if (review.board) return openFreeBoard();
+  if (review.puzzles) {
+    document.getElementById("loading").classList.add("only-puzzles");
+    document.querySelector(".puzzle-card h6").dataset.i18n = "puzzle.btn";  // applied when the page is ready
+    bindPuzzleControls();
+    return loadPuzzle();
+  }
   if (review.depth) {
     // The puzzle starts first, so it stays playable if the game or the analysis fails.
     bindPuzzleControls();

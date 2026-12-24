@@ -5,6 +5,7 @@ use review_core::dates::Month;
 use review_core::library::{
     Library, MonthState, Player, SavedPosition, Side, Site, SiteGame, Winner,
 };
+use review_core::puzzle_elo::{PuzzleElo, PuzzleResult};
 use rusqlite::Connection;
 
 fn library(name: &str) -> Library {
@@ -88,7 +89,7 @@ fn test_new_library_has_the_schema() {
     let version: i64 = conn
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(version, 2);
+    assert_eq!(version, 3);
     for table in [
         "games",
         "months",
@@ -96,6 +97,7 @@ fn test_new_library_has_the_schema() {
         "accounts",
         "settings",
         "positions",
+        "puzzle_history",
     ] {
         conn.prepare(&format!("SELECT * FROM {table}")).unwrap();
     }
@@ -360,10 +362,10 @@ fn test_an_archive_without_positions_gets_them() {
     let mut lib = Library::open(&path).unwrap();
     save(&mut lib, "alpha", &[game("g1", "alpha", "beta", 10)]);
     drop(lib);
-    // as the version before wrote it
+    // as the first version wrote it
     Connection::open(&path)
         .unwrap()
-        .execute_batch("DROP TABLE IF EXISTS positions; PRAGMA user_version = 1")
+        .execute_batch("DROP TABLE positions; DROP TABLE puzzle_history; PRAGMA user_version = 1")
         .unwrap();
     let mut lib = Library::open(&path).unwrap();
     assert!(lib.positions().unwrap().is_empty());
@@ -371,4 +373,48 @@ fn test_an_archive_without_positions_gets_them() {
         .unwrap();
     assert_eq!(lib.positions().unwrap().len(), 1);
     assert_eq!(ids(&lib, "alpha"), ["g1"]);
+}
+
+#[test]
+fn test_puzzle_history() {
+    let path = temp_db("puzzle-history");
+    let mut lib = Library::open(&path).unwrap();
+    let result = |moves_right| PuzzleResult {
+        rating: 1250,
+        moves: 2,
+        moves_right,
+        seconds: 30.5,
+    };
+    assert_eq!(lib.puzzle_elo().unwrap(), None);
+    assert!(lib.seen_puzzles().unwrap().is_empty());
+    assert!(lib.save_puzzle("a", &result(2), 10).is_err());
+
+    let day = 86_400;
+    lib.start_puzzles(1200.0, 0).unwrap();
+    let start = PuzzleElo::start(1200.0);
+    assert_eq!(lib.puzzle_elo().unwrap(), Some(start));
+    let first = start.after(&result(2), 1.0);
+    assert_eq!(
+        lib.save_puzzle("a", &result(2), day).unwrap(),
+        (start, first)
+    );
+    let second = first.after(&result(1), 2.0);
+    assert_eq!(
+        lib.save_puzzle("b", &result(1), 3 * day).unwrap(),
+        (first, second)
+    );
+
+    drop(lib);
+    let lib = Library::open(&path).unwrap();
+    assert_eq!(lib.puzzle_elo().unwrap(), Some(second));
+    assert_eq!(lib.seen_puzzles().unwrap(), ["a", "b"]);
+    let row: (i64, i64, i64, i64, f64) = Connection::open(&path)
+        .unwrap()
+        .query_row(
+            "SELECT at, rating, moves, moves_right, seconds FROM puzzle_history WHERE puzzle = 'b'",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+        )
+        .unwrap();
+    assert_eq!(row, (3 * day, 1250, 2, 1, 30.5));
 }

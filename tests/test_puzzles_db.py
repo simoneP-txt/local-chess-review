@@ -55,7 +55,7 @@ def test_puzzles_db_has_the_columns_lengths_ratings_and_legal_solutions():
         assert conn.execute("SELECT COUNT(*) FROM puzzles").fetchone()[0] > 0
         for puzzle_id, fen, moves, rating in conn.execute("SELECT id, fen, moves, rating FROM puzzles"):
             plies = moves.split()
-            assert len(plies) in (2, 4), puzzle_id
+            assert len(plies) >= 2 and len(plies) % 2 == 0, puzzle_id
             assert 400 <= rating <= 2800, puzzle_id
             board = chess.Board(fen)
             for uci in plies:
@@ -101,6 +101,14 @@ def test_download_without_puzzles_keeps_the_old_db(monkeypatch, puzzle_ids):
         download_puzzles.main()
     assert exit_info.value.code == 1
     assert puzzle_ids() == ["old"]
+
+
+def test_download_keeps_every_length_that_ends_with_a_move_of_the_player(monkeypatch, puzzle_ids):
+    row = "{},4k3/8/8/8/8/8/4P3/4K3 w - - 0 1,{},1500,75,95,500,mate,url,{}"
+    rows = [row.format(f"p{n}", " ".join(["e2e4"] * n), chr(10)) for n in (1, 2, 3, 4, 6, 10)]
+    fake_download(monkeypatch, [HEADER + "".join(rows).encode()])
+    download_puzzles.main()
+    assert set(puzzle_ids()) == {"p2", "p4", "p6", "p10"}
 
 
 def test_download_replaces_the_old_db(monkeypatch, puzzle_ids):

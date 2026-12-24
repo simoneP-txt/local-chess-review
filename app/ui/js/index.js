@@ -148,6 +148,11 @@ document.getElementById("btn-free-board").addEventListener("click", () => {
   window.location.href = "review.html";
 });
 
+document.getElementById("btn-puzzles").addEventListener("click", () => {
+  sessionStorage.setItem("review", JSON.stringify({ puzzles: true }));
+  window.location.href = "review.html";
+});
+
 // Android only: the back button of the phone. It closes the dialog or the menu, else the app.
 onBackButton(() => {
   const dialog = document.querySelector("dialog[open]");

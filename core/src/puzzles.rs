@@ -1,7 +1,7 @@
-//! A random Lichess puzzle of a rating band, from the database of scripts/download_puzzles.py.
+//! A random Lichess puzzle near an Elo, from the database of scripts/download_puzzles.py.
 use std::path::Path;
 
-use rusqlite::{Connection, MAIN_DB, OpenFlags, params};
+use rusqlite::{Connection, MAIN_DB, OpenFlags, OptionalExtension, params};
 use serde::Serialize;
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -12,18 +12,6 @@ pub struct Puzzle {
     pub moves: Vec<String>,
     pub rating: i64,
     pub themes: Vec<String>,
-}
-
-/// The lowest and the highest rating of a difficulty; an unknown one is "easy".
-pub fn band(difficulty: &str) -> (i64, i64) {
-    match difficulty {
-        "beginner" => (400, 799),
-        "intermediate" => (1200, 1599),
-        "advanced" => (1600, 1999),
-        "expert" => (2000, 2399),
-        "master" => (2400, 2800),
-        _ => (800, 1199),
-    }
 }
 
 pub struct Puzzles {
@@ -46,15 +34,27 @@ impl Puzzles {
         Ok(Puzzles { conn })
     }
 
-    pub fn random(&self, difficulty: &str) -> Result<Puzzle, String> {
-        let (low, high) = band(difficulty);
+    /// A puzzle rated from 200 points below the Elo to 100 above, one never seen as long as there is
+    /// one. Past the ends of the database, the 100 points nearest to the Elo.
+    pub fn near(&self, elo: f64, seen: &[String]) -> Result<Puzzle, String> {
+        let low = (elo - 200.0).clamp(400.0, 2700.0);
+        let high = (elo + 100.0).clamp(500.0, 2800.0);
+        match self.pick(low, high, seen)? {
+            Some(puzzle) => Ok(puzzle),
+            None => self
+                .pick(low, high, &[])?
+                .ok_or_else(|| format!("no puzzle from {low} to {high}")),
+        }
+    }
+
+    fn pick(&self, low: f64, high: f64, seen: &[String]) -> Result<Option<Puzzle>, String> {
         let words = |text: String| text.split_whitespace().map(str::to_string).collect();
         self.conn
             .query_row(
-                "SELECT id, fen, moves, rating, coalesce(themes, '') FROM puzzles \
-                 WHERE rating BETWEEN ?1 AND ?2 LIMIT 1 OFFSET (SELECT \
-                 abs(random() % max(count(*), 1)) FROM puzzles WHERE rating BETWEEN ?1 AND ?2)",
-                params![low, high],
+                "SELECT id, fen, moves, rating, coalesce(themes, '') FROM puzzles WHERE id = \
+                 (SELECT id FROM puzzles WHERE rating BETWEEN ?1 AND ?2 \
+                 AND id NOT IN (SELECT value FROM json_each(?3)) ORDER BY random() LIMIT 1)",
+                params![low, high, serde_json::json!(seen).to_string()],
                 |row| {
                     Ok(Puzzle {
                         id: row.get(0)?,
@@ -65,6 +65,7 @@ impl Puzzles {
                     })
                 },
             )
+            .optional()
             .map_err(|e| e.to_string())
     }
 }

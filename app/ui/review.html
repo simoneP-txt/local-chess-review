@@ -53,26 +53,41 @@
     <div class="puzzle-card mt-4">
       <div class="d-flex flex-wrap gap-2 align-items-center justify-content-between mb-2">
         <h6 class="mb-0" data-i18n="puzzle.title">🧩 Allenati con un puzzle mentre aspetti</h6>
-        <select id="puzzle-difficulty" class="form-select form-select-sm" style="width: auto;">
-          <option value="beginner" data-i18n="puzzle.diff_beginner">Principiante (400-800)</option>
-          <option value="easy" data-i18n="puzzle.diff_easy">Facile (800-1200)</option>
-          <option value="intermediate" selected data-i18n="puzzle.diff_intermediate">Intermedio (1200-1600)</option>
-          <option value="advanced" data-i18n="puzzle.diff_advanced">Avanzato (1600-2000)</option>
-          <option value="expert" data-i18n="puzzle.diff_expert">Esperto (2000-2400)</option>
-          <option value="master" data-i18n="puzzle.diff_master">Maestro (2400-2800)</option>
-        </select>
+        <span id="puzzle-elo"></span>
       </div>
 
       <p id="puzzle-status" class="text-center small mb-1"></p>
-      <p id="puzzle-meta"   class="text-center small mb-2"></p>
 
-      <div id="puzzle-board-wrapper" style="max-width: min(380px, 100vh - 1rem); margin: 0 auto;">
-        <div id="puzzle-board"></div>
-      </div>
+      <!-- Only before the first puzzle. -->
+      <form id="puzzle-start" class="d-none">
+        <label for="puzzle-level" class="form-label small" data-i18n="puzzle.start">Da che livello vuoi partire? Poi l'Elo si regola da solo.</label>
+        <div class="d-flex gap-2">
+          <select id="puzzle-level" class="form-select">
+            <option value="400" data-i18n="puzzle.level_beginner">Principiante (400)</option>
+            <option value="800" data-i18n="puzzle.level_easy">Facile (800)</option>
+            <option value="1200" selected data-i18n="puzzle.level_intermediate">Intermedio (1200)</option>
+            <option value="1600" data-i18n="puzzle.level_advanced">Avanzato (1600)</option>
+            <option value="2000" data-i18n="puzzle.level_expert">Esperto (2000)</option>
+            <option value="2400" data-i18n="puzzle.level_master">Maestro (2400)</option>
+          </select>
+          <button class="btn btn-primary" data-i18n="puzzle.btn_start">Inizia</button>
+        </div>
+      </form>
 
-      <div class="text-center mt-2">
-        <button id="btn-puzzle-new"  class="btn btn-sm btn-outline-light"   data-i18n="puzzle.btn_new">⟳ Nuovo</button>
-        <button id="btn-puzzle-hint" class="btn btn-sm btn-outline-warning ms-1" data-i18n="puzzle.btn_hint">💡 Suggerimento</button>
+      <div id="puzzle-play">
+        <div id="puzzle-board-wrapper" style="max-width: min(380px, 100vh - 1rem); margin: 0 auto;">
+          <div id="puzzle-board"></div>
+        </div>
+
+        <div class="d-flex flex-wrap justify-content-center gap-1 mt-2">
+          <button id="btn-puzzle-new"  class="btn btn-sm btn-outline-light" disabled data-i18n="puzzle.btn_new">⟳ Nuovo</button>
+          <button id="btn-puzzle-hint" class="btn btn-sm btn-outline-warning" data-i18n="puzzle.btn_hint">💡 Suggerimento</button>
+        </div>
+        <!-- In a row of its own: beside the hint it would move the button under the finger. -->
+        <div class="text-center mt-1">
+          <button id="btn-puzzle-solution" class="btn btn-sm btn-outline-light d-none" data-i18n="puzzle.btn_solution">Mostra soluzione</button>
+        </div>
+        <p id="puzzle-meta" class="text-center small mt-2 mb-0"></p>
       </div>
     </div>
   </div>

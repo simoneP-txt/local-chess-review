@@ -287,7 +287,7 @@ body {
 }
 
 /* ============================================================
-   Puzzle card during analysis loading
+   Puzzle card, during the analysis or alone
    ============================================================ */
 .puzzle-card {
   max-width: 460px;
@@ -298,7 +298,10 @@ body {
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
 }
 .puzzle-card h6 { color: #e8e6e3; font-weight: 600; }
-#puzzle-status { font-weight: 600; }
+#puzzle-status, #puzzle-elo { font-weight: 600; }
+/* Wide enough for the points too: moving to a line of their own they would push the board down. */
+#puzzle-elo { min-width: 7.5em; margin-left: auto; text-align: right; font-variant-numeric: tabular-nums; }
+#puzzle-start label { color: #c9c5bf; }
 #puzzle-meta   { color: #c9c5bf; opacity: 0.85; }
 .puzzle-status-ok    { color: #95c771; }
 .puzzle-status-error { color: #e58a3a; }
@@ -329,6 +332,8 @@ body {
 #loading-progress-bar { transition: none; }
 /* A saved review has nothing to wait for: only the status row, for an error. */
 #loading.reopening > :not(#loading-row) { display: none; }
+/* Puzzles from the list: no analysis to wait for. */
+#loading.only-puzzles > :not(.puzzle-card) { display: none; }
 .review-ready {
   display: inline-flex;
   align-items: center;
@@ -528,6 +533,8 @@ body {
    Click-to-move selection + legal move markers
    (applies to both the main board and the puzzle board)
    ============================================================ */
+#puzzle-board .hint-square { box-shadow: inset 0 0 0 100vmax rgba(47, 128, 237, 0.6); }
+
 #board .selected-square,
 #puzzle-board .selected-square {
   box-shadow: inset 0 0 0 100vmax rgba(255, 213, 0, 0.55);

@@ -9,7 +9,7 @@ ones. This guarantees variety across all difficulties without having to
 re-download the Lichess CSV.
 
 download_puzzles.py already keeps at most 5000 puzzles per band
-(MAX_PER_RATING_BAND), so on its DB (~18 MiB) 5000 or more removes nothing.
+(MAX_PER_RATING_BAND), so on its DB (~19 MiB) 5000 or more removes nothing.
 
 Usage:
   python scripts/trim_puzzles.py                       # default: 5000 per band

@@ -17,6 +17,7 @@ use review_core::openings::Book;
 use review_core::pool::{CANCELLED, OLD_CPU, Pool, start_pool};
 #[cfg(not(target_os = "android"))]
 use review_core::process::ProcessIo;
+use review_core::puzzle_elo::PuzzleResult;
 use review_core::puzzles::{Puzzle, Puzzles};
 use review_core::uci::{BUNDLED_ENGINE_ID, HASH_MB};
 use serde::{Deserialize, Serialize};
@@ -25,7 +26,7 @@ use tauri::State;
 use tauri::ipc::Channel;
 
 use crate::error::AppError;
-use crate::games::{blocking, open_library, stored_game};
+use crate::games::{blocking, now, open_library, stored_game};
 
 const DEPTH_MIN: u32 = 10;
 const DEPTH_MAX: u32 = 22;
@@ -174,6 +175,21 @@ fn engine_error(detail: String) -> AppError {
         OLD_CPU => AppError::new("error.old_cpu", json!({})),
         _ => AppError::new("error.engine", json!({ "detail": detail })),
     }
+}
+
+/// A puzzle to play and the player's Elo before it.
+#[derive(Serialize)]
+pub struct NextPuzzle {
+    #[serde(flatten)]
+    puzzle: Puzzle,
+    elo: i64,
+}
+
+/// The Elo after a puzzle, as the page shows it, and the difference with the one shown before.
+#[derive(Serialize)]
+pub struct PuzzlePoints {
+    elo: i64,
+    change: i64,
 }
 
 pub struct Reviews {
@@ -405,14 +421,41 @@ impl Reviews {
         .map_err(engine_error)
     }
 
-    fn puzzle(&self, difficulty: &str) -> Result<Puzzle, AppError> {
+    /// None until the player chooses the Elo to start from.
+    fn puzzle(&self) -> Result<Option<NextPuzzle>, AppError> {
+        let library = open_library(&self.library)?;
+        let Some(now) = library.puzzle_elo().map_err(AppError::storage)? else {
+            return Ok(None);
+        };
+        let seen = library.seen_puzzles().map_err(AppError::storage)?;
         #[cfg(target_os = "android")]
         let puzzles = Puzzles::from_bytes(PUZZLES);
         #[cfg(not(target_os = "android"))]
         let puzzles = Puzzles::open(&self.resources.join("engine").join("puzzles.db"));
         puzzles
-            .and_then(|puzzles| puzzles.random(difficulty))
+            .and_then(|puzzles| puzzles.near(now.elo, &seen))
+            .map(|puzzle| {
+                let elo = now.elo.round() as i64;
+                Some(NextPuzzle { puzzle, elo })
+            })
             .map_err(|_| AppError::new("error.puzzle_db", json!({})))
+    }
+
+    fn start_puzzles(&self, elo: i64) -> Result<(), AppError> {
+        open_library(&self.library)?
+            .start_puzzles(elo as f64, now())
+            .map_err(AppError::storage)
+    }
+
+    fn save_puzzle(&self, id: &str, result: &PuzzleResult) -> Result<PuzzlePoints, AppError> {
+        let (before, after) = open_library(&self.library)?
+            .save_puzzle(id, result, now())
+            .map_err(AppError::storage)?;
+        let elo = after.elo.round() as i64;
+        Ok(PuzzlePoints {
+            elo,
+            change: elo - before.elo.round() as i64,
+        })
     }
 }
 
@@ -491,12 +534,25 @@ pub async fn explore(
 }
 
 #[tauri::command]
-pub async fn puzzle(
-    reviews: State<'_, Arc<Reviews>>,
-    difficulty: String,
-) -> Result<Puzzle, AppError> {
+pub async fn puzzle(reviews: State<'_, Arc<Reviews>>) -> Result<Option<NextPuzzle>, AppError> {
     let reviews = reviews.inner().clone();
-    blocking(move || reviews.puzzle(&difficulty)).await
+    blocking(move || reviews.puzzle()).await
+}
+
+#[tauri::command]
+pub async fn start_puzzles(reviews: State<'_, Arc<Reviews>>, elo: i64) -> Result<(), AppError> {
+    let reviews = reviews.inner().clone();
+    blocking(move || reviews.start_puzzles(elo)).await
+}
+
+#[tauri::command]
+pub async fn save_puzzle(
+    reviews: State<'_, Arc<Reviews>>,
+    id: String,
+    result: PuzzleResult,
+) -> Result<PuzzlePoints, AppError> {
+    let reviews = reviews.inner().clone();
+    blocking(move || reviews.save_puzzle(&id, &result)).await
 }
 
 #[cfg(test)]
@@ -714,7 +770,38 @@ mod tests {
         let reviews = reviews("engineless", Path::new("nowhere"), &[PGN]);
         let result = reviews.analyze(reviews.stop(), 1, 15, &|_| {});
         assert_eq!(key(result), "error.engine");
-        assert_eq!(key(reviews.puzzle("easy")), "error.puzzle_db");
+    }
+
+    #[test]
+    fn test_a_puzzle_moves_the_elo() {
+        let nowhere = reviews("no puzzles", Path::new("nowhere"), &[]);
+        assert!(nowhere.puzzle().unwrap().is_none());
+        nowhere.start_puzzles(1200).unwrap();
+        assert_eq!(key(nowhere.puzzle()), "error.puzzle_db");
+
+        let Some(root) = project() else { return };
+        let reviews = reviews("puzzles", &root, &[]);
+        let result = |puzzle: &Puzzle, moves_right| PuzzleResult {
+            rating: puzzle.rating,
+            moves: 1,
+            moves_right,
+            seconds: 0.0,
+        };
+        reviews.start_puzzles(1200).unwrap();
+        let first = reviews.puzzle().unwrap().unwrap();
+        assert_eq!(first.elo, 1200);
+        assert!((1000..=1300).contains(&first.puzzle.rating));
+        let won = reviews
+            .save_puzzle(&first.puzzle.id, &result(&first.puzzle, 1))
+            .unwrap();
+        assert_eq!((won.elo, won.change), (1240, 40)); // the most a puzzle gives
+        let second = reviews.puzzle().unwrap().unwrap();
+        assert_eq!(second.elo, 1240);
+        let lost = reviews
+            .save_puzzle(&second.puzzle.id, &result(&second.puzzle, 0))
+            .unwrap();
+        assert!(lost.change < 0);
+        assert_eq!(lost.elo, 1240 + lost.change);
     }
 
     #[test]

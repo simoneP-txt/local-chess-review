@@ -4,8 +4,8 @@ Downloads and filters the public Lichess puzzle database into a local SQLite.
 Source: https://database.lichess.org/lichess_db_puzzle.csv.zst (~250 MB
 compressed, ~3 million puzzles). We decompress "on the fly" with zstandard
 so the full CSV never lives on disk. Filters:
-  - puzzles of 1 or 2 moves for the player (Moves contains 2 or 4 plies total,
-    because the first ply is the opponent's "setup" move)
+  - any number of moves for the player (Moves alternates, from the opponent's
+    "setup" move to the player's last one, so its plies are always even)
   - rating in [400, 2800]
   - popularity >= 80 and nbPlays >= 100 (puzzles well-validated by the community)
 
@@ -56,13 +56,9 @@ MAX_RATING = 2800
 MIN_POPULARITY = 80
 MIN_NB_PLAYS = 100
 
-# Length of Moves in plies. A "1-move" puzzle has 2 plies (setup + 1 solution).
-# A "2-move" one has 4. We keep only these two cases.
-ALLOWED_PLY_LENGTHS = {2, 4}
-
 # Per-rating-band cap: prevents the DB from growing to hundreds of MiB. With
 # 100-point bands between 400 and 2800 (24 bands) and 5000 puzzles per band,
-# the final DB is ~120k puzzles, ~18 MiB, with even distribution across
+# the final DB is ~120k puzzles, ~19 MiB, with even distribution across
 # difficulties. A player on "Expert" still finds plenty of puzzles like one
 # on "Easy". Set to None to disable any limit.
 BAND_SIZE = 100
@@ -192,7 +188,7 @@ def main():
 
         moves = row[idx["Moves"]].strip()
         ply_count = len(moves.split())
-        if ply_count not in ALLOWED_PLY_LENGTHS:
+        if ply_count < 2 or ply_count % 2:
             continue
 
         # Per-rating-band cap: as soon as a band is full, skip subsequent ones.

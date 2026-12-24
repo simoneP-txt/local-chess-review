@@ -37,7 +37,8 @@ there but no longer developed.
 - Gives you a free board to set up any position, explore it and save it.
 - Lists the games of any month, Lichess included.
 - Keeps games and reviews on the device: a finished review opens again at once.
-- Gives you a puzzle to solve while the analysis runs.
+- Gives you puzzles near your level, while the analysis runs or whenever you like,
+  with an Elo that follows your results.
 - Speaks Italian and English.
 
 On the phone, the summary and two of the moves:

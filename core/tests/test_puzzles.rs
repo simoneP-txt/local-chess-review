@@ -1,10 +1,10 @@
-//! puzzles: the rating bands and the files it refuses, on a temporary database.
+//! puzzles: which puzzle comes next and the files it refuses, on a temporary database.
 mod common;
 
 use std::path::PathBuf;
 
 use common::temp_db;
-use review_core::puzzles::{Puzzles, band};
+use review_core::puzzles::Puzzles;
 use rusqlite::Connection;
 
 /// A database of `scripts/download_puzzles.py` with one puzzle for each rating.
@@ -26,41 +26,51 @@ fn with_ratings(name: &str, ratings: &[i64]) -> PathBuf {
     path
 }
 
-#[test]
-fn test_puzzle_bands() {
-    let bands = [
-        ("beginner", 400, 799),
-        ("easy", 800, 1199),
-        ("intermediate", 1200, 1599),
-        ("advanced", 1600, 1999),
-        ("expert", 2000, 2399),
-        ("master", 2400, 2800),
-    ];
-    for (difficulty, low, high) in bands {
-        assert_eq!(band(difficulty), (low, high), "{difficulty}");
-    }
-    assert_eq!(band("no such band"), band("easy"));
+/// The ratings that come up for this Elo.
+fn ratings(puzzles: &Puzzles, elo: f64, seen: &[String]) -> Vec<i64> {
+    let mut found: Vec<i64> = (0..100)
+        .map(|_| puzzles.near(elo, seen).unwrap().rating)
+        .collect();
+    found.sort_unstable();
+    found.dedup();
+    found
+}
 
-    let edges: Vec<i64> = bands.iter().flat_map(|b| [b.1, b.2]).collect();
-    let path = with_ratings("bands", &edges);
+#[test]
+fn test_puzzles_are_near_the_elo() {
+    let path = with_ratings(
+        "near",
+        &[400, 500, 501, 999, 1000, 1200, 1300, 1301, 2699, 2700, 2800],
+    );
     let puzzles = Puzzles::open(&path).unwrap();
-    for (difficulty, low, high) in bands {
-        let mut seen: Vec<i64> = (0..64)
-            .map(|_| puzzles.random(difficulty).unwrap().rating)
-            .collect();
-        seen.sort_unstable();
-        seen.dedup();
-        assert_eq!(seen, [low, high], "{difficulty}");
-    }
-    let puzzle = puzzles.random("master").unwrap();
+    assert_eq!(ratings(&puzzles, 1200.0, &[]), [1000, 1200, 1300]);
+    // past the ends of the database
+    assert_eq!(ratings(&puzzles, 100.0, &[]), [400, 500]);
+    assert_eq!(ratings(&puzzles, 400.0, &[]), [400, 500]);
+    assert_eq!(ratings(&puzzles, 3500.0, &[]), [2700, 2800]);
+
+    let puzzle = puzzles.near(3500.0, &["p2700".to_string()]).unwrap();
+    assert_eq!(puzzle.id, "p2800");
     assert_eq!(puzzle.moves, ["e2e4", "e7e5"]);
     assert_eq!(puzzle.themes, ["short", "mate"]);
 }
 
 #[test]
-fn test_an_empty_band_is_an_error() {
+fn test_a_seen_puzzle_comes_back_only_when_there_is_no_other() {
+    let puzzles = Puzzles::open(&with_ratings("seen", &[1100, 1150, 1200])).unwrap();
+    let seen = |ids: &[&str]| ids.iter().map(|id| id.to_string()).collect::<Vec<_>>();
+    assert_eq!(
+        ratings(&puzzles, 1200.0, &seen(&["p1100", "p1200"])),
+        [1150]
+    );
+    let all = seen(&["p1100", "p1150", "p1200"]);
+    assert_eq!(ratings(&puzzles, 1200.0, &all), [1100, 1150, 1200]);
+}
+
+#[test]
+fn test_no_puzzle_near_the_elo_is_an_error() {
     let puzzles = Puzzles::open(&with_ratings("empty", &[900])).unwrap();
-    assert!(puzzles.random("master").is_err());
+    assert!(puzzles.near(2400.0, &[]).is_err());
 }
 
 #[test]
@@ -75,5 +85,5 @@ fn test_a_database_in_memory() {
     let path = with_ratings("memory", &[900]);
     let bytes: &'static [u8] = std::fs::read(path).unwrap().leak();
     let puzzles = Puzzles::from_bytes(bytes).unwrap();
-    assert_eq!(puzzles.random("easy").unwrap().id, "p900");
+    assert_eq!(puzzles.near(900.0, &[]).unwrap().id, "p900");
 }

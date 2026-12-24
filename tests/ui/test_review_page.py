@@ -64,7 +64,7 @@ def open_review(page, base_url, fake, game=GAME, depth=15, paused=False, **field
     answers = {
         "game": {**card(**{"white_country": "IT", "black_country": "FR", **fields}), "pgn": game},
         "analyze": analysis(game), "saved_review": {"depth": 15, "analysis": analysis(game)},
-        "puzzle": PUZZLE, "settings": SETTINGS, "recent_accounts": [],
+        "puzzle": PUZZLE, "save_puzzle": {"elo": 1213, "change": 13}, "settings": SETTINGS, "recent_accounts": [],
     }
     for command, answer in answers.items():
         fake.answers.setdefault(command, answer)

@@ -15,6 +15,7 @@ pub mod openings;
 pub mod pool;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub mod process;
+pub mod puzzle_elo;
 pub mod puzzles;
 pub mod py;
 pub mod record;

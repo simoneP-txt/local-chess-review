@@ -5,7 +5,7 @@ import re
 from tests.ui.conftest import AVATARS, HOLD, UI
 
 PUZZLE = {"id": "t1", "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
-          "moves": ["e2e4", "e7e5", "g1f3", "b8c6"], "rating": 1500, "themes": ["opening"]}
+          "moves": ["e2e4", "e7e5", "g1f3", "b8c6"], "rating": 1500, "themes": ["opening"], "elo": 1200}
 
 
 def open_review(page, base_url, fake):

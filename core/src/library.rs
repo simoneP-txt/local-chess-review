@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::ByColor;
 use crate::dates::Month;
+use crate::puzzle_elo::{PuzzleElo, PuzzleResult};
 use crate::sites::lichess::chesscom_rating;
 
 /// Step i brings the schema from version i to i + 1. Add steps, never edit one that shipped.
@@ -67,6 +68,20 @@ CREATE TABLE positions (
     fen TEXT NOT NULL,
     black_view INTEGER NOT NULL,
     created_at INTEGER NOT NULL
+);
+",
+    "
+-- a row for each puzzle, with the Elo after it; no puzzle: the player chose the Elo to start from
+CREATE TABLE puzzle_history (
+    id INTEGER PRIMARY KEY,
+    at INTEGER NOT NULL,
+    elo REAL NOT NULL,
+    doubt REAL NOT NULL,
+    puzzle TEXT,
+    rating INTEGER,
+    moves INTEGER,
+    moves_right INTEGER,
+    seconds REAL
 );
 ",
 ];
@@ -231,6 +246,20 @@ fn stored_game(row: &Row) -> rusqlite::Result<StoredGame> {
             pgn: row.get(15)?,
         },
     })
+}
+
+/// The player's Elo on the puzzles and when it was written: the last row.
+fn last_elo(conn: &Connection) -> Result<Option<(PuzzleElo, i64)>, String> {
+    conn.query_row(
+        "SELECT elo, doubt, at FROM puzzle_history ORDER BY id DESC LIMIT 1",
+        [],
+        |row| {
+            let (elo, doubt) = (row.get(0)?, row.get(1)?);
+            Ok((PuzzleElo { elo, doubt }, row.get(2)?))
+        },
+    )
+    .optional()
+    .map_err(db)
 }
 
 fn account_row(row: &Row) -> rusqlite::Result<Account> {
@@ -574,6 +603,67 @@ impl Library {
             .map_err(db)?;
         Ok(())
     }
+
+    /// None until the player chooses where to start.
+    pub fn puzzle_elo(&self) -> Result<Option<PuzzleElo>, String> {
+        Ok(last_elo(&self.conn)?.map(|(elo, _)| elo))
+    }
+
+    /// The ids of the puzzles already played.
+    pub fn seen_puzzles(&self) -> Result<Vec<String>, String> {
+        let mut query = self
+            .conn
+            .prepare("SELECT puzzle FROM puzzle_history WHERE puzzle IS NOT NULL ORDER BY id")
+            .map_err(db)?;
+        query
+            .query_map([], |row| row.get(0))
+            .and_then(Iterator::collect)
+            .map_err(db)
+    }
+
+    pub fn start_puzzles(&mut self, elo: f64, now: i64) -> Result<(), String> {
+        let start = PuzzleElo::start(elo);
+        self.conn
+            .execute(
+                "INSERT INTO puzzle_history (at, elo, doubt) VALUES (?1, ?2, ?3)",
+                params![now, start.elo, start.doubt],
+            )
+            .map_err(db)?;
+        Ok(())
+    }
+
+    /// Writes how a puzzle went and gives the Elo before and after it.
+    pub fn save_puzzle(
+        &mut self,
+        id: &str,
+        result: &PuzzleResult,
+        now: i64,
+    ) -> Result<(PuzzleElo, PuzzleElo), String> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(db)?;
+        let (before, at) = last_elo(&tx)?.ok_or("no Elo to start from")?;
+        let after = before.after(result, (now - at) as f64 / 86_400.0);
+        tx.execute(
+            "INSERT INTO puzzle_history \
+             (at, elo, doubt, puzzle, rating, moves, moves_right, seconds) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![
+                now,
+                after.elo,
+                after.doubt,
+                id,
+                result.rating,
+                result.moves,
+                result.moves_right,
+                result.seconds,
+            ],
+        )
+        .map_err(db)?;
+        tx.commit().map_err(db)?;
+        Ok((before, after))
+    }
 }
 
 // here and not in tests/: they need a list of steps other than MIGRATIONS
@@ -600,6 +690,24 @@ mod tests {
         drop(new);
         // the upgraded file is now too new for the app's own list
         assert!(Library::open(&path).is_err());
+    }
+
+    #[test]
+    fn test_a_library_of_alpha_5_keeps_everything() {
+        let path = temp("alpha5");
+        let mut old = Library::open_with(&path, &MIGRATIONS[..2]).unwrap();
+        old.set_setting("depth", "12").unwrap();
+        old.save_position("mine", "fen", true, 5).unwrap();
+        old.open_account(Site::Lichess, "alpha", None, 7).unwrap();
+        let positions = old.positions().unwrap();
+        drop(old);
+        let mut new = Library::open(&path).unwrap();
+        assert_eq!(new.setting("depth").unwrap(), Some("12".to_string()));
+        assert_eq!(new.positions().unwrap(), positions);
+        assert_eq!(new.recent_accounts().unwrap()[0].name, "alpha");
+        assert_eq!(new.puzzle_elo().unwrap(), None);
+        new.start_puzzles(800.0, 10).unwrap();
+        assert_eq!(new.puzzle_elo().unwrap().unwrap().elo, 800.0);
     }
 
     #[test]
