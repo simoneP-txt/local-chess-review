@@ -1,6 +1,7 @@
 //! A cache of engine answers per position, in SQLite (spec 6.3, 6.4, 6.6).
 use std::collections::HashMap;
 use std::path::Path;
+use std::time::Duration;
 
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use shakmaty::fen::Fen;
@@ -183,6 +184,8 @@ impl Cache {
                 if dropped < TRIM_BATCH {
                     break;
                 }
+                // a waiting connection sleeps up to 100 ms between two tries: leave it a turn
+                std::thread::sleep(Duration::from_millis(150));
             }
         }
         Ok(Cache {

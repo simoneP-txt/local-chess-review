@@ -10,7 +10,7 @@ name = "review_core"
 
 [dependencies]
 pgn-reader = "0.29.2"
-rusqlite = { version = "0.43.0", features = ["bundled"] }
+rusqlite = { version = "0.43.0", features = ["bundled", "serialize"] }
 # ring, not aws-lc: it builds for Android without cmake
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 serde = { version = "1.0.229", features = ["derive"] }

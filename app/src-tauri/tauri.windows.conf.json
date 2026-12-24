@@ -1,0 +1,8 @@
+{
+  "bundle": {
+    "resources": {
+      "../../engine/stockfish.exe": "engine/stockfish.exe",
+      "../../engine/puzzles.db": "engine/puzzles.db"
+    }
+  }
+}

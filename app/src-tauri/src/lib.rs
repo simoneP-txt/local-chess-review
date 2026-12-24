@@ -1,8 +1,11 @@
 mod error;
 mod games;
 mod probe;
+mod review;
 
-use tauri::Manager;
+use std::sync::Arc;
+
+use tauri::{Manager, WebviewWindowBuilder};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -10,7 +13,14 @@ pub fn run() {
         .setup(|app| {
             let dir = app.path().app_local_data_dir()?;
             std::fs::create_dir_all(&dir)?;
-            app.manage(games::Data::new(dir.join("library.db")));
+            let (library, cache) = (dir.join("library.db"), dir.join("cache.db"));
+            app.manage(games::Data::new(library.clone(), cache.clone()));
+            let resources = app.path().resource_dir()?;
+            app.manage(Arc::new(review::Reviews::new(library, cache, resources)));
+            review::load_openings();
+            // here and not from the configuration: a page must not call before the state is there
+            let window = &app.config().app.windows[0];
+            WebviewWindowBuilder::from_config(app.handle(), window)?.build()?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -20,6 +30,14 @@ pub fn run() {
             games::games,
             games::players,
             games::game,
+            review::engine_limits,
+            review::settings,
+            review::save_settings,
+            review::saved_review,
+            review::analyze,
+            review::cancel_analysis,
+            review::explore,
+            review::puzzle,
         ])
         .run(tauri::generate_context!())
         .expect("error while running the app");

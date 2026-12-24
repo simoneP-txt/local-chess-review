@@ -410,6 +410,37 @@ fn test_lowering_the_limit_in_steps() {
 }
 
 #[test]
+fn test_lowering_the_limit_leaves_other_writers_a_turn() {
+    let path = temp_db("turns");
+    drop(Cache::open(&path, None).unwrap());
+    let other = rusqlite::Connection::open(&path).unwrap();
+    other
+        .execute_batch(
+            "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 20000)
+             INSERT INTO positions (key, lines, infos)
+             SELECT 'key' || i, '[]', printf('%.*c', 1500, 'x') FROM n",
+        )
+        .unwrap();
+    // as put and open wait for the lock, but 1 s and not 5: a shorter trim shows the same
+    other.busy_timeout(Duration::from_secs(1)).unwrap();
+    let mut turns = 0;
+    thread::scope(|scope| {
+        let trim = scope.spawn(|| Cache::open(&path, Some(1024 * 1024)).map(drop));
+        while !trim.is_finished() {
+            if let Err(e) = other.execute_batch("BEGIN IMMEDIATE; COMMIT") {
+                panic!("after {turns} turns: {e}");
+            }
+            turns += 1;
+            thread::sleep(Duration::from_millis(20));
+        }
+        trim.join().unwrap().unwrap();
+    });
+    assert!(turns > 10, "{turns}");
+    drop(other);
+    common::remove_db(&path);
+}
+
+#[test]
 fn test_open_waits_for_a_writer() {
     // a saved review is opened while a cancelled analysis still stores its answers
     let existing = temp_db("busy");

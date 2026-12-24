@@ -15,6 +15,7 @@ pub mod openings;
 pub mod pool;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub mod process;
+pub mod puzzles;
 pub mod py;
 pub mod record;
 pub mod replay;
@@ -27,7 +28,7 @@ pub mod uci;
 
 pub use analysis::analyze_pgn;
 
-#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct ByColor<T> {
     pub white: T,
     pub black: T,

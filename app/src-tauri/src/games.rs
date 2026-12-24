@@ -14,19 +14,22 @@ use serde_json::{Value, json};
 use tauri::State;
 
 use crate::error::AppError;
+use crate::review::analyzed_depths;
 
 /// What the commands share. Each opens its own connection to the library; the sites are one, so
 /// that requests stay one at a time.
 #[derive(Clone)]
 pub struct Data {
     library: PathBuf,
+    cache: PathBuf,
     sites: Arc<Sites>,
 }
 
 impl Data {
-    pub fn new(library: PathBuf) -> Data {
+    pub fn new(library: PathBuf, cache: PathBuf) -> Data {
         Data {
             library,
+            cache,
             sites: Arc::new(Sites::new(Box::new(UreqHttp::new()))),
         }
     }
@@ -37,7 +40,7 @@ impl Data {
 }
 
 /// Disk and network work, off the window's thread.
-async fn blocking<T: Send + 'static>(
+pub async fn blocking<T: Send + 'static>(
     run: impl FnOnce() -> Result<T, AppError> + Send + 'static,
 ) -> Result<T, AppError> {
     tauri::async_runtime::spawn_blocking(run)
@@ -108,6 +111,7 @@ fn profile(site: Site, side: &Side, players: &[Player]) -> (Option<String>, Opti
     )
 }
 
+/// `depths` is left empty: they come from the cache.
 fn card(stored: StoredGame, account: &str, players: &[Player]) -> Card {
     let (site, game) = (stored.site, stored.game);
     let (white_country, white_avatar) = profile(site, &game.white, players);
@@ -225,6 +229,7 @@ pub async fn games(
             .map_err(AppError::storage)?
             .map_or(username, |a| a.name);
         let players = saved_players(&library, site, &list.games)?;
+        let mut depths = analyzed_depths(&data.cache, &list.games);
         Ok(GameList {
             site,
             month: list.month.to_string(),
@@ -234,7 +239,10 @@ pub async fn games(
             games: list
                 .games
                 .into_iter()
-                .map(|game| card(game, &username, &players))
+                .map(|game| Card {
+                    depths: depths.remove(&game.id).unwrap_or_default(),
+                    ..card(game, &username, &players)
+                })
                 .collect(),
             username,
         })
@@ -272,10 +280,15 @@ pub async fn game(data: State<'_, Data>, id: i64, account: String) -> Result<Gam
             .game(id)
             .map_err(AppError::storage)?
             .ok_or_else(|| AppError::new("error.game_not_found", json!({})))?;
-        let players = saved_players(&library, stored.site, std::slice::from_ref(&stored))?;
+        let games = std::slice::from_ref(&stored);
+        let players = saved_players(&library, stored.site, games)?;
+        let mut depths = analyzed_depths(&data.cache, games);
         Ok(Game {
             pgn: stored.game.pgn.clone(),
-            card: card(stored, &account, &players),
+            card: Card {
+                depths: depths.remove(&id).unwrap_or_default(),
+                ..card(stored, &account, &players)
+            },
         })
     })
     .await
