@@ -111,7 +111,7 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
         );
     }
     if model.is_some() && replay.is_none() {
-        // the numbers only change the replay: a live engine would search again
+        // it is there to try numbers on recorded answers, all with the same searches
         return Err("--model needs --replay".to_string());
     }
     if record && variant.is_some_and(|v| v.is_two_pass()) {

@@ -331,9 +331,14 @@ pub fn summarize(
 ) -> Analysis {
     let accuracy = compute_accuracy(&moves, model);
     let acpl = compute_acpl(&moves);
+    // without a move there is no performance for the rating to enter
+    let performance = |color: &str, accuracy: f64, rating: Option<i64>| {
+        let moved = moves.iter().any(|m| m.color == color);
+        estimate_performance_elo(accuracy, rating.filter(|_| moved), model)
+    };
     let performance_elo = ByColor {
-        white: estimate_performance_elo(accuracy.white, real_elo.white, model),
-        black: estimate_performance_elo(accuracy.black, real_elo.black, model),
+        white: performance("white", accuracy.white, real_elo.white),
+        black: performance("black", accuracy.black, real_elo.black),
     };
     let wp_series = moves
         .iter()

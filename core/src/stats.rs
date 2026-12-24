@@ -36,10 +36,10 @@ pub fn accuracy_to_elo(accuracy: f64) -> i64 {
     POINTS[POINTS.len() - 1].1
 }
 
-/// Performance Elo for the game. With a rating above 0 it is
-/// model.elo_rating_weight * real_elo + (1 - model.elo_rating_weight) * accuracy_to_elo(accuracy)
-/// + model.elo_offset; without one, the accuracy curve. The result is rounded and kept in
-/// [100, 3500]. The arithmetic is f64, so a huge rating is cut to the ceiling and cannot overflow.
+/// Performance Elo for the game. With a rating above 0 it blends the rating (weight
+/// model.elo_rating_weight) with accuracy_to_elo(accuracy) (the rest of the weight) and adds
+/// model.elo_offset; without one, it is the accuracy curve. The result is rounded and kept in
+/// 100 to 3500. The arithmetic is f64, so a huge rating is cut to the ceiling and cannot overflow.
 pub fn estimate_performance_elo(accuracy: f64, real_elo: Option<i64>, model: &Model) -> i64 {
     let curve = accuracy_to_elo(accuracy) as f64;
     let elo = match real_elo.filter(|&elo| elo > 0) {

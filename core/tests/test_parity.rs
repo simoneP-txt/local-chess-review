@@ -14,7 +14,7 @@ use review_core::py::{py_round, py_round_int};
 use review_core::replay::ReplayEngine;
 use review_core::see::static_exchange_evaluation;
 use review_core::special::make_comment;
-use review_core::stats::{PhaseStats, compute_phases, estimate_performance_elo};
+use review_core::stats::{PhaseStats, compute_phases};
 use review_core::{ByColor, analyze_pgn};
 use serde_json::{Value, json};
 use shakmaty::fen::Fen;
@@ -373,6 +373,32 @@ fn test_start_fen_cleans_castling_and_move_zero() {
 }
 
 #[test]
+fn test_phases_of_a_game_from_a_fen() {
+    // the plies count from the move number of the FEN; analyzer.py counts them from the first move
+    const MIDDLEGAME: &str = "r2q1rk1/pp2bppp/2n1pn2/3p4/3P1B2/2NQPN2/PP3PPP/R4RK1";
+    let phases = |fen: &str, moves: &str| -> Vec<&'static str> {
+        let game = read(&format!("[SetUp \"1\"]\n[FEN \"{fen}\"]\n\n{moves} *\n"));
+        game.plies.iter().map(|p| p.phase).collect()
+    };
+    let from = |rest: &str, moves: &str| phases(&format!("{MIDDLEGAME} {rest}"), moves);
+    assert_eq!(from("w - - 4 12", "12. h3 h6"), ["middlegame"; 2]);
+    // ply 20, then 21
+    assert_eq!(
+        from("b - - 4 10", "10... h6 11. h3"),
+        ["opening", "middlegame"]
+    );
+    // move 1 in a position no game reaches at move 1: the editors' default, not a count
+    assert_eq!(from("w - - 0 1", "1. h3 h6"), ["middlegame"; 2]);
+    assert_eq!(from("b - - 0 1", "1... h6 2. h3"), ["middlegame"; 2]);
+    // move 1 of a theory position, and of a game at odds (no queen's knight)
+    let after_e4 = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1";
+    assert_eq!(phases(after_e4, "1... e5 2. Nf3"), ["opening"; 2]);
+    let odds = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/R1BQKBNR w KQkq - 0 1";
+    assert_eq!(phases(odds, "1. e4 e5"), ["opening"; 2]);
+    assert_eq!(from("w - - 0 4294967295", "1. h3"), ["middlegame"]);
+}
+
+#[test]
 fn test_chess960_and_invalid_positions_are_errors() {
     // 5.9
     for pgn in [
@@ -412,15 +438,6 @@ fn test_empty_pgn() {
         );
     }
     assert!(read("*\n").plies.is_empty());
-}
-
-#[test]
-fn test_performance_elo_huge_rating_does_not_overflow() {
-    // a rating of i64::MAX goes through f64 and is cut to 3500: it cannot overflow
-    assert_eq!(
-        estimate_performance_elo(50.0, Some(i64::MAX), &Model::default()),
-        3500
-    );
 }
 
 #[test]

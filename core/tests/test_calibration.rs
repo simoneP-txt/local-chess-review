@@ -10,8 +10,7 @@ use review_core::engine::{Engine, Line, Score};
 use review_core::model::{Model, RatingSource};
 use review_core::openings::Book;
 use review_core::scoring::{
-    BRILLIANT_TOLERANCE, BRILLIANT_WP_FLOOR, EXCELLENT_MAX, GOOD_MAX, INACCURACY_MAX, MISTAKE_MAX,
-    WP_K, classification_k, mate_moves_lost,
+    EXCELLENT_MAX, GOOD_MAX, INACCURACY_MAX, MISTAKE_MAX, WP_K, classification_k, mate_moves_lost,
 };
 use review_core::see::sacrifice_balance;
 use review_core::special::{is_brilliant, is_great_move};
@@ -27,8 +26,6 @@ fn test_model_default_is_phase_1() {
     assert_eq!(model.good_max, GOOD_MAX);
     assert_eq!(model.inaccuracy_max, INACCURACY_MAX);
     assert_eq!(model.mistake_max, MISTAKE_MAX);
-    assert_eq!(model.brilliant_wp_floor, BRILLIANT_WP_FLOOR);
-    assert_eq!(model.brilliant_tolerance, BRILLIANT_TOLERANCE);
 }
 
 #[test]
@@ -172,6 +169,8 @@ fn test_performance_elo_blends_rating_and_accuracy() {
         (95.0, Some(800), 1490),
         // 0.7 * 2400 + 0.3 * 350 + 150 = 1935 (a strong player with a bad game)
         (50.0, Some(2400), 1935),
+        // 0.7 * 2500 + 0.3 * 133 + 150 = 1939.9 (a bad game keeps the rating's share)
+        (20.0, Some(2500), 1940),
         // 0.7 * 3000 + 0.3 * 2900 + 150 = 3120 (above 3000)
         (100.0, Some(3000), 3120),
         // 0.7 * 1 + 0.3 * 100 + 150 = 180.7, rounded to 181
@@ -194,6 +193,16 @@ fn test_performance_elo_blends_rating_and_accuracy() {
             "accuracy {acc}, real {real:?}"
         );
     }
+}
+
+#[test]
+fn test_performance_elo_of_a_color_without_moves() {
+    // no game to judge: the bottom of the curve, whatever the rating
+    let pgn = "[WhiteElo \"1500\"]\n[BlackElo \"1500\"]\n\n1. e4 1-0\n";
+    let analysis = analyze(pgn, &mut scripted());
+    assert_eq!(analysis.accuracy.black, 0.0);
+    assert_eq!(analysis.performance_elo.black, 100);
+    assert!(analysis.performance_elo.white > 1000);
 }
 
 #[test]

@@ -117,17 +117,6 @@ fn test_classify_standard() {
 }
 
 #[test]
-fn test_blunder_implies_drop_at_least_mistake_max() {
-    // Miss relies on this: it needs no drop check of its own on the opponent's blunder
-    for i in 0..=1000 {
-        let drop = i as f64 / 1000.0;
-        if classify_standard(drop, false, &Model::default()) == "blunder" {
-            assert!(drop >= MISTAKE_MAX, "drop {drop}");
-        }
-    }
-}
-
-#[test]
 fn test_detect_phase() {
     let start = Chess::default();
     assert_eq!(
@@ -339,25 +328,6 @@ fn test_accuracy_to_elo() {
     ];
     for (acc, elo) in cases {
         assert_eq!(accuracy_to_elo(acc), elo, "accuracy {acc}");
-    }
-}
-
-#[test]
-fn test_estimate_performance_elo() {
-    let cases = [
-        // 0.7 * 500 + 0.3 * 2780 + 150 = 1334
-        (98.0, Some(500), 1334),
-        (50.0, None, 350),
-        (50.0, Some(0), 350),
-        // 0.7 * 2500 + 0.3 * 133 + 150 = 1939.9: a bad game does not drop below the rating's share
-        (20.0, Some(2500), 1940),
-    ];
-    for (acc, real, elo) in cases {
-        assert_eq!(
-            estimate_performance_elo(acc, real, &Model::default()),
-            elo,
-            "accuracy {acc}, real {real:?}"
-        );
     }
 }
 

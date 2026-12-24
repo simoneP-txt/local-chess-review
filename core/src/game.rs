@@ -8,7 +8,7 @@ use shakmaty::fen::Fen;
 use shakmaty::{CastlingMode, Chess, EnPassantMode, Move, Position, PositionError};
 
 use crate::openings::{Book, epd};
-use crate::scoring::detect_phase;
+use crate::scoring::{OPENING_MAX_PLY, detect_phase};
 
 pub struct Ply {
     pub before: Chess,
@@ -127,6 +127,27 @@ fn start_position(headers: &Map<String, Value>) -> Result<Chess, String> {
         .map_err(|_| invalid())
 }
 
+/// The ply number of the first move, which the phases count from: 1, or the move number of a FEN.
+/// A position set up by hand often says move 1 whatever it holds: unless it is theory, or the
+/// starting array with pieces left out (a game at odds), it counts as past the opening.
+// shortcut: a middlegame set up by hand that says move 3 stays an opening for 16 plies, and an
+// opening out of theory that says move 1 counts as a middlegame; tell them apart by the pieces if
+// people review many such games.
+fn first_ply(start: &Chess, in_book: bool) -> u32 {
+    let moves = start.fullmoves().get() - 1;
+    let array = Chess::default();
+    let at_odds = || {
+        let mut pieces = start.board().iter();
+        pieces.all(|(square, piece)| array.board().piece_at(square) == Some(piece))
+    };
+    if moves == 0 && !in_book && !at_odds() {
+        return OPENING_MAX_PLY + 1;
+    }
+    moves
+        .saturating_mul(2)
+        .saturating_add(start.turn().fold_wb(1, 2))
+}
+
 struct GameReader<'a> {
     book: &'a Book,
 }
@@ -135,6 +156,7 @@ struct Movetext {
     game: Game,
     pos: Chess,
     in_book: bool,
+    first_ply: u32,
     /// An illegal move ended the main line.
     ended: bool,
     /// The comments after the last move, joined as python-chess joins them.
@@ -183,8 +205,10 @@ impl Visitor for GameReader<'_> {
         };
         let elo = |tag| parse_elo(headers.get(tag).and_then(Value::as_str));
         let (white_elo, black_elo) = (elo("WhiteElo"), elo("BlackElo"));
+        let in_book = self.book.positions.contains(&epd(&start));
         ControlFlow::Continue(Movetext {
-            in_book: self.book.positions.contains(&epd(&start)),
+            in_book,
+            first_ply: first_ply(&start, in_book),
             pos: start.clone(),
             game: Game {
                 headers,
@@ -239,7 +263,10 @@ impl Visitor for GameReader<'_> {
             fen_after: fen(&m.pos),
             move_number: before.fullmoves().get(),
             color: before.turn().fold_wb("white", "black"),
-            phase: detect_phase(&before, m.game.plies.len() as u32 + 1),
+            phase: detect_phase(
+                &before,
+                m.first_ply.saturating_add(m.game.plies.len() as u32),
+            ),
             clock: None,
             in_book: m.in_book,
             before,

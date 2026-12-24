@@ -1,12 +1,8 @@
 //! The numbers of the classification and of the accuracy: thresholds on the WP drop, the Great and
 //! the Brilliant rules, the WP slope by rating, the cost of a mate that moves, the accuracy decay
-//! and mean, and the performance Elo blend. The thresholds and the Brilliant WP floor and tolerance
-//! default to the Phase 1 constants of scoring.rs; the rest of the Brilliant rule, the Great rule,
-//! the rating curve, the mate rule, the miss rule, the accuracy numbers and the Elo blend default
-//! to the Phase 3 calibration. A JSON file overrides them.
-use crate::scoring::{
-    BRILLIANT_TOLERANCE, BRILLIANT_WP_FLOOR, EXCELLENT_MAX, GOOD_MAX, INACCURACY_MAX, MISTAKE_MAX,
-};
+//! and mean, and the performance Elo blend. The thresholds default to the constants of scoring.rs,
+//! the rest to the Phase 3 calibration. A JSON file overrides them.
+use crate::scoring::{EXCELLENT_MAX, GOOD_MAX, INACCURACY_MAX, MISTAKE_MAX};
 
 #[derive(Clone, Debug, PartialEq, serde::Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -81,9 +77,9 @@ impl Default for Model {
             great_only_2nd_drop: 0.10,
             great_wp_floor: 0.40,
             great_wp_ceiling: 0.90,
-            brilliant_wp_floor: BRILLIANT_WP_FLOOR,
+            brilliant_wp_floor: 0.55,
             brilliant_wp_ceiling: 1.0,
-            brilliant_tolerance: BRILLIANT_TOLERANCE,
+            brilliant_tolerance: 0.02,
             brilliant_see_max: -1,
             brilliant_2nd_gap: 0.03,
             brilliant_skip_prior_hanging: true,

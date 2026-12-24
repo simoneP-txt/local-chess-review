@@ -64,6 +64,7 @@ pub fn make_comment(
 /// brilliant_see_max, see sacrifice_balance), the advantage kept in a position within the model's
 /// WP floor and ceiling, no forced mate after, and a unique idea (the 2nd line clearly worse by
 /// brilliant_2nd_gap).
+#[allow(clippy::too_many_arguments)]
 pub fn is_brilliant(
     board_before: &Chess,
     played: Move,

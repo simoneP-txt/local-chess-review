@@ -220,8 +220,7 @@ fn read_json(path: &Path) -> Value {
 
 #[test]
 fn test_replay_command_matches_the_stored_mini_game() {
-    // the stored file differs from the Python analysis at the last move: 12. Qxf1 is an only legal move, forced since Phase 3;
-    // it also follows the rating curve of Phase 3 (Black's slope, rated 1480)
+    // the stored file is the core's own analysis with the Phase 3 rules, not analyzer.py's
     let out = temp_dir("test_replay_command_matches_the_stored_mini_game");
     let (code, stdout, _) = run_replay(&[&data_dir(), &out]);
     assert_eq!(code, Some(0), "{stdout}");

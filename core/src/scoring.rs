@@ -19,9 +19,6 @@ pub const PV_PLIES_TO_KEEP: usize = 6;
 /// Per-move cap on cp loss, so one mate does not dominate the ACPL.
 pub const ACPL_CP_LOSS_CAP: i32 = 1000;
 
-pub const BRILLIANT_WP_FLOOR: f64 = 0.55;
-pub const BRILLIANT_TOLERANCE: f64 = 0.02;
-
 pub const ENDGAME_NONPAWN_MATERIAL: i32 = 24;
 pub const OPENING_MAX_PLY: u32 = 20;
 
