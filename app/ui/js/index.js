@@ -286,6 +286,7 @@ function renderGames(username, games) {
   const cards = document.createDocumentFragment();
   const open = (game, depth) => {
     sessionStorage.setItem("review", JSON.stringify({ id: game.id, account: username, depth }));
+    sessionStorage.setItem("list", JSON.stringify({ ...view, opened: game.id }));
     window.location.href = "review.html";
   };
   for (const game of games) {
@@ -447,13 +448,15 @@ form.addEventListener("submit", (e) => {
   if (username) search(form.elements.site.value, username);
 });
 
-// Coming back from the review: the same account and month. Else the site of the last account.
+// Coming back from the review: the same account and month, with its card in view. Else the site of the last account.
 (async function start() {
   const saved = JSON.parse(sessionStorage.getItem("list"));
   if (saved) {
     form.elements.site.value = saved.site;
     usernameInput.value = saved.username;
-    loadList(saved.site, saved.username, saved.month);
+    loadList(saved.site, saved.username, saved.month).then(() => {
+      wrapper.querySelector(`[data-id="${saved.opened}"]`)?.scrollIntoView({ block: "center" });
+    });
   }
   const accounts = await showRecent();
   if (!saved && accounts.length) form.elements.site.value = accounts[0].site;

@@ -311,13 +311,10 @@ name = "chess-review"
 version = "2.0.0-alpha.1"
 dependencies = [
  "review-core",
- "rusqlite",
- "rustls",
  "serde",
  "serde_json",
  "tauri",
  "tauri-build",
- "ureq",
 ]
 
 [[package]]

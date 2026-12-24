@@ -14,7 +14,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 UI = ROOT / "app" / "ui"
 CSP = json.loads((ROOT / "app/src-tauri/tauri.conf.json").read_text(encoding="utf-8"))["app"]["security"]["csp"]
-PHONE, DESKTOP = (390, 844), (1440, 900)
+PHONE, SIDEWAYS, DESKTOP = (390, 844), (844, 360), (1440, 900)
 AVATARS = "https://avatars.test/"  # the only remote address a page may ask for; it never answers
 
 

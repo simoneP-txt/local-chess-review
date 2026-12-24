@@ -108,10 +108,6 @@ function showProgress({ step, done, total }) {
   if (step === "searching") setProgress(done / total);
   setLoadingStatus(t(step === "searching" ? "review.counter" : `review.${step}`, { done, total }));
 }
-function finishProgressBar() {
-  setProgress(1);
-  document.getElementById("loading-progress-bar").classList.remove("progress-bar-animated");
-}
 function setLoadingStatus(msg) {
   const el = document.getElementById("loading-status");
   if (el) {
@@ -302,14 +298,14 @@ async function init() {
       return;
     }
     analysis = await invoke("analyze", { id: review.id, depth: review.depth, onProgress });
-    finishProgressBar();
+    setProgress(1);
     // No screen change: the user may be in the middle of a puzzle. The notice
     // stays until they open the review or dismiss it.
     document.getElementById("loading-status").classList.add("d-none");
     document.getElementById("review-ready").classList.remove("d-none");
   } catch (err) {
     onProgress.onmessage = () => {};  // a late message must not replace the error
-    finishProgressBar();
+    setProgress(1);
     const bar = document.getElementById("loading-progress-bar");
     bar.classList.replace("bg-primary", "bg-danger");
     setLoadingStatus(errorText(err));

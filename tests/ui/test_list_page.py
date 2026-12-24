@@ -540,6 +540,19 @@ def test_coming_back_restores_account_and_month(page, base_url, fake):
     assert page.inner_text("#month-label") == "novembre 2026"
 
 
+def test_coming_back_shows_the_card_of_the_review(page, base_url, fake):
+    show_games(page, base_url, fake, *(card(n) for n in range(1, 31)))
+    opened_review(page, "[data-id='20'] .btn")
+    page.wait_for_function("""() => {
+        const box = document.querySelector("[data-id='20']").getBoundingClientRect();
+        return box.top >= 0 && box.bottom <= innerHeight;
+    }""")
+    page.reload()  # a change of language: the page starts from the top
+    page.wait_for_selector(".game-card")
+    page.wait_for_timeout(100)
+    assert "opened" not in page.evaluate("sessionStorage.list")
+
+
 def test_the_page_fits_a_phone(page, base_url, fake):
     long = "Abcdefghij" * 3
     fake.answers["recent_accounts"] = [{"site": "chesscom", "name": long}, {"site": "lichess", "name": "gamma"}]

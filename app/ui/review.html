@@ -4,7 +4,6 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Chess Review</title>
-  <script src="js/probe.js"></script>
 
   <link
     href="vendor/bootstrap.min.css"
@@ -33,7 +32,7 @@
 
     <div class="progress" style="height: 14px;">
       <div id="loading-progress-bar"
-           class="progress-bar progress-bar-striped progress-bar-animated bg-primary"
+           class="progress-bar progress-bar-striped bg-primary"
            role="progressbar" style="width: 0%"></div>
     </div>
     <!-- Status row with a reserved height (see style.css), so the puzzle below does
@@ -66,7 +65,7 @@
       <p id="puzzle-status" class="text-center small mb-1"></p>
       <p id="puzzle-meta"   class="text-center small mb-2"></p>
 
-      <div id="puzzle-board-wrapper" style="max-width: 380px; margin: 0 auto;">
+      <div id="puzzle-board-wrapper" style="max-width: min(380px, 100vh - 1rem); margin: 0 auto;">
         <div id="puzzle-board"></div>
       </div>
 
@@ -154,11 +153,11 @@
        ============================================================ -->
   <section id="editor" class="container py-3 d-none">
     <div class="row g-3 justify-content-center">
-      <div class="col-12 col-lg-6">
+      <div class="col-12 col-md-6">
         <!-- chessboard.js puts a tray of pieces above and below the board -->
         <div id="editor-board-wrapper"><div id="editor-board"></div></div>
       </div>
-      <div class="col-12 col-lg-5">
+      <div class="col-12 col-md-5">
         <div class="d-flex flex-wrap gap-2">
           <button type="button" id="btn-eraser" class="btn btn-outline-light" aria-pressed="false" data-i18n="board.eraser">Gomma</button>
           <button type="button" id="btn-board-start" class="btn btn-outline-light" data-i18n="board.start">Posizione iniziale</button>
@@ -241,7 +240,7 @@
           </div>
         </div>
 
-        <div id="board-wrapper" class="position-relative" style="max-width: 600px; margin: 0 auto;">
+        <div id="board-wrapper" class="position-relative" style="max-width: min(600px, 100vh - 1rem); margin: 0 auto;">
           <div id="board" style="width: 100%;"></div>
           <svg id="arrow-layer" class="arrow-layer" viewBox="0 0 100 100" preserveAspectRatio="none">
             <defs>
@@ -283,7 +282,7 @@
       <!-- Moves sidebar -->
       <div id="moves-column" class="col-12 col-md-4">
         <div class="card bg-secondary-subtle text-dark">
-          <div class="card-header d-flex justify-content-between">
+          <div class="card-header d-flex justify-content-between gap-3">
             <strong data-i18n="review.moves_header">Mosse</strong>
             <span id="accuracy-summary" class="small"></span>
           </div>

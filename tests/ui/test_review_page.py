@@ -7,7 +7,7 @@ import pytest
 
 from analyzer import GameAnalyzer
 from tests.engine_replay import ScriptedEngine, patch_popen
-from tests.ui.conftest import DESKTOP, HOLD, PHONE, CoreError
+from tests.ui.conftest import DESKTOP, HOLD, PHONE, SIDEWAYS, CoreError
 from tests.ui.test_list_page import card
 from tests.ui.test_pages_offline import PUZZLE
 
@@ -270,6 +270,16 @@ def test_the_counter_follows_the_positions(page, base_url, fake):
     assert status.evaluate("el => getComputedStyle(el).color") == "rgb(201, 197, 191)"
 
 
+def test_the_loading_screen_draws_nothing_while_it_waits(page, base_url, fake):
+    """On a phone an animation takes the cores from the engines: the analysis was two to three times slower."""
+    fake.answers["analyze"] = HOLD
+    open_review(page, base_url, fake)
+    progress(page, step="searching", done=1, total=5)
+    page.wait_for_function("() => puzzleStep === 1")
+    page.wait_for_timeout(300)
+    assert page.evaluate("document.getAnimations().map((a) => a.effect.target.id)") == []
+
+
 def test_the_counter_starts_from_the_saved_positions(page, base_url, fake):
     fake.answers["analyze"] = HOLD
     open_review(page, base_url, fake)
@@ -301,6 +311,17 @@ def test_the_eval_bar_shows_the_sign_on_a_phone(page, base_url, fake):
     text = page.locator("#eval-bar-text")
     expect(text).to_have_text("-9.5")
     assert page.evaluate("getComputedStyle(document.getElementById('eval-bar')).overflow") == "visible"
+
+
+@pytest.mark.parametrize("page", [SIDEWAYS], indirect=True, ids=["844x360"])
+def test_a_whole_board_shows_on_a_phone_held_sideways(page, base_url, fake):
+    open_review(page, base_url, fake)
+    page.wait_for_selector("#puzzle-board img")
+    assert page.locator("#puzzle-board").bounding_box()["height"] <= 360
+    page.click("#btn-open-review")
+    page.click("#btn-start-review")
+    page.wait_for_selector("#board img")
+    assert 320 <= page.locator("#board").bounding_box()["height"] <= 360
 
 
 def test_a_saved_review_opens_on_the_summary(page, base_url, fake):
@@ -585,6 +606,18 @@ def test_explored_moves_get_their_tags(page, base_url, fake, how):
     expect(overlay(page, "a3")).to_have_text("□")
     expect(page.locator("#variation-moves .tried-move")).to_have_text(["a3□"])
     assert asked(fake, "explore")[-1]["moves"] == ["e2e4", "e7e5", "a2a3"]
+
+
+@pytest.mark.parametrize("page", [(*PHONE, "touch")], indirect=True, ids=["390x844"])
+def test_a_finger_drags_the_pieces_and_scrolls_from_the_rest(page, base_url, fake):
+    fake.answers["explore"] = explored()
+    start_review(page, base_url, fake)
+    page.wait_for_timeout(200)  # the board is drawn once more, 50 ms after it shows
+    touch_drag(page, '#board [data-square="d2"]', '#board [data-square="d4"]')
+    expect(overlay(page, "d4")).to_have_text("✓")
+    assert page.evaluate("scrollY") == 0
+    touch_drag(page, '#board [data-square="e6"]', '#board [data-square="e8"]')
+    assert page.evaluate("scrollY") > 0
 
 
 def test_a_question_mark_until_the_answer(page, base_url, fake):

@@ -1,6 +1,5 @@
 mod error;
 mod games;
-mod probe;
 mod review;
 
 use std::sync::Arc;
@@ -24,7 +23,6 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            probe::probe,
             games::recent_accounts,
             games::forget_account,
             games::games,

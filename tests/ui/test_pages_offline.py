@@ -63,18 +63,3 @@ def test_no_remote_url_in_the_pages():
             if path.suffix in {".html", ".js", ".css"} and "vendor" not in path.parts
             for url in re.findall(r"""(?:https?:)?//[\w.-]+\.[a-z]{2,}[^\s"'<>)]*""", path.read_text(encoding="utf-8"))}
     assert {url for _, url in urls} <= {"http://www.w3.org/2000/svg"}, urls
-
-
-def test_five_taps_on_the_brand_open_the_probe(page, base_url, fake):  # goes away with the probe, in task 11
-    fake.answers["probe"] = {"process": 7, "https": "ok: 200", "file": "ok", "puzzles": "ok"}
-    page.goto(f"{base_url}/index.html")
-    page.click(".navbar-brand", click_count=4)
-    assert page.locator("#probe").count() == 0
-    page.click(".navbar-brand")
-    page.wait_for_selector("#probe >> text=ok: 200")
-    page.evaluate("fakeBackButton()")
-    page.wait_for_selector("#probe >> text=received 1")
-    page.click("#probe button")
-    page.wait_for_url("**/review.html?probe")
-    page.wait_for_selector("#probe >> text=kept from /index.html")
-    assert "violations\nnone" in page.inner_text("#probe").replace("\t", "\n")

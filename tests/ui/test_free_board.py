@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-from tests.ui.conftest import HOLD, PHONE
+from tests.ui.conftest import HOLD, PHONE, SIDEWAYS
 from tests.ui.test_review_page import (SETTINGS, arrows, asked, explored, fail, held, overlay, play, reject, resolve,
                                        touch_drag)
 
@@ -462,6 +462,14 @@ def test_the_free_board_in_english(page, base_url, fake):
 
 
 # ---------- phone ----------
+
+@pytest.mark.parametrize("page", [SIDEWAYS], indirect=True, ids=["844x360"])
+def test_board_and_trays_show_on_a_phone_held_sideways(page, base_url, fake):
+    open_board(page, base_url, fake)
+    boxes = [page.locator(where).bounding_box() for where in (tray("bK"), tray("wK"))]
+    top, bottom = sorted(boxes, key=lambda box: box["y"])
+    assert 320 <= bottom["y"] + bottom["height"] - top["y"] <= 360
+
 
 @pytest.mark.parametrize("page", [(*PHONE, "touch")], indirect=True, ids=["390x844"])
 def test_the_editor_fits_a_phone(page, base_url, fake):
