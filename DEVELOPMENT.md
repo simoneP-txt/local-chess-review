@@ -445,7 +445,7 @@ The numbers are the fields of `Model` (`model.rs`), and the calibrated values ar
 | Miss | A move off line 1 that loses at least 0.10, right after an opponent's move that was off line 1 too and lost at least 0.10 | `miss_opponent_drop` 0.10, `miss_min_drop` 0.10 |
 | Accuracy | lila's formula with a steeper exponential and less weight on the harmonic mean | `acc_decay` 0.055, `acc_harmonic_weight` 0.1 |
 | Performance Elo | `0.7 * rating + 0.3 * curve(accuracy) + 150`, kept within 100 and 3500; the curve alone without a rating, or for a colour that never moved | `elo_rating_weight` 0.7, `elo_offset` 150 |
-| Phases | As in `analyzer.py`, but the 20 plies of the opening count from the move number of the FEN. A FEN that says move 1 is past the opening, unless its position is in the openings database or is the starting array, whole or with pieces missing | none |
+| Phases | As in `analyzer.py`, but the 20 plies of the opening count from the move number of the FEN. A FEN that says move 1 is past the opening, unless its position is in the openings database or is the starting array, whole or with pieces missing. Each phase of a player also has an accuracy, the one the summary shows: the formula of the game on the moves of the phase | none |
 
 The four WP thresholds of the other classes are still those of Phase 1. The order is forced, Brilliant, Great,
 Book, Miss, then the class of the WP drop. `analyze --replay <dir> --model <file>` tries other values on recorded

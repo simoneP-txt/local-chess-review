@@ -1,4 +1,5 @@
 use crate::ByColor;
+use crate::accuracy::mean_accuracy;
 use crate::model::Model;
 use crate::py::{py_round, py_round_int};
 use crate::scoring::{EXCELLENT_MAX, GOOD_MAX, INACCURACY_MAX, MISTAKE_MAX};
@@ -72,6 +73,7 @@ fn phase_label_from_drop(mean_drop: f64) -> &'static str {
 pub struct PhaseStats {
     pub label: Option<&'static str>,
     pub mean_drop: Option<f64>,
+    pub accuracy: Option<f64>,
     pub moves: u32,
 }
 
@@ -82,19 +84,20 @@ pub struct Phases {
     pub endgame: ByColor<PhaseStats>,
 }
 
-/// For each phase and each color: mean WP drop and mean classification.
-/// `moves` holds (phase, color, wp_drop already rounded) per move.
-pub fn compute_phases(moves: &[(&str, &str, f64)]) -> Phases {
+/// For each phase and each color: mean WP drop, mean classification and accuracy.
+/// `moves` holds (phase, color, wp_drop already rounded, accuracy and weight) per move.
+pub fn compute_phases(moves: &[(&str, &str, f64, (f64, f64))], model: &Model) -> Phases {
     let stats = |phase: &str, color: &str| {
-        let drops: Vec<f64> = moves
+        let (drops, weighted): (Vec<f64>, Vec<(f64, f64)>) = moves
             .iter()
             .filter(|m| m.0 == phase && m.1 == color)
-            .map(|m| m.2)
-            .collect();
+            .map(|m| (m.2, m.3))
+            .unzip();
         if drops.is_empty() {
             return PhaseStats {
                 label: None,
                 mean_drop: None,
+                accuracy: None,
                 moves: 0,
             };
         }
@@ -102,6 +105,7 @@ pub fn compute_phases(moves: &[(&str, &str, f64)]) -> Phases {
         PhaseStats {
             label: Some(phase_label_from_drop(mean_drop)),
             mean_drop: Some(py_round(mean_drop, 4)),
+            accuracy: Some(py_round(mean_accuracy(&weighted, model), 1)),
             moves: drops.len() as u32,
         }
     };

@@ -44,10 +44,9 @@ pub fn pstdev(values: &[f64]) -> f64 {
     (values.iter().map(|x| (x - mean) * (x - mean)).sum::<f64>() / n).sqrt()
 }
 
-/// lila's gameAccuracy, unrounded, with the calibrated numbers of the model. cps_white holds P0 ...
-/// Pn from White's side. Per colour: the volatility-weighted mean of its move accuracies and their
-/// harmonic mean, mixed by model.acc_harmonic_weight; 0.0 for a colour without moves.
-pub fn game_accuracy(white_starts: bool, cps_white: &[i32], model: &Model) -> ByColor<f64> {
+/// Accuracy of each move and its weight, the volatility around it, in game order: lila's, with the
+/// decay of the model. cps_white holds P0 ... Pn from White's side.
+pub fn weighted_moves(white_starts: bool, cps_white: &[i32], model: &Model) -> Vec<(f64, f64)> {
     let pcts: Vec<f64> = cps_white.iter().map(|&cp| lichess_win_pct(cp)).collect();
     // saturating_sub: Python's (0 - 1) // 10 is -1, and max(2, ...) gives 2 all the same
     let window = (pcts.len().saturating_sub(1) / 10).clamp(2, 8);
@@ -55,40 +54,49 @@ pub fn game_accuracy(white_starts: bool, cps_white: &[i32], model: &Model) -> By
     // lila's guards for a series shorter than the window are left out: such a series has no moves.
     let first = &pcts[..window.min(pcts.len())];
     let windows = std::iter::repeat_n(first, window - 2).chain(pcts.windows(window));
-    let (mut white_pairs, mut black_pairs) = (vec![], vec![]);
-    for (i, ((&prev, &nxt), win)) in pcts
-        .iter()
-        .zip(pcts.iter().skip(1))
+    pcts.windows(2)
         .zip(windows)
         .enumerate()
-    {
-        let white = (i % 2 == 0) == white_starts;
-        // lila swaps the pair for Black: the same drop as Black's own 100 - pct
-        let acc = if white {
-            move_accuracy_lichess(prev, nxt, model)
-        } else {
-            move_accuracy_lichess(nxt, prev, model)
-        };
-        let pairs = if white {
-            &mut white_pairs
-        } else {
-            &mut black_pairs
-        };
-        pairs.push((acc, pstdev(win).clamp(0.5, 12.0)));
+        .map(|(i, (pair, win))| {
+            // lila swaps the pair for Black: the same drop as Black's own 100 - pct
+            let acc = if (i % 2 == 0) == white_starts {
+                move_accuracy_lichess(pair[0], pair[1], model)
+            } else {
+                move_accuracy_lichess(pair[1], pair[0], model)
+            };
+            (acc, pstdev(win).clamp(0.5, 12.0))
+        })
+        .collect()
+}
+
+/// The accuracy over some moves of one player: their volatility-weighted mean and their harmonic
+/// mean, mixed by model.acc_harmonic_weight; 0.0 without moves.
+pub fn mean_accuracy(moves: &[(f64, f64)], model: &Model) -> f64 {
+    if moves.is_empty() {
+        return 0.0;
     }
-    let color_accuracy = |pairs: &[(f64, f64)]| {
-        if pairs.is_empty() {
-            return 0.0;
-        }
-        let weighted = pairs.iter().map(|(a, w)| a * w).sum::<f64>()
-            / pairs.iter().map(|(_, w)| w).sum::<f64>();
-        let accs: Vec<f64> = pairs.iter().map(|&(a, _)| a).collect();
-        let harmonic_weight = model.acc_harmonic_weight;
-        (1.0 - harmonic_weight) * weighted + harmonic_weight * harmonic_mean(&accs)
+    let weighted =
+        moves.iter().map(|(a, w)| a * w).sum::<f64>() / moves.iter().map(|(_, w)| w).sum::<f64>();
+    let accs: Vec<f64> = moves.iter().map(|&(a, _)| a).collect();
+    let harmonic_weight = model.acc_harmonic_weight;
+    (1.0 - harmonic_weight) * weighted + harmonic_weight * harmonic_mean(&accs)
+}
+
+/// lila's gameAccuracy, unrounded, with the calibrated numbers of the model: mean_accuracy over
+/// all the moves of each colour.
+pub fn game_accuracy(white_starts: bool, cps_white: &[i32], model: &Model) -> ByColor<f64> {
+    let moves = weighted_moves(white_starts, cps_white, model);
+    let every_other = |skip: bool| -> Vec<(f64, f64)> {
+        moves
+            .iter()
+            .skip(skip as usize)
+            .step_by(2)
+            .copied()
+            .collect()
     };
     ByColor {
-        white: color_accuracy(&white_pairs),
-        black: color_accuracy(&black_pairs),
+        white: mean_accuracy(&every_other(!white_starts), model),
+        black: mean_accuracy(&every_other(white_starts), model),
     }
 }
 

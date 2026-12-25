@@ -334,17 +334,19 @@ fn test_accuracy_to_elo() {
 #[test]
 fn test_compute_phases() {
     let moves = [
-        ("opening", "white", 0.0),
-        ("opening", "white", 0.04),
-        ("endgame", "white", 0.3),
-        ("middlegame", "black", 0.06),
+        ("opening", "white", 0.0, (100.0, 1.0)),
+        ("opening", "white", 0.04, (50.0, 3.0)),
+        ("endgame", "white", 0.3, (20.0, 0.5)),
+        ("middlegame", "black", 0.06, (81.3, 12.0)),
     ];
-    let out = compute_phases(&moves);
+    // white's opening: 0.9 of the weighted mean, 62.5, and 0.1 of the harmonic one, 66.67
+    let out = compute_phases(&moves, &Model::default());
     assert_eq!(
         out.opening.white,
         PhaseStats {
             label: Some("good"),
             mean_drop: Some(0.02),
+            accuracy: Some(62.9),
             moves: 2
         }
     );
@@ -353,6 +355,7 @@ fn test_compute_phases() {
         PhaseStats {
             label: None,
             mean_drop: None,
+            accuracy: None,
             moves: 0
         }
     );
@@ -361,6 +364,7 @@ fn test_compute_phases() {
         PhaseStats {
             label: Some("inaccuracy"),
             mean_drop: Some(0.06),
+            accuracy: Some(81.3),
             moves: 1
         }
     );
@@ -369,6 +373,7 @@ fn test_compute_phases() {
         PhaseStats {
             label: Some("blunder"),
             mean_drop: Some(0.3),
+            accuracy: Some(20.0),
             moves: 1
         }
     );

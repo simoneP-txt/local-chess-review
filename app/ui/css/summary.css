@@ -66,13 +66,15 @@
 /* ---------- the chart, with the phases where the players do not have them ---------- */
 .summary-chart { padding: 1rem; }
 #summary-trend { height: 14.5rem; margin-top: .625rem; }
+#summary-phases-title { margin-top: 1.25rem; }
 #summary-phases { margin-top: .5rem; border: 1.5px solid var(--ctrl); border-radius: .5rem; background: var(--s2); }
 .summary-phase { padding: .75rem .875rem; }
 .summary-phase + .summary-phase { border-top: 1.5px solid var(--ctrl); }
 .summary-phase h3 { font-weight: 600; }
 .summary-phase h3 span { font-weight: 400; }
 .summary-phase div { display: flex; flex-wrap: wrap; gap: .375rem 1.125rem; margin-top: .5rem; font-size: .9375rem; }
-.summary-side { display: inline-flex; align-items: center; gap: .4375rem; }
+.summary-side { display: inline-flex; align-items: center; gap: .5rem; min-width: 5.125rem; }
+:is(.summary-side, .summary-own-phases) b { font-size: 1.125rem; }
 
 /* ---------- key moments ---------- */
 .no-moments :is(.moments-row, .moments-list) { display: none; }
@@ -97,7 +99,6 @@
   #summary-trend { height: 17rem; }
   #summary-phases { display: grid; grid-template-columns: repeat(3, 1fr); }
   .summary-phase + .summary-phase { border-top: 0; border-left: 1.5px solid var(--ctrl); }
-  .summary-phase div { flex-direction: column; }
   .moments-row { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.25rem; }
   .moments-row h2 { font-size: 1.0625rem; font-weight: 600; }
   .moments-row ul { display: flex; flex-wrap: wrap; gap: .75rem; }
@@ -128,10 +129,9 @@
   .summary-own-phases { display: block; margin-top: auto; }
   .summary-own-phases h3 { margin-bottom: .5rem; }
   .summary-own-phases dl > div { display: flex; align-items: center; justify-content: space-between; min-height: 3rem; border-top: 1px solid var(--rule); }
-  .summary-own-phases dd { min-width: 8rem; }
   .summary-chart { display: grid; grid-template-columns: 1fr auto; align-items: center; padding: 2rem; }
   #summary-trend { grid-column: 1 / 3; }
-  #summary-phases { display: none; }
+  #summary-phases, #summary-phases-title { display: none; }
 }
 
 @media (min-aspect-ratio: 1001/1000) and (min-width: 940px) and (min-height: 660px) {

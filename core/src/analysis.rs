@@ -6,7 +6,7 @@ use shakmaty::uci::UciMove;
 use shakmaty::{Color, Position};
 
 use crate::ByColor;
-use crate::accuracy::game_accuracy_lichess;
+use crate::accuracy::{game_accuracy_lichess, weighted_moves};
 use crate::engine::{Engine, EngineRequest, Line};
 use crate::game::{Game, read_game};
 use crate::model::Model;
@@ -329,7 +329,8 @@ pub fn summarize(
     real_elo: ByColor<Option<i64>>,
     model: &Model,
 ) -> Analysis {
-    let accuracy = compute_accuracy(&moves, model);
+    let (white_starts, cps_white) = white_series(&moves);
+    let accuracy = game_accuracy_lichess(white_starts, &cps_white, model);
     let acpl = compute_acpl(&moves);
     // without a move there is no performance for the rating to enter
     let performance = |color: &str, accuracy: f64, rating: Option<i64>| {
@@ -350,11 +351,12 @@ pub fn summarize(
         })
         .collect();
     let move_counts = count_classifications(&moves);
-    let drops: Vec<(&str, &str, f64)> = moves
+    let by_phase: Vec<_> = moves
         .iter()
-        .map(|m| (m.phase, m.color, m.wp_drop))
+        .zip(weighted_moves(white_starts, &cps_white, model))
+        .map(|(m, weighted)| (m.phase, m.color, m.wp_drop, weighted))
         .collect();
-    let phases = compute_phases(&drops);
+    let phases = compute_phases(&by_phase, model);
 
     Analysis {
         headers: game.headers.clone(),
@@ -440,23 +442,17 @@ fn compute_acpl(moves: &[MoveAnalysis]) -> ByColor<i64> {
     }
 }
 
-/// Per-player game accuracy on every position of the game, P0 included, from White's side: lila's
-/// formula with the calibrated numbers of the model.
-fn compute_accuracy(moves: &[MoveAnalysis], model: &Model) -> ByColor<f64> {
-    let Some(first) = moves.first() else {
-        return ByColor {
-            white: 0.0,
-            black: 0.0,
-        };
-    };
-    let white_starts = first.color == "white";
-    let p0 = if white_starts {
-        first.eval_before_cp
-    } else {
-        -first.eval_before_cp
-    };
-    let cps_white: Vec<i32> = std::iter::once(p0)
-        .chain(moves.iter().map(|m| m.eval_white_cp))
-        .collect();
-    game_accuracy_lichess(white_starts, &cps_white, model)
+/// Whether White starts, and the evaluation of every position of the game, P0 included, from
+/// White's side; nothing for a game without moves.
+fn white_series(moves: &[MoveAnalysis]) -> (bool, Vec<i32>) {
+    let white_starts = moves.first().is_none_or(|m| m.color == "white");
+    let p0 = moves.first().map(|m| {
+        if white_starts {
+            m.eval_before_cp
+        } else {
+            -m.eval_before_cp
+        }
+    });
+    let after = moves.iter().map(|m| m.eval_white_cp);
+    (white_starts, p0.into_iter().chain(after).collect())
 }

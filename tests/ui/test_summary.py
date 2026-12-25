@@ -38,9 +38,8 @@ def drawn_game():
     result["performance_elo"] = {"white": 1496, "black": 1436}
     result["move_counts"] = {color: {cls: count[i] for cls, count in COUNTS.items()}
                              for i, color in enumerate(("white", "black"))}
-    labels = {"opening": ("excellent", "good"), "middlegame": ("excellent", "inaccuracy"), "endgame": ("best", "mistake")}
-    result["phases"] = {phase: {color: {"label": label, "mean_drop": 0.01, "moves": 5}
-                                for color, label in zip(("white", "black"), pair)} for phase, pair in labels.items()}
+    accuracy = {"opening": (91.5, 80), "middlegame": (82.4, 71.2), "endgame": (100, 68.9)}
+    result["phases"] = {phase: dict(zip(("white", "black"), ({"accuracy": value} for value in pair))) for phase, pair in accuracy.items()}
     return result
 
 
@@ -93,7 +92,7 @@ def test_the_facts_of_the_game(page, base_url, fake):
     assert " ".join(text(page, "#summary-title").split()) == "marta_rossi contro torre_a1"
     assert facts(page) == ("24 dicembre 2026 · 10 min · Italian Game: Giuoco Pianissimo, Normal · 38 mosse · 1-0")
     assert text(page, "#summary-white-accuracy") == "86,3" and text(page, "#summary-black-elo") == "1436"
-    assert page.locator("#summary-white .summary-own-phases dd").all_inner_texts() == ["Eccellente", "Eccellente", "Migliore"]
+    assert page.locator("#summary-white .summary-own-phases dd").all_inner_texts() == ["91,5", "82,4", "100,0"]
     choose_lang(page, "en")
     assert " ".join(text(page, "#summary-title").split()) == "marta_rossi vs torre_a1"
     assert text(page, "#summary-white-accuracy") == "86.3"
@@ -105,7 +104,7 @@ def test_the_phone_has_the_short_facts_and_the_phases_under_the_chart(page, base
     assert " ".join(text(page, "#summary-title").split()) == "contro marta_rossi"
     assert facts(page) == "24 dic · Italian Game: Giuoco Pianissimo, Normal · 1-0"
     first = page.locator(".summary-phase").first
-    assert first.inner_text().split() == ["Apertura", "mosse", "1–10", "Eccellente", "Buona"]
+    assert first.inner_text().split() == ["Apertura", "mosse", "1–10", "91,5", "80,0"]
 
 
 @both_sizes

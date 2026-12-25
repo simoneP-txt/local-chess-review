@@ -41,6 +41,7 @@ byId("summary").innerHTML = `<div id="summary-screen" class="summary">
     <h2 class="heading" data-i18n="summary.chart"></h2>
     <p class="muted fine" data-i18n="summary.chart_note"></p>
     <div id="summary-trend"></div>
+    <h2 class="heading" id="summary-phases-title" data-i18n="summary.phases"></h2>
     <div id="summary-phases"></div>
   </section>
   <div class="moments-row"><h2 data-i18n="summary.moments"></h2><ul></ul></div>
@@ -125,7 +126,7 @@ function playerHtml(color) {
       <b class="mono" id="summary-${color}-elo">${moved ? formatNumber(analysis.performance_elo[color], 0) : NOTHING}</b>
       <button type="button" class="button square" data-panel="elo-dialog" aria-label="${t("summary.about_performance")}"><span>${t("summary.performance")}</span>${icon("info", 18)}</button></div>
     <div class="summary-own-phases"><h3 class="muted fine">${t("summary.phases")}</h3>
-      <dl>${PHASES.map((phase) => `<div><dt>${t(`summary.phase_${phase}`)}</dt><dd>${phaseTag(phase, color, 24)}</dd></div>`).join("")}</dl></div>`;
+      <dl>${PHASES.map((phase) => `<div><dt>${t(`summary.phase_${phase}`)}</dt><dd>${phaseAccuracy(phase, color)}</dd></div>`).join("")}</dl></div>`;
 }
 
 /* Countries and avatars, when the review opened before the list had them. */
@@ -158,9 +159,9 @@ function renderCounts() {
     `<tr data-cls="${cls}">${cell("white", cls)}<th scope="row">${classHtml(cls, 34)}</th>${cell("black", cls)}</tr>`).join("");
 }
 
-function phaseTag(phase, color, size) {
-  const cls = analysis.phases[phase][color].label;
-  return cls ? classHtml(cls, size) : `<span aria-hidden="true">${NOTHING}</span><span class="sr-only">${t("summary.phase_none")}</span>`;
+function phaseAccuracy(phase, color) {
+  const { accuracy } = analysis.phases[phase][color];
+  return accuracy !== null ? `<b class="mono">${formatNumber(accuracy, 1)}</b>` : `<span aria-hidden="true">${NOTHING}</span><span class="sr-only">${t("summary.phase_none")}</span>`;
 }
 
 /* A phase with both players, under the chart: where there is no room for it in the boxes of the players. */
@@ -169,7 +170,7 @@ function phaseHtml(phase) {
   const from = numbers[0], to = numbers.at(-1);
   const range = numbers.length ? t(from === to ? "summary.phase_move" : "summary.phase_moves", { from, to }) : "";
   const side = (color) => `<span class="summary-side"><i class="dot ${color}" role="img" aria-label="${t(`summary.${color}`)}"></i>
-    ${phaseTag(phase, color, 22)}</span>`;
+    ${phaseAccuracy(phase, color)}</span>`;
   return `<div class="summary-phase"><h3>${t(`summary.phase_${phase}`)} <span class="muted fine">${range}</span></h3>
     <div>${side("white")}${side("black")}</div></div>`;
 }

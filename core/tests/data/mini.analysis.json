@@ -938,11 +938,13 @@
    "white": {
     "label": "mistake",
     "mean_drop": 0.1443,
+    "accuracy": 43.4,
     "moves": 10
    },
    "black": {
     "label": "mistake",
     "mean_drop": 0.1532,
+    "accuracy": 43.7,
     "moves": 10
    }
   },
@@ -950,11 +952,13 @@
    "white": {
     "label": "blunder",
     "mean_drop": 0.26,
+    "accuracy": 35.8,
     "moves": 2
    },
    "black": {
     "label": "excellent",
     "mean_drop": 0.0,
+    "accuracy": 100.0,
     "moves": 1
    }
   },
@@ -962,11 +966,13 @@
    "white": {
     "label": null,
     "mean_drop": null,
+    "accuracy": null,
     "moves": 0
    },
    "black": {
     "label": null,
     "mean_drop": null,
+    "accuracy": null,
     "moves": 0
    }
   }

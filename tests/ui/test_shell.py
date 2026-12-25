@@ -187,7 +187,7 @@ def test_the_language_keeps_the_move_and_the_tried_ones(page, base_url, fake):
     assert on(page, "d4") == ["white pawn"]
     assert len(asked(fake, "explore")) == 1
     page.click("#btn-back-nav")
-    expect(page.locator("#summary-screen")).to_contain_text("How the phases went")
+    expect(page.locator("#summary-screen")).to_contain_text("Accuracy by phase")
 
 
 def test_the_language_keeps_the_composed_position(page, base_url, fake):

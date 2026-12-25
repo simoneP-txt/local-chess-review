@@ -33,8 +33,12 @@ def _analysis_json(game):
 
 
 def analysis(game=GAME):
-    """What `analyze` answers: the Python analyzer's result, which has the core's keys."""
-    return json.loads(_analysis_json(game))
+    """What `analyze` answers: the Python analyzer's result, with the accuracy of the phases as the core adds it."""
+    result = json.loads(_analysis_json(game))
+    for phase in result["phases"].values():
+        for color, stats in phase.items():
+            stats["accuracy"] = result["accuracy"][color] if stats["moves"] else None
+    return result
 
 
 def explored(classification="good", eval_white_cp=35, best=("g8f6", "Nf6"), depth=15):

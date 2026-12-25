@@ -1010,6 +1010,10 @@ fn test_analysis_accuracy_reads_the_model() {
     let lila = analyze_with(&lila_accuracy());
     let default = analyze_with(&Model::default());
     assert_ne!(lila.accuracy, default.accuracy);
+    // the whole game is one phase: it has the accuracy of the game
+    let phase = default.phases.endgame;
+    assert_eq!(phase.white.accuracy, Some(default.accuracy.white));
+    assert_eq!(phase.black.accuracy, Some(default.accuracy.black));
     let classes = |analysis: &Analysis| {
         analysis
             .moves

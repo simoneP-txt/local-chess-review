@@ -185,17 +185,21 @@ fn test_py_round_rounds_the_binary_value() {
 #[test]
 fn test_sums_run_left_to_right() {
     // 5.8.3: in Python 3.11 0.1 + 0.2 + 0.3 is 0.6000000000000001
-    let p = compute_phases(&[
-        ("opening", "white", 0.1),
-        ("opening", "white", 0.2),
-        ("opening", "white", 0.3),
-    ]);
+    let p = compute_phases(
+        &[
+            ("opening", "white", 0.1, (50.0, 1.0)),
+            ("opening", "white", 0.2, (50.0, 1.0)),
+            ("opening", "white", 0.3, (50.0, 1.0)),
+        ],
+        &Model::default(),
+    );
     // a compensated sum gives 0.6, a mean below 0.20 and "mistake"
     assert_eq!(
         p.opening.white,
         PhaseStats {
             label: Some("blunder"),
             mean_drop: Some(0.2),
+            accuracy: Some(50.0),
             moves: 3
         }
     );
@@ -714,7 +718,7 @@ fn test_json_types_match_python() {
     assert_eq!(v["real_elo"], json!({"white": null, "black": null}));
     assert_eq!(
         v["phases"]["opening"]["white"],
-        json!({"label": null, "mean_drop": null, "moves": 0})
+        json!({"label": null, "mean_drop": null, "accuracy": null, "moves": 0})
     );
     assert!(v["phases"]["opening"]["white"]["moves"].is_i64());
     assert!(v["opening"].is_null());
