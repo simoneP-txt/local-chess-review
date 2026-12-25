@@ -1,0 +1,140 @@
+"""The contrast of the colours the pages use, in both themes: 4.5:1 for text, 3:1 for what else has to be seen.
+
+Left out: the chart line and the board coordinates, that app.css gives no colour yet. The borders of boxes are
+decoration, as a box differs from its ground.
+"""
+import pytest
+
+from tests.ui.test_list_page import open_list
+
+pytest.importorskip("playwright.sync_api")
+
+GROUNDS = ["bg", "card", "s2", "input", "sel"]
+PETROL = ["petrol", "petrol-hover", "petrol-press"]
+AMBER = ["amber", "amber-hover", "amber-press"]
+
+# A name is a variable of app.css; "bar:ring" is --ring as it is inside the bar.
+TEXT = [(ink, ground) for ink in ("text", "text2", "title", "link") for ground in GROUNDS] + [
+    *[("on-petrol", ground) for ground in PETROL],
+    ("on-petrol2", "petrol"), ("on-petrol2", "petrol-press"),  # no light text on the hover colour
+    *[("on-amber", ground) for ground in AMBER],
+    ("petrol:title", "petrol"), ("amber:title", "amber"), ("dis-text", "dis"),
+]
+EDGES = [
+    *[(line, ground) for line in ("ctrl", "link", "amber-line") for ground in ("bg", "card", "input")],
+    ("petrol-line", "bg"), ("petrol-line", "card"), ("petrol:ctrl", "petrol"), ("on-petrol2", "petrol"),
+    # the focus ring, which is also the edge of the tags and of the dots
+    *[("ring", ground) for ground in GROUNDS], ("petrol:ring", "petrol"), ("amber:ring", "amber"),
+    *[(place, ground) for place in ("bar:ring", "drawer:ring") for ground in (*PETROL, "amber")],
+    # the engine's dot: in the bar and the drawer, and in the panels
+    *[(dot, ground) for dot in ("ok", "amber", "tag-blunder") for ground in ("petrol", "card")],
+]
+
+# The pairs that fall short and are accepted, each for its reason, with their ratio: any other one fails the test.
+# The cream ring of the current destination, drawn inside its amber pill (its outer side still meets the petrol).
+RING_ON_AMBER = [("bar:ring", "amber"), ("drawer:ring", "amber")]
+ACCEPTED = {
+    "light": {
+        **{pair: 2.03 for pair in RING_ON_AMBER},
+        # The dots: each has a ring that does stand out, and the state is written beside it.
+        ("ok", "card"): 2.77, ("amber", "card"): 2.03, ("tag-blunder", "petrol"): 1.61,
+    },
+    "dark": {
+        **{pair: 1.84 for pair in RING_ON_AMBER},
+        ("ctrl", "input"): 2.74,  # the border of a field against its own inside; against the box it is 3.42
+        ("tag-blunder", "card"): 2.25, ("tag-blunder", "petrol"): 1.61,
+    },
+}
+
+# Section 4 of the design: the eleven tags, in the order they are listed, and the ink of their symbol.
+TAGS = {
+    "brilliant": "#26C6DA", "great": "#5B95E6", "best": "#6CA165", "excellent": "#A5D69A", "good": "#C6C8BC",
+    "book": "#B7A18A", "forced": "#D8E4EB", "inaccuracy": "#F4D23C", "mistake": "#E56519", "miss": "#D66A9A",
+    "blunder": "#BF271C",
+}
+INK, WHITE = "#14262B", "#FFFFFF"
+
+themes = pytest.mark.parametrize("theme", ["light", "dark"])
+
+
+def rgb(colour):
+    """(r, g, b) of "#RRGGBB" or of "rgb(r, g, b)"."""
+    if colour.startswith("#"):
+        return tuple(int(colour[i:i + 2], 16) for i in (1, 3, 5))
+    assert colour.startswith("rgb("), colour  # a missing variable, or a transparent colour
+    return tuple(int(part) for part in colour[4:-1].split(","))
+
+
+def ratio(one, other):
+    """WCAG's contrast ratio."""
+    def light(colour):
+        parts = [c / 255 for c in rgb(colour)]
+        return sum(k * (c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4)
+                   for k, c in zip((0.2126, 0.7152, 0.0722), parts))
+    high, low = sorted((light(one), light(other)), reverse=True)
+    return (high + 0.05) / (low + 0.05)
+
+
+def open_in(page, base_url, fake, theme):
+    page.emulate_media(color_scheme=theme)
+    open_list(page, base_url, fake)
+    assert page.evaluate("document.documentElement.dataset.theme") == theme
+
+
+def variables(page, names):
+    """Each name's value where it is read: the page, a petrol box, an amber one, the bar, the drawer."""
+    return page.evaluate("""names => {
+        const box = (kind) => Object.assign(document.body.appendChild(document.createElement('div')),
+                                            { className: `box ${kind}` });
+        const places = { '': document.documentElement, 'petrol:': box('petrol'), 'amber:': box('amber'),
+                         'bar:': document.querySelector('.bar'), 'drawer:': document.querySelector('.drawer') };
+        return Object.fromEntries(names.map((name) => {
+            const [variable, place = ''] = name.split(':').reverse();
+            const style = getComputedStyle(places[place && `${place}:`]);
+            return [name, style.getPropertyValue(`--${variable}`).trim()];
+        }));
+    }""", names)
+
+
+@themes
+def test_text_and_edges_stand_out(page, base_url, fake, theme):
+    open_in(page, base_url, fake, theme)
+    colours = variables(page, sorted({name for pair in TEXT + EDGES for name in pair}))
+    short = {}
+    for pairs, least in ((TEXT, 4.5), (EDGES, 3)):
+        for ink, ground in pairs:
+            found = ratio(colours[ink], colours[ground])
+            if found < least:
+                short[ink, ground] = round(found, 2)
+    assert short == ACCEPTED[theme]
+
+
+@themes
+def test_the_symbol_of_each_tag_stands_out_on_the_colour_of_the_design(page, base_url, fake, theme):
+    open_in(page, base_url, fake, theme)
+    assert page.evaluate("CLASSES.map((entry) => entry.cls)") == list(TAGS)
+    drawn = page.evaluate("""classes => classes.map((cls) => {
+        document.body.insertAdjacentHTML('beforeend', tagHtml(cls));
+        const style = getComputedStyle(document.body.lastElementChild);
+        return [style.backgroundColor, style.color];
+    })""", list(TAGS))
+    for (cls, colour), (background, symbol) in zip(TAGS.items(), drawn):
+        ink = WHITE if cls == "blunder" else INK
+        assert (rgb(background), rgb(symbol)) == (rgb(colour), rgb(ink)), cls
+        assert ratio(background, symbol) >= 4.5, cls
+
+
+@themes
+def test_the_ring_of_a_pending_move_stands_out(page, base_url, fake, theme):
+    open_in(page, base_url, fake, theme)
+    grounds = variables(page, [*GROUNDS, "petrol", "amber"])
+    for box, on in (("", GROUNDS), ("box petrol", ["petrol"]), ("box amber", ["amber"])):
+        line, colour = page.evaluate("""box => {
+            const parent = Object.assign(document.body.appendChild(document.createElement('div')), { className: box });
+            parent.innerHTML = tagHtml('pending');
+            const style = getComputedStyle(parent.firstElementChild);
+            return [style.borderTopStyle, style.borderTopColor];
+        }""", box)
+        assert line == "dashed"  # a full one would pass for a mistake
+        for ground in on:
+            assert ratio(colour, grounds[ground]) >= 3, (box, ground)
