@@ -126,6 +126,14 @@ def test_text_that_spills_out_of_its_button(page):
                "text of button 'Continuazione'", "past its box")
 
 
+@pytest.mark.parametrize("card, inside", [
+    ("border:1px solid black", '<p style="white-space:nowrap">a line too long for it</p>'),
+    ("background:white", '<button style="width:140px">go</button>'),
+], ids=["text", "control"])
+def test_what_spills_out_of_its_card(page, card, inside):
+    assert_one(problems(page, f'<main><div id="card" style="width:100px; {card}">{inside}</div></main>'), "leaves", "#card")
+
+
 @pytest.mark.parametrize("size, wanted", [
     ((390, 844), 48), ((390, 699), 36), ((899, 700), 36), ((900, 700), 48), ((800, 800), 48),
 ], ids=["phone", "low", "narrow", "wide", "square"])
@@ -204,6 +212,10 @@ FINE = {
         <button style="width:120px; display:flex">
         <span style="min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis">{LONG}</span></button>
         <div tabindex="0" style="width:200px; height:60px; overflow:auto">{LONG * 4}</div></main>""",
+    "wider than a box one does not see": """<main><div style="width:100px; border:1px solid transparent">
+        <p style="white-space:nowrap">a line too long for it</p></div></main>""",
+    "scrolled inside a card": f"""<main><div style="width:200px; border:1px solid black; overflow-x:auto">
+        <p style="white-space:nowrap">{LONG}</p></div></main>""",
     "display contents": '<main><div style="display:contents"><p>kept</p></div></main>',
     "labels": """<main><button style="display:block">a</button>
         <label style="display:block; height:48px"><input type="checkbox" style="height:13px; min-width:0"> Yes</label>

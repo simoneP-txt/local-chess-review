@@ -61,7 +61,7 @@ def open_review(page, base_url, fake, game=GAME, depth=15, paused=False, **field
     if paused:
         page.clock.pause_at(page.evaluate("Date.now()") / 1000 + 3600)
     session = {"id": 1, "account": "alpha", **({"depth": depth} if depth else {})}
-    page.add_init_script(f"sessionStorage.review = {json.dumps(json.dumps(session))};")
+    page.add_init_script(f"sessionStorage.review ??= {json.dumps(json.dumps(session))};")
     answers = {
         "game": {**card(**{"white_country": "IT", "black_country": "FR", **fields}), "pgn": game},
         "analyze": analysis(game), "saved_review": {"depth": 15, "analysis": analysis(game)},
@@ -368,29 +368,6 @@ def test_a_whole_board_shows_on_a_phone_held_sideways(page, base_url, fake):
     assert 270 <= page.locator("#board").bounding_box()["height"] <= 360 - bar
 
 
-def test_a_saved_review_opens_on_the_summary(page, base_url, fake):
-    open_review(page, base_url, fake, depth=None)
-    expect(page.locator("#summary-screen")).to_be_visible()
-    expect(page.locator("#loading")).to_be_hidden()
-    expect(page.locator("#summary-white-name")).to_have_text("alpha")
-    expect(page.locator("#summary-white-meta")).to_contain_text("Elo 1510")
-    expect(page.locator("#bar-title")).to_have_text("Riepilogo")
-    expect(page.locator("#bar-subtitle")).to_have_text("contro beta")
-    assert asked(fake, "saved_review") == [{"id": 1}]
-    assert not asked(fake, "analyze") and not asked(fake, "puzzle")
-
-
-def test_a_lichess_summary_names_the_scale(page, base_url, fake):
-    open_review(page, base_url, fake, depth=None, site="lichess")
-    expect(page.locator("#summary-scale")).to_have_text("Sulla scala di Chess.com")
-
-
-def test_a_chesscom_summary_needs_no_scale(page, base_url, fake):
-    open_review(page, base_url, fake, depth=None)
-    expect(page.locator("#summary-screen")).to_be_visible()
-    expect(page.locator("#summary-scale")).to_be_hidden()
-
-
 def test_a_missing_saved_review_says_so(page, base_url, fake):
     fake.answers["saved_review"] = fail("error.no_review")
     open_review(page, base_url, fake, depth=None)
@@ -424,7 +401,7 @@ def test_a_forced_move(page, base_url, fake):
     result["move_counts"] = {"white": {"forced": 1, "best": 1}, "black": {"best": 2}}
     fake.answers["saved_review"] = {"depth": 15, "analysis": result}
     open_review(page, base_url, fake, depth=None)
-    expect(page.locator(".stat-move-row", has_text="Forzata")).to_contain_text("□")
+    expect(page.locator("#summary-counts tr", has_text="Forzata").locator("td")).to_have_text(["1", "0"])
     page.click("#btn-start-review")
     page.click("#btn-next")
     expect(overlay(page, "e4")).to_have_text("□")

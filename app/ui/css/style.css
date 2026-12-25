@@ -52,61 +52,8 @@
 .game-card:has(details[open]) { z-index: 1; }  /* over the next cards, hovered or not */
 
 /* ============================================================
-   SUMMARY SCREEN
+   The players and the tags of the moves
    ============================================================ */
-.summary-card {
-  max-width: 600px;
-  margin: 0 auto;
-  background: #262421;
-  border-radius: 12px;
-  padding: 20px 22px 26px;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
-}
-
-.summary-title {
-  text-align: center;
-  font-size: 1.05rem;
-  font-weight: 600;
-  letter-spacing: 0.5px;
-  color: #e8e6e3;
-  margin: 0 0 14px;
-}
-
-/* ----- A) Eval chart: clean, no gridlines ------------------ */
-.chart-container {
-  position: relative;
-  width: 100%;
-  height: 170px;
-  background: transparent;
-  border-radius: 6px;
-  padding: 0;
-}
-.chart-container canvas {
-  width: 100% !important;
-  height: 100% !important;
-  display: block;
-}
-@media (max-width: 575px) {
-  .chart-container { height: 130px; }
-}
-
-/* ----- B) Avatar header with names and pawn icons ---------- */
-.players-header {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  gap: 12px;
-  align-items: center;
-  margin-top: 18px;
-  margin-bottom: 14px;
-}
-.player-block {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-.player-block.right { justify-content: flex-end; }
-
 .player-avatar {
   width: 44px; height: 44px;
   border-radius: 8px;
@@ -125,143 +72,6 @@
   color: #f1efed;
   white-space: nowrap;
   overflow: hidden; text-overflow: ellipsis;
-}
-.player-info .player-meta {
-  font-size: 0.78rem;
-  color: #a8a39f;
-  display: flex; align-items: center; gap: 5px;
-}
-.pawn-icon {
-  display: inline-block;
-  width: 14px; height: 14px;
-  border-radius: 2px;
-  background-position: center; background-repeat: no-repeat; background-size: contain;
-}
-.pawn-white {
-  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 45 45'><path d='M22.5 9c-2.21 0-4 1.79-4 4 0 .89.29 1.71.78 2.38C17.33 16.5 16 18.59 16 21c0 2.03.94 3.84 2.41 5.03-3 1.06-7.41 5.55-7.41 13.47h23c0-7.92-4.41-12.41-7.41-13.47C28.06 24.84 29 23.03 29 21c0-2.41-1.33-4.5-3.28-5.62.49-.67.78-1.49.78-2.38 0-2.21-1.79-4-4-4z' fill='%23ffffff' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/></svg>");
-}
-.pawn-black {
-  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 45 45'><path d='M22.5 9c-2.21 0-4 1.79-4 4 0 .89.29 1.71.78 2.38C17.33 16.5 16 18.59 16 21c0 2.03.94 3.84 2.41 5.03-3 1.06-7.41 5.55-7.41 13.47h23c0-7.92-4.41-12.41-7.41-13.47C28.06 24.84 29 23.03 29 21c0-2.41-1.33-4.5-3.28-5.62.49-.67.78-1.49.78-2.38 0-2.21-1.79-4-4-4z' fill='%23000' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/></svg>");
-}
-.players-vs {
-  font-size: 0.75rem;
-  color: #8c8884;
-  letter-spacing: 1.2px;
-  font-weight: 700;
-}
-
-/* ----- Accuracy / performance boxes ---------------------------
-   Layout: [white value] [centered label] [black value]
-*/
-.metric-row {
-  display: grid;
-  grid-template-columns: 90px 1fr 90px;
-  align-items: center;
-  gap: 10px;
-  margin-top: 12px;
-}
-.metric-box {
-  text-align: center;
-  font-weight: 800;
-  font-size: 1.4rem;
-  padding: 10px 0;
-  border-radius: 8px;
-  letter-spacing: 0.5px;
-  font-variant-numeric: tabular-nums;
-}
-.metric-box.white {
-  background: #f5f3ee;
-  color: #1a1816;
-  border: 1px solid #d8d4cc;
-}
-.metric-box.black {
-  background: #2a2723;
-  color: #f1efed;
-  border: 1px solid #1a1816;
-}
-.metric-label {
-  text-align: center;
-  color: #c9c5bf;
-  font-size: 0.85rem;
-  font-weight: 600;
-  line-height: 1.25;
-}
-.metric-label .small {
-  display: block;
-  color: #8c8884;
-  font-size: 0.72rem;
-  font-weight: 500;
-}
-.scale-note { display: block; font-size: 0.72rem; font-weight: 500; }
-
-/* ----- Game Phases section --------------------------------- */
-.phases-section { margin-top: 20px; padding-top: 14px; border-top: 1px solid #383530; }
-.phases-title {
-  font-size: 0.78rem;
-  letter-spacing: 1.4px;
-  color: #a8a39f;
-  text-transform: uppercase;
-  text-align: center;
-  font-weight: 700;
-  margin-bottom: 8px;
-}
-.phase-row {
-  display: grid;
-  grid-template-columns: 36px 1fr 36px;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 0;
-  border-bottom: 1px solid #2f2c28;
-}
-.phase-row:last-child { border-bottom: none; }
-.phase-name {
-  text-align: center;
-  font-weight: 600;
-  font-size: 0.92rem;
-  color: #e1ddd6;
-}
-.phase-icon {
-  display: inline-flex; align-items: center; justify-content: center;
-  width: 30px; height: 30px;
-  border-radius: 50%;
-  font-size: 0.85rem;
-  font-weight: 800;
-  margin: 0 auto;
-}
-.phase-icon.empty {
-  background: #2f2c28;
-  color: #6e6a64;
-}
-
-/* ----- Move count table ------------------------------------ */
-.moves-stats { margin-top: 18px; padding-top: 14px; border-top: 1px solid #383530; }
-.stat-move-row {
-  display: grid;
-  grid-template-columns: 60px 1fr 60px;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 0;
-  border-bottom: 1px solid #2f2c28;
-}
-.stat-move-row:last-child { border-bottom: none; }
-.stat-move-count {
-  text-align: center;
-  font-weight: 800;
-  padding: 6px 0;
-  border-radius: 5px;
-  font-size: 0.95rem;
-  font-variant-numeric: tabular-nums;
-}
-.stat-move-count.white-bg { background: #f5f3ee; color: #1a1816; }
-.stat-move-count.black-bg { background: #2a2723; color: #f1efed; border: 1px solid #1a1816; }
-.stat-move-tag {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  font-size: 0.92rem;
-  font-weight: 600;
-  color: #e1ddd6;
 }
 .badge-circle {
   width: 26px; height: 26px;
@@ -587,9 +397,6 @@
   .eval-bar { height: 360px; width: 22px; overflow: visible; }  /* the label is wider than the bar */
   .moves-list { max-height: 320px; }
   .square-tag-overlay { width: 20px; height: 20px; font-size: 0.7rem; }
-  .metric-row { grid-template-columns: 70px 1fr 70px; }
-  .metric-box { font-size: 1.15rem; padding: 8px 0; }
-  .stat-move-row { grid-template-columns: 50px 1fr 50px; }
   /* The notes on the game's move give their place, under the buttons, to the explorer. */
   body:not(.free-board) #main:has(#variation-banner:not(.d-none)) #move-panel { display: none; }
 }

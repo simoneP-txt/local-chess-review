@@ -219,6 +219,7 @@ dialog::backdrop { background: rgb(20 38 43 / .55); }
 .setting > :last-child { margin-left: auto; }
 .setting .fine { display: block; }
 #theme-dialog .segment { display: flex; }
+#theme-dialog .segment > * { padding: 0 .5rem; }
 .setting .segment > * { min-height: 2.375rem; padding: 0 .875rem; }
 button.setting { width: 100%; border-width: 1px 0 0; font-weight: 600; text-align: left; }
 .setting > .icon:first-child + span { flex: 1; }

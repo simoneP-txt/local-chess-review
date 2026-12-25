@@ -30,7 +30,7 @@ def test_pages_load_offline(page, base_url, fake):
         const pieces = [...document.querySelectorAll("#puzzle-board img")];
         return pieces.length === 32 && pieces.every((img) => img.naturalWidth > 0);
     }""")
-    assert page.evaluate("typeof Chart") == "function"
+    assert page.evaluate("typeof Chart") == "undefined"
 
 
 def test_broken_avatars_leave_the_initial(page, base_url, fake):

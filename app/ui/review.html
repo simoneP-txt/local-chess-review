@@ -7,15 +7,16 @@
   <script src="js/theme.js"></script>
   <link rel="stylesheet" href="css/old.css" />
   <link rel="stylesheet" href="css/app.css" />
+  <link rel="stylesheet" href="css/summary.css" />
   <script defer src="vendor/jquery.min.js"></script>
   <script defer src="vendor/chess.js"></script>
   <script defer src="vendor/chessboard-1.0.0.min.js"></script>
-  <script defer src="vendor/chart.umd.js"></script>
   <script defer src="js/i18n.js"></script>
   <script defer src="js/core.js"></script>
   <script defer src="js/icons.js"></script>
   <script defer src="js/shell.js"></script>
   <script defer src="js/puzzle.js"></script>
+  <script defer src="js/trend.js"></script>
   <script defer src="js/summary.js"></script>
   <script defer src="js/moves.js"></script>
   <script defer src="js/editor.js"></script>
@@ -103,78 +104,9 @@
   <section class="screen old" id="puzzles" hidden></section>
 
   <!-- ============================================================
-       SUMMARY
+       SUMMARY: summary.js writes it
        ============================================================ -->
-  <section class="screen old" id="summary" hidden>
-  <div id="summary-screen" class="container py-3">
-    <div class="summary-card">
-      <h5 class="summary-title" data-i18n="summary.title">★ Revisione partita</h5>
-
-      <!-- A) Eval chart: clean area chart, no grid, white/dark fill -->
-      <div class="chart-container">
-        <canvas id="wp-chart"></canvas>
-      </div>
-
-      <!-- B) Avatar header with names and pawn icon -->
-      <div class="players-header">
-        <div class="player-block">
-          <div class="player-avatar"></div>
-          <div class="player-info">
-            <div class="player-name" id="summary-white-name">Bianco</div>
-            <div class="player-meta">
-              <span class="pawn-icon pawn-white"></span>
-              <span id="summary-white-meta"></span>
-            </div>
-          </div>
-        </div>
-        <div class="players-vs" data-i18n="summary.vs">VS</div>
-        <div class="player-block right">
-          <div class="player-info" style="text-align: right;">
-            <div class="player-name" id="summary-black-name">Nero</div>
-            <div class="player-meta" style="justify-content: flex-end;">
-              <span id="summary-black-meta"></span>
-              <span class="pawn-icon pawn-black"></span>
-            </div>
-          </div>
-          <div class="player-avatar"></div>
-        </div>
-      </div>
-
-      <!-- C) Accuracy boxes -->
-      <div class="metric-row">
-        <div class="metric-box white" id="summary-white-accuracy">—</div>
-        <div class="metric-label" data-i18n="summary.precision">Precisione</div>
-        <div class="metric-box black" id="summary-black-accuracy">—</div>
-      </div>
-
-      <!-- D) Performance Elo boxes -->
-      <div class="metric-row">
-        <div class="metric-box white" id="summary-white-elo">—</div>
-        <div class="metric-label">
-          <span data-i18n="summary.performance">Punteggio partita</span>
-          <span class="small" data-i18n="summary.performance_sub">(Performance Elo)</span>
-          <span id="summary-scale" class="scale-note d-none" data-i18n="summary.scale">Sulla scala di Chess.com</span>
-        </div>
-        <div class="metric-box black" id="summary-black-elo">—</div>
-      </div>
-
-      <!-- E) Game phases -->
-      <div class="phases-section">
-        <div class="phases-title" data-i18n="summary.phases_title">Fasi della partita</div>
-        <div id="phases-rows"></div>
-      </div>
-
-      <!-- F) Move counts table -->
-      <div class="moves-stats" id="moves-stats"></div>
-
-      <div class="text-center mt-4">
-        <button id="btn-start-review" class="btn btn-success btn-lg w-100" data-i18n="summary.start_review">
-          ▶ Inizia revisione
-        </button>
-      </div>
-    </div>
-  </div>
-  </section>
+  <section class="screen" id="summary" hidden></section>
 
   <!-- ============================================================
        MOVES: the review move by move, and what is explored from the free board

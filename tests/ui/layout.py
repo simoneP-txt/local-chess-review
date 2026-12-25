@@ -163,6 +163,21 @@ SCRIPT = r"""async ({scrolls, touch}) => {
     }
   }
 
+  // What spills sideways out of the box drawn around it, even onto nothing. The text of a button is checked above.
+  const clear = (color) => /^rgba\(.*, 0\)$/.test(color);
+  const drawn = (el) => {
+    const s = style(el);
+    return !/^(inline|contents)$/.test(s.display)
+      && ((parseFloat(s.borderRightWidth) > 0 && !clear(s.borderRightColor)) || !clear(s.backgroundColor));
+  };
+  for (const {el, kind, seen} of items) {
+    if (el.closest('[data-overlay]')) continue;
+    const box = chain(kind === 'text' ? el : above(el)).find((b) => b !== html && b !== document.body && drawn(b));
+    if (!box || (kind === 'text' && controls.has(box))) continue;
+    const r = box.getBoundingClientRect();
+    if (Math.max(r.left - seen.left, seen.right - r.right) > 2) problems.add(`${name(el)} leaves ${name(box)}`);
+  }
+
   // Touch: each side of a control grows into the empty space, up to half way to the next control or to the edge.
   const edge = modal ? modal.getBoundingClientRect()
     : { left: 0, top: -scrollY, right: doc.clientWidth, bottom: scrolls ? doc.scrollHeight - scrollY : innerHeight };

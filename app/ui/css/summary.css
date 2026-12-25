@@ -1,0 +1,176 @@
+/* The summary of a game. By default one column, with the start button at the bottom of the window. Where the bar is
+   whole (D and E of the design) the actions are beside the title; from 1040px the three boxes are side by side. */
+.summary { display: grid; gap: 1.125rem; max-width: 90rem; margin: 0 auto; padding: 1.125rem 1.25rem 6.5rem; }
+.summary > * { min-width: 0; }
+.summary-wide, .summary .segment, .summary-actions > .button { display: none; }
+
+.summary-head { display: grid; }
+.summary-titles { min-width: 0; }
+.title.big#summary-title { max-width: 100%; }
+#summary-title > span { gap: .25em; }
+#summary-title .summary-narrow { display: flex; }
+#summary-facts { margin-top: .625rem; }
+#summary-facts .mono { color: var(--text); white-space: nowrap; }
+.summary-start { position: fixed; z-index: 2; inset: auto 0 0; display: flex; padding: .875rem 1.25rem; background: var(--card); border-top: 1.5px solid var(--card-line); }
+.summary-start .button { flex: 1; min-height: 3.5rem; }
+@media (max-height: 699px) {
+  .summary { padding-bottom: 5rem; }
+  .summary-start { padding-block: .5rem; }
+  .summary-start .button { min-height: 3rem; }
+}
+
+/* ---------- the players, and between them the classes ---------- */
+.summary-top { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
+.summary-top > * { min-width: 0; }
+.summary-counts { grid-area: 2 / 1 / 3 / 3; margin-top: .375rem; padding: 1rem 1.125rem .5rem; }
+.summary-player { container-type: inline-size; display: flex; flex-direction: column; gap: .5rem; padding: 1rem; }
+.summary-who { display: flex; align-items: center; gap: .625rem; line-height: 1.25; }
+.summary-who b { display: block; font-weight: 600; }
+.summary-who .flag { margin-left: .125rem; }
+.summary-avatar { position: relative; display: inline-flex; }
+.summary-avatar .avatar { --size: 2.125rem; }
+.summary-avatar .dot { position: absolute; right: -.1875rem; bottom: -.1875rem; }
+.summary-accuracy { font-size: min(4.5rem, 34cqi); line-height: 1; letter-spacing: -.03em; }  /* "100,0" fills the box */
+.summary-meter { height: .75rem; overflow: hidden; border: 1.5px solid var(--line); border-radius: 99rem; background: var(--track); }
+.summary-meter i { display: block; height: 100%; background: var(--amber); border-right: 1.5px solid var(--line); }
+.summary-meter i[style="width:0%"] { border: 0; }
+.summary-elo { display: flex; flex-direction: column; gap: .25rem; font-size: .875rem; }
+.summary-elo b { font-size: 1.125rem; line-height: 1; }
+/* in a narrow box the name itself is the button, and it stands above the number */
+.summary-elo-name { display: none; }
+.summary-elo .button { order: -1; align-self: start; gap: .3125rem; width: auto; min-height: 1.5rem; white-space: normal; text-align: left; border-color: transparent; border-width: 0; font-weight: 400; }
+.summary-own-phases { display: none; }
+
+.summary-class { display: inline-flex; align-items: center; gap: .4375rem; }
+.summary-class > span { display: inline-flex; }
+.summary-counts table { table-layout: fixed; width: 100%; max-width: 40rem; margin: 0 auto; border-collapse: collapse; font-size: 1.0625rem; }
+.summary-counts :is(th, td) { height: 2.75rem; padding: 0; font-weight: 400; border-top: 1px solid var(--rule); }
+.summary-counts :is(th, td):first-child { width: 2.75rem; text-align: left; }
+.summary-counts :is(th, td):last-child { width: 2.75rem; text-align: right; }
+.summary-counts thead th { height: 2.5rem; padding-bottom: .5rem; border: 0; }
+.summary-counts :is(thead, tbody) th:not(:first-child, :last-child) { text-align: center; }
+.summary-counts td { font-size: 1.4375rem; font-weight: 600; line-height: 1; }
+.summary-counts .none { color: var(--text2); font-weight: 500; }
+.summary-counts .summary-class { width: 12.75rem; max-width: 100%; gap: .75rem; line-height: 1.15; text-align: left; }
+.summary-counts .tag { --size: 1.875rem !important; }
+
+@media (max-width: 374px) {
+  .summary, .summary-start { padding-inline: 1rem; }
+  .summary-top { gap: .5rem; }
+  .summary-player { padding: .75rem; }
+  .summary-counts { padding-inline: .75rem; }
+  .summary-counts :is(th, td):is(:first-child, :last-child) { width: 2.125rem; }
+  .summary-counts .heading { font-size: 1.25rem; }
+}
+
+/* ---------- the chart, with the phases where the players do not have them ---------- */
+.summary-chart { padding: 1rem; }
+#summary-trend { height: 14.5rem; margin-top: .625rem; }
+#summary-phases { margin-top: .5rem; border: 1.5px solid var(--ctrl); border-radius: .5rem; background: var(--s2); }
+.summary-phase { padding: .75rem .875rem; }
+.summary-phase + .summary-phase { border-top: 1.5px solid var(--ctrl); }
+.summary-phase h3 { font-weight: 600; }
+.summary-phase h3 span { font-weight: 400; }
+.summary-phase div { display: flex; flex-wrap: wrap; gap: .375rem 1.125rem; margin-top: .5rem; font-size: .9375rem; }
+.summary-side { display: inline-flex; align-items: center; gap: .4375rem; }
+
+/* ---------- key moments ---------- */
+.no-moments :is(.moments-row, .moments-list) { display: none; }
+.moments-row { display: none; }
+.moments-list { padding: 0 1.25rem; }
+.moments-list summary { display: flex; align-items: center; min-height: 3.75rem; }
+.moments-list[open] summary .icon { rotate: 180deg; }
+.moments-list[open] { padding-bottom: .625rem; }
+.moments-list button { display: flex; align-items: center; gap: .75rem; width: 100%; min-height: 3rem; border-top: 1px solid var(--rule); text-align: left; }
+.moments-list button .mono { flex: 1; font-size: 1.0625rem; }
+
+@media (min-width: 700px) {
+  .summary-wide { display: inline; }
+  /* the shorter name stays whole: free space goes to both until one needs no more */
+  #summary-title .summary-wide { display: grid; grid-template-columns: minmax(0, auto) auto minmax(0, auto); justify-content: start; }
+  .summary-narrow, #summary-title .summary-narrow, .moments-list { display: none; }
+  .summary { gap: 1.5rem; padding-inline: clamp(1.25rem, 4.4vw, 4rem); }
+  .summary-start { padding-inline: clamp(1.25rem, 4.4vw, 4rem); }
+  .summary-player { padding: 1.5rem; }
+  .summary-counts { padding-block: 1.5rem .75rem; }
+  .summary-chart { padding: 1.5rem; }
+  #summary-trend { height: 17rem; }
+  #summary-phases { display: grid; grid-template-columns: repeat(3, 1fr); }
+  .summary-phase + .summary-phase { border-top: 0; border-left: 1.5px solid var(--ctrl); }
+  .summary-phase div { flex-direction: column; }
+  .moments-row { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.25rem; }
+  .moments-row h2 { font-size: 1.0625rem; font-weight: 600; }
+  .moments-row ul { display: flex; flex-wrap: wrap; gap: .75rem; }
+  .moments-row button { display: inline-flex; align-items: center; gap: .625rem; min-height: 3rem; padding: 0 .875rem; border: 1.5px solid var(--ctrl); border-radius: .75rem; background: var(--card); font-size: 1.0625rem; white-space: nowrap; }
+}
+@media (hover: hover) { :is(.moments-row, .moments-list) button:hover { background: var(--s2); } }
+
+@media (min-width: 1040px) {
+  .summary { gap: 1.75rem; }
+  .summary-top { grid-template-columns: minmax(0, 20.625rem) minmax(21rem, 1fr) minmax(0, 20.625rem); gap: clamp(1rem, 2vw, 1.75rem); }
+  .summary-counts { grid-area: 1 / 2; margin: 0; padding: 1.5rem 2rem .75rem; }
+  .summary-counts table { font-size: 1.1875rem; }
+  .summary-counts :is(th, td) { height: 2.875rem; }
+  .summary-counts :is(th, td):is(:first-child, :last-child) { width: 4rem; }
+  .summary-counts thead th { padding-bottom: .75rem; }
+  .summary-counts td { font-size: 1.625rem; }
+  .summary-counts .summary-class { width: 14.75rem; gap: .875rem; }
+  .summary-counts .tag { --size: 2.125rem !important; }
+  .summary-player { gap: .75rem; padding: 1.75rem; }
+  .summary-who { gap: .875rem; }
+  .summary-who b { font-size: 1.25rem; }
+  .summary-avatar .avatar { --size: 3rem; }
+  .summary-elo { flex-direction: row; align-items: center; gap: .75rem; font-size: 1rem; }
+  .summary-elo-name { display: inline; }
+  .summary-elo b { font-size: 1.875rem; }
+  .summary-elo .button { order: 0; align-self: center; width: 3rem; min-height: 3rem; border: 1.5px solid var(--ctrl); }
+  .summary-elo .button span { display: none; }
+  .summary-own-phases { display: block; margin-top: auto; }
+  .summary-own-phases h3 { margin-bottom: .5rem; }
+  .summary-own-phases dl > div { display: flex; align-items: center; justify-content: space-between; min-height: 3rem; border-top: 1px solid var(--rule); }
+  .summary-own-phases dt { font-weight: 400; }
+  .summary-own-phases dd { min-width: 8rem; }
+  .summary-chart { display: grid; grid-template-columns: 1fr auto; align-items: center; padding: 2rem; }
+  #summary-trend { grid-column: 1 / 3; }
+  #summary-phases { display: none; }
+}
+
+@media (min-aspect-ratio: 1001/1000) and (min-width: 940px) and (min-height: 680px) {
+  .summary { padding-block: 1.75rem 3rem; }
+  .summary-head { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 1rem .75rem; }
+  .summary .segment { display: inline-flex; }
+  .summary .segment > * { min-height: 2.375rem; padding: 0 1rem; }
+  .summary-head > .segment { margin-right: 100%; }
+  .summary-titles { flex: 1 1 auto; max-width: 100%; }
+  .summary-actions { display: flex; gap: .75rem; }
+  .summary-actions .button { display: inline-flex; min-height: 3.5rem; }
+  #btn-copy { min-width: 10rem; }
+  .summary-start { position: static; padding: 0; border: 0; background: none; }
+}
+
+@media (min-width: 1040px) and (max-width: 1159px) { .summary-elo { gap: .25rem; } }
+
+/* ---------- its panels, and what a copy answers ---------- */
+#again-depth { margin-bottom: .75rem; }
+#btn-again-start { width: 100%; min-height: 3.25rem; margin-top: .75rem; }
+#copy-status { position: fixed; z-index: 3; bottom: 6rem; left: 50%; translate: -50%; padding: .625rem 1.25rem; border-radius: 99rem; background: var(--text); color: var(--card); font-weight: 600; pointer-events: none; }
+#copy-status:empty { padding: 0; }
+@media (min-aspect-ratio: 1001/1000) and (min-width: 940px) and (min-height: 680px) { #copy-status { opacity: 0; } }  /* the button says it */
+
+/* ---------- the chart of the game, js/trend.js: the screen gives .trend its height ---------- */
+.trend { display: flex; flex-direction: column; gap: .375rem; min-width: 0; cursor: pointer; }
+.trend-plot { position: relative; flex: 1; min-height: 0; overflow: hidden; border: 2px solid var(--line); border-radius: .5rem; background: var(--ev-b); }
+.trend-plot svg { display: block; }
+.trend-plot > svg { position: absolute; width: 100%; height: 100%; fill: none; }
+.trend-area { fill: #FFFFFF; }
+.trend-half, .trend-cursor { stroke: var(--amber); stroke-width: 3; }
+.trend-half, .trend-under.dashed { stroke-dasharray: 12 8; }
+.trend-under { stroke: var(--on-tag); stroke-width: 5; }
+.trend-stems { stroke: var(--ctrl); stroke-width: 2; }
+.trend-marks span:not(.tag) { position: absolute; line-height: 0; transform: translate(-50%, -50%); }
+/* an ink ring for the light side, a white one around it for the dark side */
+.trend-marks .tag { border-color: var(--on-tag); box-shadow: 0 0 0 1px #FFFFFF; }
+.trend-tip { position: absolute; width: max-content; max-width: calc(100% - 8px); padding: .25rem .625rem; border: 1.5px solid var(--line); border-radius: .5rem; background: var(--card); color: var(--text); font-size: .875rem; font-weight: 600; line-height: 1.3; pointer-events: none; }
+.trend-tip[hidden] { display: none; }
+.trend-numbers { position: relative; flex: none; height: 1.25rem; color: var(--text2); font-size: .875rem; line-height: 1.25rem; }
+.trend-numbers span { position: absolute; transform: translateX(-50%); }

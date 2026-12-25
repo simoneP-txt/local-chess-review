@@ -1,6 +1,6 @@
 """The contrast of the colours the pages use, in both themes: 4.5:1 for text, 3:1 for what else has to be seen.
 
-Left out: the chart line and the board coordinates, that app.css gives no colour yet. The borders of boxes are
+Left out: the board coordinates, that app.css gives no colour yet. The borders of boxes are
 decoration, as a box differs from its ground.
 """
 import pytest
@@ -28,6 +28,8 @@ EDGES = [
     *[(place, ground) for place in ("bar:ring", "drawer:ring") for ground in (*PETROL, "amber")],
     # the engine's dot: in the bar and the drawer, and in the panels
     *[(dot, ground) for dot in ("ok", "amber", "tag-blunder") for ground in ("petrol", "card")],
+    # the chart, on Black's side: the stems of the symbols, the half line and the line of the current move
+    ("ctrl", "ev-b"), ("amber", "ev-b"),
 ]
 
 # The pairs that fall short and are accepted, each for its reason, with their ratio: any other one fails the test.

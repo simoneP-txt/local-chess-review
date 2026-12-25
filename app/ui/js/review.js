@@ -84,7 +84,8 @@ function showBar() {
     return setBar({ ...bar, title: t(!review.depth ? "summary.bar" : analysis ? "waiting.bar_done" : "waiting.bar"), subtitle: names && t("game.versus", names) });
   }
   const opponent = playerName(meta, meta.user_color === "white" ? "black" : "white");
-  setBar({ ...bar, title: t(`${id}.bar`), subtitle: t("game.against", { name: opponent }), more: [] });
+  // the summary has the names in its title
+  setBar({ ...bar, title: t(`${id}.bar`), subtitle: id === "moves" ? t("game.against", { name: opponent }) : "", more: gameActions() });
 }
 
 /* ---------- bootstrap ---------- */
