@@ -29,11 +29,15 @@ function flagEmoji(iso2) {
   return String.fromCodePoint(...codepoints);
 }
 
+const countryNames = {};  // one per language: making it is slow
+
 /** The flag with the name of its country for the screen reader; nothing for a code that has no flag. */
 function flagHtml(iso2) {
   // X codes other than Kosovo are free for anyone to use: Chess.com has XE for England, the browser names some of its own
   if (!/^(?!X[^K]|ZZ)[A-Z]{2}$/i.test(iso2 ?? "")) return "";
-  const country = new Intl.DisplayNames([getCurrentLang()], { type: "region", fallback: "none" }).of(iso2.toUpperCase());
+  const lang = getCurrentLang();
+  countryNames[lang] ??= new Intl.DisplayNames([lang], { type: "region", fallback: "none" });
+  const country = countryNames[lang].of(iso2.toUpperCase());
   return country ? `<span class="flag" role="img" aria-label="${escapeHtml(country)}">${flagEmoji(iso2)}</span>` : "";
 }
 

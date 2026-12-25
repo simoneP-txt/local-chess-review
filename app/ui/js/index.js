@@ -170,14 +170,13 @@ function precisionHtml(game) {
     ? `<span class="word">${t("game.accuracy")}</span> <b class="mono">${formatNumber(accuracy[game.user_color], 1)}</b>` : "";
 }
 
-function gameHtml(game) {
-  const date = new Date(game.ended_at * 1000).toLocaleDateString(getCurrentLang(), { day: "numeric", month: "short" });
+function gameHtml(game, dayMonth) {
   const analyzed = game.depths.length > 0;
   const [result, action] = [t(`game.${game.result}`), t(analyzed ? "game.open" : "game.analyze")];
   return `<li class="game${analyzed ? " analyzed" : ""}" data-id="${game.id}">
     <span class="out ${game.result}"><span aria-hidden="true">${result[0]}</span><span class="sr-only">${result}</span></span>
     <span class="players">${playerHtml(game, "white")}${playerHtml(game, "black")}</span>
-    <span class="line"><span class="about muted fine cut">${date} · ${escapeHtml(formatTimeControl(game.time_control) || speedName(game.time_class))}<span class="opening">${openingHtml(game)}</span></span>
+    <span class="line"><span class="about muted fine cut">${dayMonth.format(game.ended_at * 1000)} · ${escapeHtml(formatTimeControl(game.time_control) || speedName(game.time_class))}<span class="opening">${openingHtml(game)}</span></span>
       <span class="precision">${precisionHtml(game)}</span></span>
     <button type="button" class="button ${analyzed ? "petrol" : "quiet"}" aria-label="${escapeHtml(`${action} ${t("game.against", { name: opponent(game) })}`)}"><span>${action}</span>${icon("next", 22)}</button>
   </li>`;
@@ -187,7 +186,8 @@ function showGames() {
   const { username, games } = shown;
   byId("found").hidden = !games.length;
   byId("found-title").innerHTML = `${countText(games.length)}<span class="of"> ${escapeHtml(t("games.of", { name: username }))}</span>`;
-  gameList.innerHTML = games.map(gameHtml).join("");
+  const dayMonth = new Intl.DateTimeFormat(getCurrentLang(), { day: "numeric", month: "short" });  // one for the list: making it is slow
+  gameList.innerHTML = games.map((game) => gameHtml(game, dayMonth)).join("");
   showFilter();
 }
 
