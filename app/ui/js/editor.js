@@ -79,7 +79,15 @@ byId("editor").innerHTML = `
 
 document.body.insertAdjacentHTML("beforeend", `
   <dialog class="sheet" id="details-dialog" data-i18n-label="board.details">${sheetHead(heading("board.details"))}</dialog>
-  <dialog class="sheet" id="saved-dialog" data-i18n-label="board.saved">${sheetHead(heading("board.saved"))}</dialog>`);
+  <dialog class="sheet" id="saved-dialog" data-i18n-label="board.saved">${sheetHead(heading("board.saved"))}</dialog>
+  <dialog class="sheet narrow" id="delete-dialog" data-i18n-label="board.delete_ask">
+    <div class="sheet-head">${heading("board.delete_ask")}</div>
+    <div id="delete-what"></div>
+    <form method="dialog" id="delete-answers">
+      <button class="button" data-i18n="common.cancel"></button>
+      <button class="button petrol" id="btn-delete" data-i18n="board.delete_yes"></button>
+    </form>
+  </dialog>`);
 }
 
 function pieceHtml(name, style = "") { return `<piece class="${name}" style="${style}"></piece>`; }
@@ -281,6 +289,16 @@ function openSaved(saved) {
   loadFen(saved.fen);
 }
 
+/* A deleted position does not come back. `button` is the ✕ of its row. */
+function askDelete(saved, button) {
+  byId("delete-what").innerHTML = button.previousElementSibling.innerHTML;
+  byId("btn-delete").onclick = (e) => {
+    if (e.detail < 2) deleteSaved(saved);
+    else e.preventDefault();  // the second tap of a double tap on the ✕
+  };
+  openPanel(byId("delete-dialog"), button);
+}
+
 async function deleteSaved(saved) {
   const index = positionsShown.indexOf(saved);
   if (!(await askPositions("delete_position", { id: saved.id }))) return;
@@ -411,12 +429,13 @@ function bindEditor() {
   byId("fen").addEventListener("change", applyFenField);
   byId("btn-explore").addEventListener("click", explorePosition);
   byId("btn-editor-flip").addEventListener("click", flipEditor);
-  // a second click would save again, or delete the position that comes up under the mouse
+  // a second click would save again, or act on the row that comes up under the mouse
   byId("btn-save").addEventListener("click", (e) => { if (e.detail < 2) savePosition(); });
   byId("saved-list").addEventListener("click", (e) => {
+    if (e.detail > 1) return;
     const row = e.target.closest("li"), saved = row && positionsShown.find(({ id }) => id === Number(row.dataset.id));
     if (e.target.closest(".saved-open")) openSaved(saved);
-    if (e.target.closest(".saved-delete") && e.detail < 2) deleteSaved(saved);
+    if (e.target.closest(".saved-delete")) askDelete(saved, e.target.closest(".saved-delete"));
   });
   byId("btn-details").addEventListener("click", (e) => openDetails(e.currentTarget));
   byId("btn-saved").addEventListener("click", (e) => lend(byId("editor-saved"), byId("saved-dialog"), e.currentTarget));
@@ -425,6 +444,7 @@ function bindEditor() {
       if (heldPage) return;
       byId("details-dialog").close();
       byId("saved-dialog").close();
+      byId("delete-dialog").close();
     });
   }
 }

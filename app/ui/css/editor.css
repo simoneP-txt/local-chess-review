@@ -58,7 +58,8 @@
 #saved-list { margin-top: 1rem; }
 #saved-list li { display: flex; align-items: center; border-top: 1px solid var(--rule); }
 .saved-open { flex: 1; display: flex; align-items: center; gap: .875rem; min-width: 0; padding: .625rem 0; line-height: 1.35; text-align: left; }
-.saved-open :is(b, span) { overflow-wrap: anywhere; }
+#delete-what { display: flex; align-items: center; gap: .875rem; line-height: 1.35; }
+:is(.saved-open, #delete-what) :is(b, span) { overflow-wrap: anywhere; }
 .saved-name { min-width: 0; }
 .saved-name b { display: block; font-weight: 600; }
 .saved-delete { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 3rem; height: 3rem; margin-right: -.75rem; border-radius: .75rem; }
@@ -66,6 +67,9 @@
 @media (hover: hover) { :is(.saved-open, .saved-delete):hover { background: var(--s2); } }
 .small-board { flex: none; width: 5.25rem; height: 5.25rem; margin: 2px; box-shadow: 0 0 0 1.5px var(--line); }
 .small-board piece { will-change: auto; }
+
+#delete-answers { display: flex; gap: .5rem; margin-top: 1rem; }
+#delete-answers .button { flex: 1 1 0; }
 
 /* ---------- in a panel ---------- */
 dialog > #editor-saved { border: 0; border-radius: 0; box-shadow: none; background: none; }

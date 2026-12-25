@@ -11,7 +11,7 @@ from tests.ui.test_review_page import held
 MATED = "rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3"
 SAVED = [{"id": i, "name": name, "fen": START, "black_view": i % 2 == 1, "created_at": NOON}
          for i, name in enumerate(["finale alpha", "W" * 30, "", "beta", "gamma"])]
-PANELS = {"castling and FEN": "#btn-details", "saved": "#btn-saved"}
+PANELS = {"castling and FEN": "#btn-details", "saved": "#btn-saved", "deleting": "#btn-saved"}
 
 
 def explored(page, fake):
@@ -39,6 +39,7 @@ STATES = {
     "invalid": lambda page, fake: page.evaluate("byId('fen').value = 'not a position'"),
     "castling and FEN": lambda page, fake: None,
     "saved": lambda page, fake: None,
+    "deleting": lambda page, fake: None,
     "explored": explored,
     "mated": mated,
 }
@@ -63,7 +64,10 @@ def test_the_free_board_fits_every_window(page, base_url, fake, state, theme, la
             page.wait_for_selector("#editor-status.failed")
         if state in PANELS and page.is_visible(PANELS[state]):
             page.click(PANELS[state])
+        if state == "deleting":
+            page.locator(".saved-delete").nth(1).click()
         board = page.locator("#moves:not([hidden]) #board, #editor:not([hidden]) .board").bounding_box()["width"]
         problems[width, height] = check(page) + ([] if board >= min(width, height) * .6 else [f"the board is {board}px"])
-        page.keyboard.press("Escape")  # the panel, if one opened
+        while page.locator("dialog[open]").count():
+            page.keyboard.press("Escape")
     assert not any(problems.values()), "\n".join(f"{size}: {found}" for size, found in problems.items() if found)

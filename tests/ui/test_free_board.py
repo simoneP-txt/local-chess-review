@@ -67,6 +67,11 @@ EDITOR = "#editor-board"
 WIDE = pytest.mark.parametrize("page", [DESKTOP], indirect=True, ids=["1440x900"])
 
 
+def asked_first(page):
+    """The panel that asks before a position is deleted."""
+    return page.get_by_role("dialog", name="Eliminare la posizione?")
+
+
 def square(name):
     """The button of a square: the keyboard and the screen reader use it, the pointer goes through."""
     return f'#editor-squares [data-square="{name}"]'
@@ -546,10 +551,19 @@ def test_save_open_and_delete_a_position(page, base_url, fake):
     assert asked(fake, "save_position") == [{"name": "finale alpha", "fen": START, "blackView": False}]
 
     page.get_by_role("button", name=f"Elimina {evil}", exact=True).press("Enter")  # the last of the two
+    expect(asked_first(page).locator("b")).to_have_text(evil)
+    expect(page.get_by_role("button", name="Annulla")).to_be_focused()
+    page.keyboard.press("Enter")
+    expect(asked_first(page)).to_be_hidden()
+    expect(page.get_by_role("button", name=f"Elimina {evil}", exact=True)).to_be_focused()
+    assert asked(fake, "delete_position") == []
+    page.keyboard.press("Enter")
+    page.get_by_role("button", name="Elimina", exact=True).press("Enter")
     expect(page.locator("#saved-list li")).to_have_count(1)
     assert asked(fake, "delete_position") == [{"id": 7}]
     expect(page.get_by_role("button", name="finale alpha 24 dic", exact=True)).to_be_focused()
     page.get_by_role("button", name="Elimina finale alpha", exact=True).press("Enter")
+    page.get_by_role("button", name="Elimina", exact=True).press("Enter")
     expect(page.locator("#saved-list li")).to_have_count(0)
     expect(page.locator("#btn-save")).to_be_focused()
 
@@ -559,8 +573,11 @@ def test_a_double_click_saves_or_deletes_one_position(page, base_url, fake):
     library(fake, [{"id": i, "name": name, "fen": START, "black_view": False, "created_at": NOON}
                    for i, name in enumerate(["alpha", "beta", "gamma"])])
     open_board(page, base_url, fake)
-    page.locator(".saved-delete").first.dblclick()
+    page.locator(".saved-delete").first.dblclick()  # the second click falls outside the panel, and leaves it open
+    page.get_by_role("button", name="Elimina", exact=True).dblclick()  # and here on the list
     expect(page.locator("#saved-list li")).to_have_count(2)
+    expect(asked_first(page)).to_be_hidden()
+    expect(fen(page)).to_have_value(START)
     page.dblclick("#btn-save")
     expect(page.locator("#saved-list li")).to_have_count(3)
     assert (len(asked(fake, "delete_position")), len(asked(fake, "save_position"))) == (1, 1)
@@ -576,6 +593,12 @@ def test_the_saved_positions_from_a_phone_and_while_exploring(page, base_url, fa
         page.fill("#position-name", "inizio")
         page.click("#btn-save")
         assert saved_names(page) == ["inizio", "finale alpha"]
+        page.get_by_role("button", name="Elimina inizio").click()
+        page.get_by_role("button", name="Elimina", exact=True).dispatch_event("click", {"detail": 2})
+        assert asked(fake, "delete_position") == []  # the second tap of a double tap on the ✕
+        page.evaluate("fakeBackButton()")
+        expect(asked_first(page)).to_be_hidden()
+        expect(page.locator("#saved-dialog")).to_be_visible()  # one panel at a time
         page.click("#saved-list li:last-child .saved-open")
         expect(page.locator("#saved-dialog")).to_be_hidden()  # to show the board
     else:

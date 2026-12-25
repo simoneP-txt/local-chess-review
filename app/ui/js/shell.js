@@ -152,9 +152,10 @@ onBackButton(() => {
 /* ---------- the panels ---------- */
 let panelOpener = null;  // the button of the open panel
 
-/* Shows a <dialog class="sheet">: under `from` in the wide windows, else from the bottom. */
+/* Shows a <dialog class="sheet">: under `from` in the wide windows, else from the bottom. It takes the place of the
+   open panel, unless `from` is in that one. */
 function openPanel(dialog, from) {
-  for (const open of document.querySelectorAll("dialog[open]")) open.close();
+  for (const open of document.querySelectorAll("dialog[open]")) if (!open.contains(from)) open.close();
   panelOpener = from;
   from.focus();  // where the browser takes the keyboard back to when the panel closes
   dialog.showModal();
@@ -206,7 +207,7 @@ document.addEventListener("click", (e) => {
   if (theme || lang) showChoices();
 
   if (at(".sheet-close")) at("dialog").close();
-  if (pressedOutside && isOutside(e)) {
+  if (pressedOutside && e.detail < 2 && isOutside(e)) {  // not the second click on the button that opened it
     e.target.close();
     // the open panel kept the click from the buttons of the window
     [...document.querySelectorAll(".window-button")].find((button) => isIn(button, e))?.click();

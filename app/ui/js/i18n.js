@@ -26,6 +26,7 @@ const TRANSLATIONS = {
     // ----- shared: bar, panels, engine, names of classes and pieces -----
     "common.back": "Indietro",
     "common.close": "Chiudi",
+    "common.cancel": "Annulla",
     "common.loading": "Caricamento...",
     "menu.title": "Menu",
     "menu.games": "Partite",
@@ -246,7 +247,6 @@ const TRANSLATIONS = {
     "waiting.waiting": "In attesa di un'altra ricerca",
     "waiting.classifying": "Mosse classificate",
     "waiting.last": "Ultima posizione",
-    "waiting.cancel": "Annulla",
     "waiting.open": "Apri il riepilogo",
     "waiting.retry": "Riprova",
 
@@ -349,6 +349,8 @@ const TRANSLATIONS = {
     "board.save": "Salva",
     "board.saved": "Posizioni salvate",
     "board.delete": "Elimina {name}",
+    "board.delete_ask": "Eliminare la posizione?",
+    "board.delete_yes": "Elimina",
 
     // ----- errors of the core -----
     "error.user_not_found": "Utente non trovato.",
@@ -370,6 +372,7 @@ const TRANSLATIONS = {
     // ----- shared: bar, panels, engine, names of classes and pieces -----
     "common.back": "Back",
     "common.close": "Close",
+    "common.cancel": "Cancel",
     "common.loading": "Loading...",
     "menu.title": "Menu",
     "menu.games": "Games",
@@ -590,7 +593,6 @@ const TRANSLATIONS = {
     "waiting.waiting": "Waiting for another search",
     "waiting.classifying": "Moves classified",
     "waiting.last": "Last position",
-    "waiting.cancel": "Cancel",
     "waiting.open": "Open the summary",
     "waiting.retry": "Try again",
 
@@ -693,6 +695,8 @@ const TRANSLATIONS = {
     "board.save": "Save",
     "board.saved": "Saved positions",
     "board.delete": "Delete {name}",
+    "board.delete_ask": "Delete this position?",
+    "board.delete_yes": "Delete",
 
     // ----- errors of the core -----
     "error.user_not_found": "User not found.",

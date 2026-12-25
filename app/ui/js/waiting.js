@@ -71,7 +71,7 @@ function showWaiting() {
   drawWait(byId("wait-note"), escapeHtml(note));
   drawWait(byId("wait-status"), running ? "" : escapeHtml(`${waitTitle()}. ${note}`));
 
-  drawWait(byId("btn-leave"), t(running ? "waiting.cancel" : "menu.games"));
+  drawWait(byId("btn-leave"), t(running ? "common.cancel" : "menu.games"));
   const open = byId("btn-open-review");
   drawWait(open, t(waitError ? "waiting.retry" : "waiting.open"));
   setWait(open, "disabled", running);
