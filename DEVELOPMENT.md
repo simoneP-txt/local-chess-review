@@ -602,7 +602,7 @@ that says what it leaves out and when to redo it:
 - **Engine**: [Stockfish](https://stockfishchess.org/) 19.
 - **Pages**: HTML, CSS and JavaScript, [Chessground](https://github.com/lichess-org/chessground) and
   [chess.js](https://github.com/jhlywa/chess.js), included in `app/ui/vendor/` with the fonts and the flags.
-- **Tools and tests**: Python 3, [python-chess](https://python-chess.readthedocs.io/),
+- **Tools and tests**: Python 3.11 or later, [python-chess](https://python-chess.readthedocs.io/),
   pytest, Playwright.
 
 ---
