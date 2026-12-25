@@ -126,7 +126,7 @@ def test_the_way_into_the_moves(page, base_url, fake):
 
     def back(ply):
         expect(page.locator("#moves")).to_be_visible()
-        assert page.evaluate("currentPly") == ply
+        assert page.evaluate("now.ply") == ply
         assert page.evaluate("scrollY") == 0
         page.evaluate("fakeBackButton()")
         expect(page.locator("#summary-screen")).to_be_visible()

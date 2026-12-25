@@ -7,8 +7,9 @@ import pytest
 from tests.ui import boards
 from tests.ui.conftest import DESKTOP, HOLD, ROOT, UI, choose_lang, go_to
 from tests.ui.layout import check
+from tests.ui.test_list_page import asked
 from tests.ui.test_pages_offline import PUZZLE
-from tests.ui.test_review_page import asked, fail, open_review, reject, resolve
+from tests.ui.test_review_page import fail, open_review, reject, resolve
 
 sync_api = pytest.importorskip("playwright.sync_api")
 expect = sync_api.expect

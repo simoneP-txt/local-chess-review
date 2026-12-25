@@ -1,14 +1,10 @@
 /* ==========================================
-   Review - full flow:
-   1) SUMMARY screen (chart + stats + phases)
-   2) Move-by-move REVIEW screen with commentary and PV continuation
-
-   Bilingual UI (IT default, EN optional). All user-facing strings come from
-   i18n.js via t(...). Tactical comments returned by the analyzer use
-   structured keys + params and are rendered locally with the current language.
+   review.html: what it opens, the waiting screen, and the way from one screen to another.
+   Each other screen has its own file.
    ========================================== */
 
 // {id, account, depth?} from the list: with a depth the game is analyzed, without the saved review opens.
+// {id, account, ply} opens the saved review at the position after `ply` moves.
 // {board: true} is the free board: a position composed here, then explored as a game without moves.
 // {puzzles: true} is the puzzle card alone.
 const review = JSON.parse(sessionStorage.getItem("review"));
@@ -17,30 +13,6 @@ let analysis = null;
 let meta = null;
 let depth = null;                // of the analysis on screen
 let orientation = "white";
-
-/* The tags of the screens not redone yet, in the order of the move-counts table; the new screens use icons.js.
-   color: the chart dots, as the tag-* CSS classes. */
-const TAG_META = {
-  brilliant:  { symbol: "‼",  className: "tag-brilliant",  color: "#1ba1a1" },
-  great:      { symbol: "!",  className: "tag-great",      color: "#5b9be0" },
-  best:       { symbol: "★",  className: "tag-best",       color: "#81b64c" },
-  excellent:  { symbol: "👍", className: "tag-excellent",  color: "#95c771" },
-  good:       { symbol: "✓",  className: "tag-good",       color: "#a3a3a3" },
-  book:       { symbol: "📖", className: "tag-book",       color: "#b58863" },
-  forced:     { symbol: "□",  className: "tag-forced",     color: "#6b7a8f" },
-  inaccuracy: { symbol: "?!", className: "tag-inaccuracy", color: "#f7c12a" },
-  mistake:    { symbol: "?",  className: "tag-mistake",    color: "#e58a3a" },
-  miss:       { symbol: "❌", className: "tag-miss",       color: "#d36e52" },
-  blunder:    { symbol: "??", className: "tag-blunder",    color: "#ca3431" },
-  pending:    { symbol: "?",  className: "tag-pending"    },  // a tried move still being searched
-};
-
-const ERRORS = new Set(["inaccuracy", "mistake", "blunder", "miss"]);
-
-/* The core's tactical comment, {key, params}, in the chosen language. */
-function renderTacticalComment({ key, params }) {
-  return t(`comment.${key}`, { ...params, piece: t(`piece.${params.piece}`) });
-}
 
 /* =============================================================
    SCREENS: one <section class="screen"> at a time
@@ -54,7 +26,8 @@ function showScreen(id) {
 function showBar() {
   const { id } = document.querySelector(".screen:not([hidden])");
   if (id === "puzzles") return setBar({ section: "puzzles", title: t("menu.puzzles"), back: goBack });
-  if (review.board) return setBar({ section: "board", title: t("menu.board"), back: goBack });
+  const flip = id === "moves" ? flipBoard : null;
+  if (review.board) return setBar({ section: "board", title: t("menu.board"), back: goBack, flip });
   const bar = { section: "games", back: goBack, arrow: true };
   if (id === "waiting") {
     const names = meta && { white: playerName(meta, "white"), black: playerName(meta, "black") };
@@ -62,7 +35,7 @@ function showBar() {
   }
   const opponent = playerName(meta, meta.user_color === "white" ? "black" : "white");
   // the summary has the names in its title
-  setBar({ ...bar, title: t(`${id}.bar`), subtitle: id === "moves" ? t("game.against", { name: opponent }) : "", more: gameActions() });
+  setBar({ ...bar, title: t(`${id}.bar`), subtitle: id === "moves" ? t("game.against", { name: opponent }) : "", more: gameActions(), flip });
 }
 
 /* ---------- bootstrap ---------- */
@@ -90,7 +63,8 @@ async function init() {
     orientation = meta.user_color;
     showBar();
     ({ analysis, depth } = await invoke("saved_review", { id: review.id }));
-    showSummary();
+    showSummary();  // first also when the moves open: the way back leads there, and it asks for the missing profiles
+    if ("ply" in review) openMoves(review.ply);
   } catch (err) {
     failWaiting(err);
   }

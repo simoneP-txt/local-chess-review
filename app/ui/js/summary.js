@@ -195,19 +195,8 @@ function renderMoments() {
 }
 
 /* ---------- what one does with the game ---------- */
-/* The review at the position after `ply` moves. */
-function openMoves(ply) {
-  showScreen("moves");
-  scrollTo(0, 0);
-  setupBoard();
-  renderPlayerCards();
-  renderMovesList();
-  renderAccuracy();
-  goToPly(ply);
-  setTimeout(() => board.resize(), 50);
-}
 byId("btn-start-review").addEventListener("click", () => openMoves(0));
-byId("btn-tab-moves").addEventListener("click", () => openMoves(0));
+byId("btn-tab-moves").addEventListener("click", () => openMoves(now.ply));  // a tab keeps the place
 
 /* For the ⋯ menu of the summary and of the moves. */
 function gameActions() {

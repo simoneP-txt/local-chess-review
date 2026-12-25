@@ -776,14 +776,17 @@ def test_the_last_review_is_beside_the_list_or_above_it(page, base_url, fake, be
         assert last["y"] + last["height"] <= found["y"]
 
 
-def test_the_review_page_opens_with_a_move_it_does_not_know_yet(page, base_url, fake):
-    from tests.ui.test_review_page import analysis, GAME
+def test_the_last_review_opens_again_at_its_move(page, base_url, fake):
+    from tests.ui.test_review_page import analysis, GAME  # that file imports this one
     fake.answers.update(game={**card(7, depths=[15]), "pgn": GAME}, game_details=[about(7, None, 86.3, 74.1)],
                         saved_review={"depth": 15, "analysis": analysis(GAME)})
-    remember_review(page, LAST)
+    remember_review(page, json.dumps({"id": 7, "account": "alpha", "ply": 3}))
     open_list(page, base_url, fake)
     page.click("#last-review button")
     page.wait_for_url("**/review.html")
+    page.wait_for_selector("#moves", state="visible")
+    assert page.evaluate("now.ply") == 3
+    page.evaluate("fakeBackButton()")
     page.wait_for_selector("#summary", state="visible")
 
 

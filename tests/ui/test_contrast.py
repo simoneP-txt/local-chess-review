@@ -4,7 +4,10 @@ Left out: the borders of boxes, decoration, as a box differs from its ground.
 """
 import pytest
 
+from tests.ui.conftest import DESKTOP, HOLD, PHONE
 from tests.ui.test_list_page import open_list
+from tests.ui.test_moves import open_drawn, play, tagged
+from tests.ui.test_review_page import explored, reject
 
 pytest.importorskip("playwright.sync_api")
 
@@ -143,3 +146,43 @@ def test_the_ring_of_a_pending_move_stands_out(page, base_url, fake, theme):
         assert line == "dashed"  # a full one would pass for a mistake
         for ground in on:
             assert ratio(colour, grounds[ground]) >= 3, (box, ground)
+
+
+READ = """selectors => {
+    const behind = (el) => getComputedStyle(el).backgroundColor === "rgba(0, 0, 0, 0)" ? behind(el.parentElement)
+        : getComputedStyle(el).backgroundColor;
+    return selectors.flatMap((selector) => [...document.querySelectorAll(selector)].filter((el) => el.offsetParent && el.textContent)
+        .map((el) => [`${selector} ${el.textContent}`, getComputedStyle(el).color, behind(el)]));
+}"""
+
+
+@themes
+@pytest.mark.parametrize("page", [PHONE, DESKTOP], indirect=True, ids=["390x844", "1440x900"])
+def test_the_review_is_readable_in_each_state(page, base_url, fake, theme):
+    """4.5:1 for every text of the comment, of the evaluation bar, of the clocks and of the marked move."""
+    page.emulate_media(color_scheme=theme, reduced_motion="reduce")
+    fake.answers["explore"] = explored()
+    open_drawn(page, base_url, fake)
+    places = ["#coach *", "#eval i", ".who-clock", ".who-material", ".who-elo", ".move-row[aria-current] *", "#strip .mono",
+              ".moves-nav .button"]
+    low = []
+
+    def read(state):
+        found = page.evaluate(READ, places)
+        assert len(found) >= 8, state
+        low.extend((state, text, round(ratio(ink, ground), 2)) for text, ink, ground in found if ratio(ink, ground) < 4.5)
+    read("move")
+    page.evaluate("startContinuation()")
+    read("line")
+    page.evaluate("goToPly(27)")
+    play(page, "d8", "d6")
+    assert tagged(page) == ("d6", "good")
+    read("trying")
+    fake.answers["explore"] = HOLD
+    play(page, "a2", "a4")
+    read("pending")
+    reject(page, "explore", "error.engine", detail="boom")
+    read("failed")
+    page.evaluate("goToPly(0)")
+    read("start")
+    assert low == []

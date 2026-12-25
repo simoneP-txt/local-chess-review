@@ -5,9 +5,11 @@ from datetime import datetime, timezone
 
 import pytest
 
-from tests.ui.conftest import HOLD, PHONE, SIDEWAYS, go_to
-from tests.ui.test_review_page import (SETTINGS, arrows, asked, explored, fail, held, overlay, play, reject, resolve,
-                                       touch_drag)
+from tests.ui import boards
+from tests.ui.conftest import HOLD, PHONE, SIDEWAYS, choose_lang, go_to
+from tests.ui.test_list_page import asked
+from tests.ui.test_moves import BOARD, arrows, on, play, seen, tagged, tried
+from tests.ui.test_review_page import SETTINGS, explored, fail, held, reject, resolve
 
 sync_api = pytest.importorskip("playwright.sync_api")
 expect = sync_api.expect
@@ -65,6 +67,23 @@ def tray(piece):
     return f'#editor-board [class*="spare-pieces"] img[data-piece="{piece}"]'
 
 
+def touch_drag(page, source, target):
+    """A finger from one element to another, as the browser gets it: it scrolls what may scroll."""
+    def centre(selector):
+        x, y, width, height = page.eval_on_selector(
+            selector, "el => { const r = el.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; }")
+        return {"x": x + width / 2, "y": y + height / 2}
+
+    start, end = centre(source), centre(target)
+    cdp = page.context.new_cdp_session(page)
+    cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [start]})
+    for step in range(1, 11):
+        point = {key: start[key] + (end[key] - start[key]) * step / 10 for key in start}
+        cdp.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [point]})
+        page.wait_for_timeout(30)  # chessboard.js throttles the moves of a drag
+    cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+
+
 def fen(page):
     return page.locator("#fen")
 
@@ -84,9 +103,9 @@ def boxes(page):
             for key in "KQkq" for box in [page.locator(f'#editor input[value="{key}"]')]}
 
 
-def first_square(page, board):
-    """The square at the top left: a8 for White's view, h1 for Black's."""
-    return page.locator(f"{board} [data-square]").first.get_attribute("data-square")
+def first_square(page):
+    """The square at the top left of the editor: a8 for White's view, h1 for Black's."""
+    return page.locator("#editor-board [data-square]").first.get_attribute("data-square")
 
 
 # ---------- composing ----------
@@ -109,7 +128,7 @@ def test_compose_by_dragging(page, base_url, fake):
     composed = "4k3/8/8/8/8/4P3/8/4K3 b - - 0 1"
     expect(fen(page)).to_have_value(composed)
     page.click("#btn-explore")
-    expect(page.locator("#main")).to_be_visible()
+    expect(page.locator("#moves")).to_be_visible()
     expect(page.locator("#editor")).to_be_hidden()
     assert asked(fake, "explore") == [{"startFen": composed, "moves": [], "ratings": NOBODY, "depth": 15}]
 
@@ -173,9 +192,9 @@ def test_paste_a_fen(page, base_url, fake):
     paste(page, "4k3/8/8/3Pp3/8/8/8/4K3 w - e6 0 2")
     page.click(tray("wN"))
     page.click("#btn-explore")
-    expect(page.locator("#main")).to_be_visible()
+    expect(page.locator("#moves")).to_be_visible()
     assert asked(fake, "explore")[0]["startFen"] == "4k3/8/8/3Pp3/8/8/8/4K3 w - e6 0 2"
-    page.click("#btn-back-summary")
+    page.click("#btn-next")
     page.click(square("a1"))  # another position: en passant and the counters are gone
     expect(fen(page)).to_have_value("4k3/8/8/3Pp3/8/8/8/N3K3 w - - 0 1")
 
@@ -206,7 +225,7 @@ def test_a_bad_fen_or_position_stays_on_the_editor(page, base_url, fake):
     page.click("#btn-save")
     expect(status).to_contain_text(INVALID)
     expect(page.locator("#editor")).to_be_visible()
-    expect(page.locator("#main")).to_be_hidden()
+    expect(page.locator("#moves")).to_be_hidden()
 
 
 @pytest.mark.parametrize("lang, sentence", [
@@ -266,21 +285,16 @@ def test_a_drag_back_to_its_square_is_not_a_tap(page, base_url, fake):
     expect(fen(page)).to_have_value(START)
 
 
-def test_one_resize_listener_redraws_the_explorer(page, base_url, fake):
+def test_the_explorer_keeps_its_one_board(page, base_url, fake):
     open_board(page, base_url, fake)
-    for _ in range(2):
-        page.click("#btn-explore")
-        page.click("#btn-back-summary")
     page.click("#btn-explore")
-    expect(page.locator("#main")).to_be_visible()
-    page.wait_for_timeout(200)  # past the redraw that follows the opening
-    assert page.evaluate("""() => {
-        let redrawn = 0;
-        const resize = board.resize;
-        board.resize = () => { redrawn++; resize(); };
-        window.dispatchEvent(new Event("resize"));
-        return redrawn;
-    }""") == 1
+    page.locator(f"{BOARD} cg-board").evaluate("el => { el.dataset.kept = 'yes'; }")
+    for _ in range(2):
+        page.click("#btn-next")
+        page.click("#btn-explore")
+    expect(page.locator(f"{BOARD} cg-board")).to_have_attribute("data-kept", "yes")
+    play(page, "e2", "e4")
+    assert tagged(page) == ("e4", "good")
 
 
 def test_a_late_check_does_not_open_the_explorer(page, base_url, fake):
@@ -291,7 +305,7 @@ def test_a_late_check_does_not_open_the_explorer(page, base_url, fake):
     page.click("#btn-board-clear")
     resolve(page, "explore", explore()({"moves": [], "depth": 15}))
     expect(page.locator("#editor")).to_be_visible()
-    expect(page.locator("#main")).to_be_hidden()
+    expect(page.locator("#moves")).to_be_hidden()
     expect(page.locator("#editor-status")).to_have_text("")
 
 
@@ -320,21 +334,21 @@ def test_castling_follows_king_and_rooks(page, base_url, fake):
 
 def test_black_view_and_black_to_move_reach_the_explorer(page, base_url, fake):
     open_board(page, base_url, fake)
-    assert first_square(page, "#editor-board") == "a8"
+    assert first_square(page) == "a8"
     choose(page, "Vista del Nero")
     choose(page, "Muove il Nero")
-    assert first_square(page, "#editor-board") == "h1"
+    assert first_square(page) == "h1"
     composed = START.replace(" w ", " b ")
     page.click("#btn-explore")
-    expect(page.locator("#main")).to_be_visible()
+    expect(page.locator("#moves")).to_be_visible()
     assert asked(fake, "explore")[0]["startFen"] == composed
-    assert first_square(page, "#board") == "h1"
-    expect(page.locator("#current-move-info")).to_have_text("Muove il Nero")
+    assert boards.turned(page, BOARD)
+    assert seen(page, "#coach-title") == "Tocca al Nero"
 
-    page.click("#btn-back-summary")
+    page.click("#btn-next")
     expect(page.get_by_role("radio", name="Vista del Nero")).to_be_checked()
     expect(page.get_by_role("radio", name="Muove il Nero")).to_be_checked()
-    assert first_square(page, "#editor-board") == "h1"
+    assert first_square(page) == "h1"
     page.click("#btn-save")
     expect(page.locator("#saved-list li")).to_have_count(1)
     assert asked(fake, "save_position") == [{"name": "", "fen": composed, "blackView": True}]
@@ -344,7 +358,7 @@ def test_black_view_and_black_to_move_reach_the_explorer(page, base_url, fake):
     page.get_by_role("button", name="24/12/2026", exact=True).click()
     expect(fen(page)).to_have_value(composed)
     expect(page.get_by_role("radio", name="Vista del Nero")).to_be_checked()
-    assert first_square(page, "#editor-board") == "h1"
+    assert first_square(page) == "h1"
     page.reload()  # the composition as it was
     expect(fen(page)).to_have_value(composed)
     expect(page.get_by_role("radio", name="Vista del Nero")).to_be_checked()
@@ -377,9 +391,6 @@ def test_save_open_and_delete_a_position(page, base_url, fake):
 
 # ---------- explorer ----------
 
-TOP = "document.getElementById('board').getBoundingClientRect().top + scrollY"  # of the board, on the page
-
-
 def test_explored_moves_get_tags_from_a_free_position(page, base_url, fake):
     fake.answers["explore"] = explore(e2e4="great", e8d7="blunder")
     open_board(page, base_url, fake)
@@ -387,41 +398,40 @@ def test_explored_moves_get_tags_from_a_free_position(page, base_url, fake):
     page.click("#btn-explore")
     expect(page.locator("#btn-prev")).to_be_focused()
     expect(page.locator("#bar-title")).to_have_text("Scacchiera libera")
-    box = page.locator("#current-move-info")
-    expect(box).to_have_text("Muove il Bianco")
+    assert (seen(page, "#coach-title"), seen(page, "#coach-note")) == ("Tocca al Bianco", "Il motore giocherebbe e4")
     expect(arrows(page)).to_have_count(1)  # the best move of the position itself
-    expect(page.locator("#eval-bar-text")).to_have_text("+0.8")  # the position's own evaluation
-    for hidden in ("#player-top", "#player-bottom", "#moves-column", "#btn-start", "#btn-next", "#btn-end",
-                   "#variation-banner"):
-        expect(page.locator(hidden)).to_be_hidden()
+    expect(page.locator("#eval")).to_have_text("+0,8")  # the position's own evaluation
+    expect(page.locator("#btn-next")).to_have_text("Modifica posizione")
+    for hidden in (".moves-head", "#moves-panel", "#btn-list", "#btn-all", ".who-clock", ".who-accuracy"):
+        expect(page.locator(f"#moves {hidden}:visible")).to_have_count(0)
 
-    fixed = page.evaluate(TOP)
+    fixed = page.locator(BOARD).bounding_box()
     play(page, "e2", "e4", "drag")
-    expect(page.locator("#variation-banner")).to_be_visible()
-    assert page.evaluate(TOP) == fixed
-    expect(box).to_have_text("Muove il Nero")
-    expect(overlay(page, "e4")).to_have_class(re.compile("tag-great"))
+    assert tagged(page) == ("e4", "great")
+    assert page.locator(BOARD).bounding_box() == fixed
+    assert seen(page, "#coach-title") == "1. e4 è ottima"
     assert asked(fake, "explore")[-1] == {"startFen": ENDGAME, "moves": ["e2e4"], "ratings": NOBODY, "depth": 15}
     expect(arrows(page)).to_have_count(1)
     play(page, "e8", "d7")
-    expect(overlay(page, "d7")).to_have_class(re.compile("tag-blunder"))
+    assert tagged(page) == ("d7", "blunder")
     page.keyboard.press("ArrowRight")  # no game to go on with: the tried moves stay
-    expect(page.locator(".tried-move")).to_have_count(2)
+    assert len(tried(page)) == 2
     page.keyboard.press("ArrowLeft")
-    expect(page.locator(".tried-move")).to_have_count(1)
+    assert len(tried(page)) == 1
     page.click("#btn-prev")
-    expect(page.locator("#variation-banner")).to_be_hidden()
-    expect(page.locator("#eval-bar-text")).to_have_text("+0.8")
-    expect(page.locator('#board [data-square="e2"] img')).to_have_count(1)
-    expect(box).to_have_text("Muove il Bianco")
+    assert tried(page) == []
+    expect(page.locator("#eval")).to_have_text("+0,8")
+    assert on(page, "e2") == ["white pawn"]
+    assert seen(page, "#coach-title") == "Tocca al Bianco"
     expect(arrows(page)).to_have_count(1)
 
     play(page, "e2", "e3")
-    page.get_by_role("button", name="Torna alla posizione").click()
-    expect(page.locator("#variation-banner")).to_be_hidden()
-    expect(page.locator('#board [data-square="e2"] img')).to_have_count(1)
-    page.click("#btn-flip")
-    assert first_square(page, "#board") == "h1"
+    page.click("#btn-start")  # all the tried moves at once
+    assert tried(page) == [] and on(page, "e2") == ["white pawn"]
+    page.click("#btn-bar-flip")
+    assert boards.turned(page, BOARD)
+    page.reload()
+    assert page.evaluate("localStorage.getItem('chessreview.last')") is None  # nothing to go on with from the list
 
 
 @pytest.mark.parametrize("how", ["button", "back button"])
@@ -430,7 +440,7 @@ def test_back_returns_to_the_position_and_then_to_the_list(page, base_url, fake,
     library(fake)
 
     def back():
-        page.click("#btn-back-summary") if how == "button" else page.evaluate("fakeBackButton()")
+        page.click("#btn-next") if how == "button" else page.evaluate("fakeBackButton()")
 
     page.goto(f"{base_url}/index.html")
     go_to(page, "board")
@@ -440,11 +450,10 @@ def test_back_returns_to_the_position_and_then_to_the_list(page, base_url, fake,
     play(page, "e2", "e4")
     back()
     expect(page.locator("#editor")).to_be_visible()
-    expect(page.locator("#main")).to_be_hidden()
+    expect(page.locator("#moves")).to_be_hidden()
     expect(fen(page)).to_have_value(ENDGAME)
     page.click("#btn-explore")  # from the position again, without the moves tried before
-    expect(page.locator("#variation-banner")).to_be_hidden()
-    expect(page.locator('#board [data-square="e2"] img')).to_have_count(1)
+    assert tried(page) == [] and on(page, "e2") == ["white pawn"]
     back()
     page.evaluate("fakeBackButton()")
     page.wait_for_url("**/index.html")
@@ -460,9 +469,10 @@ def test_the_free_board_in_english(page, base_url, fake):
     expect(page.locator("#bar-title")).to_have_text("Free board")
     expect(page.locator(tray("bQ"))).to_have_attribute("aria-label", "the queen, black")
     page.click("#btn-explore")
-    expect(page.get_by_role("button", name="Back to position")).to_be_hidden()
-    play(page, "e2", "e4")
-    expect(page.get_by_role("button", name="Back to position")).to_be_visible()
+    expect(page.get_by_role("button", name="Edit position")).to_be_visible()
+    assert seen(page, "#coach-title") == "White to move"
+    choose_lang(page, "it")
+    assert seen(page, "#coach-title") == "Tocca al Bianco"
 
 
 # ---------- phone ----------
@@ -506,11 +516,10 @@ def test_the_editor_fits_a_phone(page, base_url, fake):
 
     paste(page, ENDGAME)
     page.tap("#btn-explore")
-    expect(page.locator("#main")).to_be_visible()
+    expect(page.locator("#moves")).to_be_visible()
     assert page.evaluate("document.documentElement.scrollWidth") <= 390
-    page.wait_for_timeout(200)  # the page redraws the board once more, 50 ms after showing it
-    touch_drag(page, '#board [data-square="e2"]', '#board [data-square="e4"]')
-    expect(overlay(page, "e4")).to_be_visible()
+    play(page, "e2", "e4")
+    assert tagged(page) == ("e4", "good")
     assert page.evaluate("scrollY") == 0
 
 

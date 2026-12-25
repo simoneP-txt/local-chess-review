@@ -113,11 +113,8 @@ async function explorePosition() {
   }
   showEditorStatus(() => "");
   orientation = radio("view");
-  showScreen("moves");
-  setupBoard();
-  goToPly(0);
+  openMoves(0);
   byId("btn-prev").focus();  // the button that had it is hidden now
-  setTimeout(() => board.resize(), 50);
 }
 
 function backToEditor() {
@@ -172,11 +169,6 @@ async function askPositions(command, args) {
 }
 
 function openFreeBoard() {
-  document.body.classList.add("free-board");
-  byId("move-panel").append(byId("variation-banner"));  // there is no list of moves to stand above
-  meta = {};  // no players, no clocks
-  byId("btn-back-summary").dataset.i18n = "board.edit";
-  byId("btn-variation-back").dataset.i18n = "board.btn_back";  // applied when the page is ready
   let pressed = null;  // the square a tap began on
   editor = Chessboard("editor-board", {
     position: "start",

@@ -39,9 +39,9 @@ def test_broken_avatars_leave_the_initial(page, base_url, fake):
         meta = { white: "alpha", white_avatar: url };
         document.getElementById("waiting").innerHTML = playerCardHtml("white");
     }""", f"{AVATARS}a.png")
-    page.wait_for_selector(".player-avatar.no-image")
-    assert page.locator(".player-avatar img").count() == 0
-    assert page.inner_text(".player-avatar .fallback") == "A"
+    page.wait_for_selector("#waiting span.avatar")
+    assert page.locator("#waiting img.avatar").count() == 0
+    assert page.inner_text("#waiting .avatar") == "A"
 
 
 def test_vendor_files_match_their_hashes():

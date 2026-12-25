@@ -9,9 +9,9 @@ from tests.ui.conftest import DESKTOP, HOLD, LIMITS, PHONE, choose_lang, choose_
 from tests.ui.layout import SIZES, check
 from tests.ui.test_free_board import ENDGAME, library, open_board, paste
 from tests.ui.test_list_page import asked, card, month_list, month_shown, open_list, search
+from tests.ui.test_moves import on, play, seen, start_review, tagged, tried
 from tests.ui.test_pages_offline import PUZZLE
-from tests.ui.test_review_page import (analysis, explored, fail, held, open_review, overlay, piece_on, play, progress, resolve,
-                                       start_review)
+from tests.ui.test_review_page import analysis, explored, fail, held, open_review, progress, resolve
 
 sync_api = pytest.importorskip("playwright.sync_api")
 expect = sync_api.expect
@@ -174,19 +174,17 @@ def test_the_language_changes_during_an_analysis(page, base_url, fake):
 
 def test_the_language_keeps_the_move_and_the_tried_ones(page, base_url, fake):
     fake.answers["explore"] = explored("blunder")
-    start_review(page, base_url, fake)
-    page.click("#btn-next")
-    page.click("#btn-next")
+    start_review(page, base_url, fake, ply=2)
     play(page, "d2", "d4")
-    expect(overlay(page, "d4")).to_have_text("??")
+    assert tagged(page) == ("d4", "blunder")
     choose_lang(page, "en")
     expect(page.locator("#bar-title")).to_have_text("Review")
     expect(page.locator("#bar-subtitle")).to_have_text("vs beta")
     expect(page.locator(".move-row").first).to_contain_text(re.compile("Best|Excellent|Good|Book|Miss|Mistake|Blunder"))
-    expect(page.locator("#variation-moves .tried-move")).to_have_text(["d4??"])
-    expect(overlay(page, "d4")).to_have_attribute("title", "Blunder")
-    assert page.evaluate("currentPly") == 2
-    assert piece_on(page, "d4") == "wP"
+    assert tried(page) == [["2. d4", "blunder"]]
+    assert seen(page, "#coach-title") == "2. d4 is a blunder"
+    assert page.evaluate("now.ply") == 2
+    assert on(page, "d4") == ["white pawn"]
     assert len(asked(fake, "explore")) == 1
     page.click("#btn-back-nav")
     expect(page.locator("#summary-screen")).to_contain_text("How the phases went")
@@ -284,7 +282,7 @@ def test_the_back_button_closes_only_the_panel(page, base_url, fake):
     open_engine(page)
     page.evaluate("fakeBackButton()")
     expect(page.locator("#engine-dialog")).to_be_hidden()
-    expect(page.locator("#main")).to_be_visible()
+    expect(page.locator("#moves")).to_be_visible()
     page.evaluate("fakeBackButton()")
     expect(page.locator("#summary-screen")).to_be_visible()
 
