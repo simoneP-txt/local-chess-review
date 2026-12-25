@@ -1,7 +1,6 @@
 """The contrast of the colours the pages use, in both themes: 4.5:1 for text, 3:1 for what else has to be seen.
 
-Left out: the board coordinates, that app.css gives no colour yet. The borders of boxes are
-decoration, as a box differs from its ground.
+Left out: the borders of boxes, decoration, as a box differs from its ground.
 """
 import pytest
 
@@ -13,12 +12,14 @@ GROUNDS = ["bg", "card", "s2", "input", "sel"]
 PETROL = ["petrol", "petrol-hover", "petrol-press"]
 AMBER = ["amber", "amber-hover", "amber-press"]
 
-# A name is a variable of app.css; "bar:ring" is --ring as it is inside the bar.
+# A name is a variable of app.css, of board.css or of puzzle.css; "bar:ring" is --ring as it is inside the bar.
 TEXT = [(ink, ground) for ink in ("text", "text2", "title", "link") for ground in GROUNDS] + [
     *[("on-petrol", ground) for ground in PETROL],
     ("on-petrol2", "petrol"), ("on-petrol2", "petrol-press"),  # no light text on the hover colour
     *[("on-amber", ground) for ground in AMBER],
     ("petrol:title", "petrol"), ("amber:title", "amber"), ("dis-text", "dis"),
+    ("coord-light", "square-light"), ("coord-dark", "square-dark"), ("coord-light", "square-from"), ("coord-light", "square-to"),
+    *[(points, ground) for points in ("up", "down") for ground in ("bg", "card")],
 ]
 EDGES = [
     *[(line, ground) for line in ("ctrl", "link", "amber-line") for ground in ("bg", "card", "input")],
@@ -101,6 +102,8 @@ def variables(page, names):
 @themes
 def test_text_and_edges_stand_out(page, base_url, fake, theme):
     open_in(page, base_url, fake, theme)
+    for sheet in ("board", "puzzle"):  # of the other page
+        page.add_style_tag(url=f"{base_url}/css/{sheet}.css")
     colours = variables(page, sorted({name for pair in TEXT + EDGES for name in pair}))
     short = {}
     for pairs, least in ((TEXT, 4.5), (EDGES, 3)):

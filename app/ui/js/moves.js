@@ -145,9 +145,8 @@ window.addEventListener("resize", () => {
 
 /* =============================================================
    CLICK-TO-MOVE (alternative to drag-and-drop)
-   Works on both the main review board and the puzzle board.
    ============================================================= */
-const clickSelection = { board: null, puzzle: null };
+const clickSelection = { board: null };
 
 function clearClickSelection(boardId) {
   document.querySelectorAll(

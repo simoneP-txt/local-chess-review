@@ -1,0 +1,92 @@
+/* The puzzle: a card that lays itself out in the box .puzzle gets, whatever the page around it.
+   The box needs a width and a height of its own (at least 18rem by 20rem); the board takes what the rest leaves. */
+:root { --up: #24683C; --down: #B02A20; }
+[data-theme=dark] { --up: #8FCF9B; --down: #FFA294; }
+.puzzle { container: puzzle / size; }
+
+/* ---------- taller than wide, or nearly: the texts, the board, the buttons ---------- */
+.puzzle-card { --edge: .75rem; --gap: .5rem; --head: 4.125rem; --press: 3rem;
+  --side: min(100cqw, 100cqh - var(--head) - var(--press) - 2 * var(--edge) - 2 * var(--gap));
+  display: grid; grid-template: "text elo" var(--head) "board board" auto "buttons buttons" 1fr / 1fr auto;
+  row-gap: var(--gap); height: 100%; padding: var(--edge) 0; }
+.puzzle-text { grid-area: text; min-width: 0; padding-left: 1rem; }
+.puzzle-text h2 { font: 500 1.375rem/1.2 "Fraunces", Georgia, serif; color: var(--title); white-space: nowrap; }
+.puzzle-text p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--text2); font-size: .875rem; line-height: 1.3; }
+.puzzle-elo { grid-area: elo; display: grid; grid-template: "number change" auto "label label" auto / auto auto; justify-content: end; align-content: start; align-items: baseline; column-gap: .375rem; padding: 0 1rem 0 .75rem; text-align: right; }
+.puzzle-elo b { grid-area: number; font-size: 1.625rem; line-height: 1.2; }
+.puzzle-elo .muted { grid-area: label; font-size: .875rem; line-height: 1.3; white-space: nowrap; }
+.puzzle-elo[hidden] + .puzzle-text { padding-right: 1rem; }
+#puzzle-change { grid-area: change; font-weight: 700; font-variant-numeric: tabular-nums; }
+#puzzle-change:empty::before { content: "\200B"; }  /* its line is there before the points */
+#puzzle-change.up { color: var(--up); }
+#puzzle-change.down { color: var(--down); }
+.puzzle-card > .board { grid-area: board; justify-self: center; }
+.puzzle-buttons { grid-area: buttons; display: flex; align-self: end; gap: .5rem; width: 100%; max-width: 30rem; margin: 0 auto; padding: 0 .75rem; }
+.puzzle-buttons .button { flex: 1 1 0; min-width: 0; min-height: var(--press); padding: 0 .5rem; }
+.puzzle-buttons .long { display: none; }
+.puzzle-start { display: none; }
+.puzzle-card.failed { --head: 6.5rem; }  /* no puzzle: the error is all there is to read */
+.failed .puzzle-text p { -webkit-line-clamp: 4; }
+
+@container puzzle (min-height: 40rem) { .puzzle-card { --edge: 1.5rem; --gap: .75rem; } .puzzle-text h2 { font-size: 1.5rem; } .puzzle-elo b { font-size: 1.75rem; } }
+@container puzzle (max-height: 27rem) { .puzzle-card { --edge: .375rem; --gap: .375rem; --press: 2.5rem; } }
+/* A tablet: the texts keep to the sides of the board. */
+@container puzzle (min-width: 40rem) { .puzzle-card:not(.choosing) { --side: min(100cqw - 3rem, 100cqh - var(--head) - var(--press) - 2 * var(--edge) - 2 * var(--gap)); width: var(--side); margin: 0 auto; } .puzzle-text { padding-left: 0; } .puzzle-elo { padding-right: 0; } .puzzle-buttons { max-width: none; padding: 0; } .puzzle-buttons .long { display: inline; } .puzzle-buttons .short { display: none; } }
+
+/* ---------- wider than tall: the board at the left ---------- */
+@container puzzle (min-aspect-ratio: 11/10) {
+  .puzzle-card.puzzle-card { --edge: .625rem; --gap: .5rem; --press: 2.5rem; --aside: clamp(9.5rem, 34cqw, 18rem);
+    --side: min(100cqh - 2 * var(--edge), 100cqw - var(--aside) - 3 * var(--edge));
+    grid-template: "board elo" auto "board text" 1fr "board buttons" auto / auto minmax(0, var(--aside));
+    justify-content: center; align-content: center; gap: var(--gap) var(--edge); width: auto; height: 100%; margin: 0; padding: var(--edge); }
+  .puzzle-text, .puzzle-elo, .puzzle-buttons { padding: 0; }
+  .puzzle-text h2 { white-space: normal; }
+  .puzzle-text p { margin-top: .25rem; -webkit-line-clamp: 4; }
+  .puzzle-elo { grid-template: "number change" auto "number label" auto / auto 1fr; justify-content: start; align-content: center; align-items: last baseline; column-gap: .625rem; text-align: left; }
+  .puzzle-elo b { font-size: 2rem; line-height: 1; }
+  .puzzle-buttons { flex-direction: column; max-width: none; }
+  .puzzle-buttons .button { flex: none; }
+  .puzzle-buttons .long { display: none; }
+  .puzzle-buttons .short { display: inline; }
+}
+/* With room to spare it is a box, as in the drawing. */
+@container puzzle (min-aspect-ratio: 11/10) and (min-width: 46rem) and (min-height: 29rem) {
+  .puzzle-card.puzzle-card { --edge: 1.5rem; --gap: .875rem; --press: 3rem; --aside: clamp(15rem, 28cqw, 24rem);
+    --side: min(100cqh - 2 * var(--edge) - 3px, 100cqw - var(--aside) - 3 * var(--edge) - 3px);
+    width: fit-content; height: fit-content; max-height: 100%; margin: 0 auto; background: var(--card); border: 1.5px solid var(--card-line); border-radius: 1rem; box-shadow: var(--shadow); }
+  .puzzle-text h2 { font-size: 1.875rem; }
+  .puzzle-text p { margin-top: .625rem; font-size: 1.0625rem; line-height: 1.5; }
+  .puzzle-elo b { font-size: 4rem; letter-spacing: -.02em; }
+  #puzzle-change { font-size: 1.25rem; }
+  .puzzle-buttons .long { display: inline; }
+  .puzzle-buttons .short { display: none; }
+}
+@container puzzle (min-aspect-ratio: 11/10) and (min-width: 70rem) and (min-height: 42rem) {
+  .puzzle-card.puzzle-card { --edge: 2.25rem; --gap: 1.125rem; }
+  .puzzle-text h2 { font-size: 2.25rem; }
+  .puzzle-elo b { font-size: 6rem; }
+  .puzzle-elo .muted { font-size: 1.125rem; }
+}
+
+/* ---------- the first time: only the level ---------- */
+.puzzle-card.choosing.choosing.choosing { display: flex; flex-direction: column; gap: .875rem; width: min(24rem, 100% - 2rem); height: auto; margin: 0 auto; padding: 1.375rem; background: var(--card); border: 1.5px solid var(--card-line); border-radius: 1rem; box-shadow: var(--shadow); }
+.choosing > :is(.board, .puzzle-elo, .puzzle-buttons) { display: none !important; }
+.choosing .puzzle-text { padding: 0; }
+.choosing .puzzle-text h2 { font-size: 1.5rem; white-space: normal; }
+.choosing .puzzle-text p:empty { display: none; }
+.choosing .puzzle-start { display: flex; flex-direction: column; gap: .875rem; }
+.puzzle-start .select { display: flex; }
+
+/* ---------- the pages that hold it ---------- */
+#puzzles { height: calc(100dvh - var(--bar)); }
+#puzzles .puzzle { height: 100%; }
+#puzzles:has(.choosing) { padding-top: 1.25rem; }
+@media (min-aspect-ratio: 1001/1000) and (min-width: 940px) and (min-height: 680px) { #puzzles, #puzzles:has(.choosing) { padding: 1.5rem 2rem; } }
+@media (min-aspect-ratio: 1001/1000) and (min-width: 1400px) and (min-height: 820px) { #puzzles, #puzzles:has(.choosing) { padding: 2.75rem 4rem; } }
+
+/* The waiting screen of today, until it is redone: its state above, dark as it was, the puzzle under it. */
+#waiting { display: flex; flex-direction: column; min-height: calc(100dvh - var(--bar)); }
+#waiting #loading { flex: none; min-height: 0; }
+#waiting .puzzle { flex: 1 0 min(30rem, 100dvh - var(--bar)); }
+#loading.reopening { flex: 1; }
+#loading.reopening + .puzzle { display: none; }

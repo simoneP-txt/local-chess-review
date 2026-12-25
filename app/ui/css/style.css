@@ -33,27 +33,6 @@
   flex-shrink: 0;
 }
 
-/* ============================================================
-   Puzzle card, during the analysis or alone
-   ============================================================ */
-.puzzle-card {
-  max-width: 460px;
-  margin: 0 auto;
-  background: #262421;
-  border-radius: 10px;
-  padding: 16px;
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
-}
-.puzzle-card h6 { color: #e8e6e3; font-weight: 600; }
-#puzzle-status, #puzzle-elo { font-weight: 600; }
-/* Wide enough for the points too: moving to a line of their own they would push the board down. */
-#puzzle-elo { min-width: 7.5em; margin-left: auto; text-align: right; font-variant-numeric: tabular-nums; }
-#puzzle-start label { color: #c9c5bf; }
-#puzzle-rating, #puzzle-themes { color: #c9c5bf; opacity: 0.85; }
-.puzzle-status-ok    { color: #95c771; }
-.puzzle-status-error { color: #e58a3a; }
-.puzzle-status-info  { color: #c9c5bf; }
-
 /* Status row above the puzzle. Its height is reserved from the start (two lines
    of small text: enough for the notice at 390 px and for a typical error), so the
    board does not move when the notice or an error replaces the counter. The status
@@ -78,7 +57,7 @@
 /* Still between two counts: on a phone an animation takes the cores from the engines. */
 #loading-progress-bar { transition: none; }
 /* A saved review has nothing to wait for: only the status row, for an error. */
-#loading.reopening > :not(#loading-row) { display: none; }
+#loading.reopening > div > :not(#loading-row) { display: none; }
 .review-ready {
   display: inline-flex;
   align-items: center;
@@ -108,7 +87,7 @@
 }
 .variation-banner .badge { font-variant-numeric: tabular-nums; }
 /* A finger on a piece drags it, on an empty square it scrolls the page. */
-#board img, #puzzle-board img { touch-action: none; }
+#board img { touch-action: none; }
 #variation-eval { white-space: normal; text-align: left; }  /* an error is a whole sentence */
 /* One line, so what is below does not move as moves are added. */
 .variation-moves { display: flex; gap: 0.75rem; overflow-x: auto; white-space: nowrap; padding: 0.35rem 0; }
@@ -276,17 +255,12 @@
 
 /* ============================================================
    Click-to-move selection + legal move markers
-   (applies to both the main board and the puzzle board)
    ============================================================ */
-#puzzle-board .hint-square { box-shadow: inset 0 0 0 100vmax rgba(47, 128, 237, 0.6); }
-
-#board .selected-square,
-#puzzle-board .selected-square {
+#board .selected-square {
   box-shadow: inset 0 0 0 100vmax rgba(255, 213, 0, 0.55);
 }
 
-#board [data-square].legal-target-square::after,
-#puzzle-board [data-square].legal-target-square::after {
+#board [data-square].legal-target-square::after {
   content: "";
   position: absolute;
   top: 50%; left: 50%;
@@ -298,8 +272,7 @@
   z-index: 20;
 }
 
-#board [data-square].legal-capture-square::after,
-#puzzle-board [data-square].legal-capture-square::after {
+#board [data-square].legal-capture-square::after {
   content: "";
   position: absolute;
   inset: 6%;

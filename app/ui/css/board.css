@@ -1,0 +1,74 @@
+/* The board one plays on. The part on Chessground's elements comes from its assets/chessground.base.css. */
+
+/* The page gives --side. A multiple of 8 device pixels keeps the squares whole; .02px so that Chessground, which rounds
+   down too, does not lose 8 more to the browser's own rounding. */
+.board { flex: none; width: var(--side); aspect-ratio: 1; }
+@supports (width: round(down, 9px, 8px)) { .board { width: calc(round(down, var(--side), 8px / var(--dpr, 1)) + .02px); } }
+
+/* The same colours in both themes, the frame excepted. */
+/* Of the coordinates: ink is not enough on the dark squares (3.8:1), nor is white (4.2:1). */
+:root { --coord-light: #14262B; --coord-dark: #000000; }
+.cg-wrap { position: relative; z-index: 0; color: var(--coord-light); --ring: #14262B; }
+cg-container { position: absolute; top: 0; left: 0; width: 100%; height: 100%; box-shadow: 0 0 0 2px var(--line); }
+cg-board { position: absolute; inset: 0; user-select: none; -webkit-user-select: none;
+  /* A mask with the dark squares: a gradient has jagged edges at 125% and 150%. */
+  background: var(--square-light); }
+cg-board::before { content: ""; position: absolute; inset: 0; background: var(--square-dark);
+  -webkit-mask: url("../img/squares.svg") 0 0 / 100% 100%; mask: url("../img/squares.svg") 0 0 / 100% 100%; }
+.can-move cg-board { cursor: pointer; }
+
+cg-board square, .cg-wrap piece { position: absolute; top: 0; left: 0; width: 12.5%; height: 12.5%; pointer-events: none; will-change: transform; }
+square.last-from { background-color: var(--square-from); }
+square.last-to, square.hint { background-color: var(--square-to); }
+square.selected { box-shadow: inset 0 0 0 3px #14262B; }
+square.move-dest { background-image: radial-gradient(circle closest-side, rgb(20 38 43 / .45) 30%, transparent 32%); }
+square.move-dest.oc { background-image: radial-gradient(circle closest-side, transparent 78%, rgb(20 38 43 / .45) 80% 92%, transparent 94%); }
+
+.cg-wrap piece { z-index: 2; }
+.cg-wrap piece.fading { z-index: 1; opacity: .5; }
+.cg-wrap piece.ghost { opacity: .3; }
+.cg-wrap piece.anim { z-index: 8; }
+.cg-wrap piece.dragging { z-index: 11; cursor: move; }
+.cg-wrap piece, .promotion button { background-position: center; background-repeat: no-repeat; background-size: 88.9%; }
+.cg-wrap .king.white { background-image: url("../img/pieces/wK.svg"); }
+.cg-wrap .queen.white { background-image: url("../img/pieces/wQ.svg"); }
+.cg-wrap .rook.white { background-image: url("../img/pieces/wR.svg"); }
+.cg-wrap .bishop.white { background-image: url("../img/pieces/wB.svg"); }
+.cg-wrap .knight.white { background-image: url("../img/pieces/wN.svg"); }
+.cg-wrap .pawn.white { background-image: url("../img/pieces/wP.svg"); }
+.cg-wrap .king.black { background-image: url("../img/pieces/bK.svg"); }
+.cg-wrap .queen.black { background-image: url("../img/pieces/bQ.svg"); }
+.cg-wrap .rook.black { background-image: url("../img/pieces/bR.svg"); }
+.cg-wrap .bishop.black { background-image: url("../img/pieces/bB.svg"); }
+.cg-wrap .knight.black { background-image: url("../img/pieces/bN.svg"); }
+.cg-wrap .pawn.black { background-image: url("../img/pieces/bP.svg"); }
+
+/* Ranks at the left, files at the bottom: the first square of both is dark for White, light for Black. */
+.cg-wrap coords { position: absolute; display: flex; pointer-events: none; font: 600 .75rem/1 "IBM Plex Mono", monospace; }
+.cg-wrap coords.ranks { inset: 0 auto 0 4px; flex-direction: column-reverse; }
+.cg-wrap coords.ranks.black { flex-direction: column; }
+.cg-wrap coords.files { inset: auto 0 4px 0; text-align: right; }
+.cg-wrap coords.files.black { flex-direction: row-reverse; }
+.cg-wrap coord { flex: 1 1 0; box-sizing: border-box; }
+.cg-wrap coords.ranks coord { padding-top: 3px; }
+.cg-wrap coords.files coord { padding-right: 4px; }
+.cg-wrap coords:not(.black) coord:nth-child(odd):not(.coloured), .cg-wrap coords.black coord:nth-child(even):not(.coloured) { color: var(--coord-dark); }
+
+/* Over the pieces, under the one being dragged. */
+.board-marks { position: absolute; inset: 0; z-index: 9; pointer-events: none; }
+.board-arrow { position: absolute; width: 100%; height: 100%; opacity: .8; }
+.board-arrow .outline { fill: #14262B; stroke: #14262B; stroke-width: 7; stroke-linejoin: round; }
+.board-arrow .halo { fill: #FBF8F0; stroke: #FBF8F0; stroke-width: 4; stroke-linejoin: round; }
+.board-arrow .fill { fill: var(--arrow); }
+/* Centred on the top right corner of the square, or as near as the edge allows. Chessground writes ---cg-width. */
+.board-tag { --size: max(18px, calc(var(---cg-width) * .066)); --reach: calc(var(--size) / 2 + 1.5px); position: absolute;
+  left: min(var(--x) * 12.5%, 100% - var(--reach)); top: max(var(--y) * 12.5%, var(--reach)); transform: translate(-50%, -50%);
+  display: flex; border-radius: 50%; background: #FBF8F0; box-shadow: 0 0 0 1.5px #FBF8F0; }
+.board-tag > * { --size: inherit !important; }
+
+.promotion { position: absolute; inset: 0; z-index: 12; background: rgb(20 38 43 / .45); }
+.promotion button { position: absolute; box-sizing: border-box; width: 12.5%; height: 12.5%; padding: 0; border: 2px solid #14262B; border-radius: 0; background-color: #FBF8F0; cursor: pointer; }
+.promotion button.queen { background-color: var(--square-to); }
+.promotion button:hover { background-color: #F7DCA6; }
+.promotion button.queen:hover { background-color: #F0B04F; }
+.promotion button:focus-visible { outline: 3px solid #14262B; outline-offset: -5px; }  /* inside: the board may fill the window */

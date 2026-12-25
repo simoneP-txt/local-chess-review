@@ -1,24 +1,27 @@
 """The puzzle card of app/ui/, on the loading screen and alone: the rules, the Elo and the first level, on the fake core."""
+import re
+import sqlite3
+
 import pytest
 
-from tests.ui.conftest import HOLD, go_to
+from tests.ui import boards
+from tests.ui.conftest import DESKTOP, HOLD, ROOT, UI, choose_lang, go_to
+from tests.ui.layout import check
 from tests.ui.test_pages_offline import PUZZLE
-from tests.ui.test_review_page import asked, fail, open_review, resolve
+from tests.ui.test_review_page import asked, fail, open_review, reject, resolve
 
 sync_api = pytest.importorskip("playwright.sync_api")
 expect = sync_api.expect
 
-SOLVED = "Puzzle risolto!"
-FINISHED = "Puzzle finito."
-WRONG = "Sbagliato!"
+SOLVED = "Risolto!"
+FINISHED = "Finito"
+WRONG = "Non è questa"
+PUZZLE_DB = ROOT / "engine" / "puzzles.db"
+HINT, SOLUTION = "Suggerimento", "Mostra la soluzione"
 PROMOTION_FEN = "k7/4P3/8/8/8/7r/8/K7 b - - 0 1"
 TWO_MATES_FEN = "7k/6pp/8/3n4/8/8/1R6/R5K1 b - - 0 1"  # after d5-c3, a1-a8 and b2-b8 both mate
 
 both_inputs = pytest.mark.parametrize("how", ["click", "drag"])
-
-
-def square(name):
-    return f'#puzzle-board [data-square="{name}"]'
 
 
 def open_loading(page, base_url, fake, **options):
@@ -27,26 +30,44 @@ def open_loading(page, base_url, fake, **options):
     open_review(page, base_url, fake, **options)
 
 
-def start_puzzle(page, base_url, fake, fen, moves, ready="puzzleStep === 1", **options):
-    fake.answers["puzzle"] = {**PUZZLE, "fen": fen, "moves": moves}
+def start_puzzle(page, base_url, fake, fen, moves, ready="puzzleStep === 1", themes=("opening",), **options):
+    fake.answers["puzzle"] = {**PUZZLE, "fen": fen, "moves": moves, "themes": list(themes)}
     open_loading(page, base_url, fake, **options)
     page.wait_for_function(f"() => {ready}")
 
 
 def play(page, how, source, target):
     if how == "click":
-        page.click(square(source))
-        page.click(square(target))
+        boards.tap(page, source)
+        boards.tap(page, target)
     else:
-        page.drag_and_drop(square(source), square(target))
+        boards.drag(page, source, target)
+    page.clock.run_for(50)  # Chessground tells the move a moment later, and a test may have stopped the clock
 
 
 def expect_status(page, text):
-    expect(page.locator("#puzzle-status")).to_contain_text(text)
+    expect(page.locator("#puzzle-title")).to_have_text(text)
+
+
+def expect_note(page, text):
+    expect(page.locator("#puzzle-note")).to_have_text(text)
+
+
+def expect_elo(page, elo, change=""):
+    expect(page.locator("#puzzle-elo")).to_have_text(elo)
+    expect(page.locator("#puzzle-change")).to_have_text(change)
+
+
+def help_button(page, name):
+    """The button that gives the hint, then the solution. Its name is short or long: the CSS shows one."""
+    return page.locator("#btn-puzzle-help").and_(page.get_by_role("button", name=re.compile(f"^({name}|Soluzione)$" if name == SOLUTION else name)))
 
 
 def expect_piece(page, name, piece):
-    expect(page.locator(f'{square(name)} img[data-piece="{piece}"]')).to_have_count(1)
+    page.clock.run_for(300)  # the slide
+    expect(page.locator("#puzzle-board piece.anim")).to_have_count(0)
+    color, role = {"w": "white", "b": "black"}[piece[0]], {"P": "pawn", "N": "knight", "R": "rook", "Q": "queen", "K": "king"}[piece[1]]
+    assert boards.pieces(page).get(name) == f"{color} {role}"
 
 
 def results(fake):
@@ -68,8 +89,9 @@ def test_the_first_time_the_player_chooses_the_level(page, base_url, fake, lang,
     fake.answers["start_puzzles"] = None
     open_loading(page, base_url, fake)
     expect(page.locator("#puzzle-start")).to_be_visible()
-    expect(page.locator("#puzzle-play")).to_be_hidden()
-    expect(page.locator("#puzzle-status")).to_have_text("")
+    expect(page.locator("#puzzle-board")).to_be_hidden()
+    expect_status(page, "Da che livello parti?" if lang == "it" else "What level do you start from?")
+    expect_note(page, "")
     expect(page.locator("#puzzle-level option")).to_have_text(labels)
     assert page.input_value("#puzzle-level") == "1200"
     page.select_option("#puzzle-level", "800")
@@ -77,7 +99,7 @@ def test_the_first_time_the_player_chooses_the_level(page, base_url, fake, lang,
     page.wait_for_function("() => puzzleStep === 1")
     assert asked(fake, "start_puzzles") == [{"elo": 800}]
     expect(page.locator("#puzzle-start")).to_be_hidden()
-    expect(page.locator("#puzzle-elo")).to_have_text("Elo 800")
+    expect_elo(page, "800")
     expect_piece(page, "e4", "wP")
 
 
@@ -86,30 +108,32 @@ def test_a_level_that_is_not_saved_can_be_chosen_again(page, base_url, fake):
     fake.answers["start_puzzles"] = fail("error.storage", detail="boom")
     open_loading(page, base_url, fake)
     page.click("#puzzle-start button")
-    expect_status(page, "Errore puzzle: Errore nell'archivio dell'app: boom")
+    expect_note(page, "Errore puzzle: Errore nell'archivio dell'app: boom")
     expect(page.locator("#puzzle-start button")).to_be_enabled()
 
 
 def test_a_solved_puzzle_raises_the_elo(page, base_url, fake):
     start_puzzle(page, base_url, fake, PUZZLE["fen"], PUZZLE["moves"], ready="puzzleBoard !== null", paused=True)
-    page.clock.run_for(700)
-    expect(page.locator("#puzzle-elo")).to_have_text("Elo 1200")
-    expect(page.locator("#puzzle-rating")).to_have_text("Difficoltà del puzzle: 1500")
-    expect(page.locator("#puzzle-themes")).to_have_text("")  # they would help
+    page.clock.run_for(800)
+    expect_elo(page, "1200")
+    expect_status(page, "Muove il Nero")
+    expect_note(page, "Difficoltà 1500")  # no themes: they would help
+    assert boards.squares(page, "last-from") == {"e2"} and boards.squares(page, "last-to") == {"e4"}
     expect(page.locator("#btn-puzzle-new")).to_be_disabled()
     page.clock.run_for(5_000)
     play(page, "click", "e7", "e5")
     assert results(fake) == []
+    expect_status(page, "Giusta, continua")
     page.clock.run_for(600)  # the reply: not the player's time
     page.clock.run_for(3_000)
     play(page, "click", "b8", "c6")
     expect_status(page, SOLVED)
-    expect(page.locator("#puzzle-elo")).to_have_text("Elo 1213 (+13)")
-    expect(page.locator("#puzzle-themes")).to_have_text("opening")
-    expect(page.locator("#btn-puzzle-solution")).to_be_hidden()
+    expect_elo(page, "1213", "+13")
+    expect_note(page, "Apertura")
+    expect(page.locator("#btn-puzzle-help")).to_be_hidden()
     expect(page.locator("#btn-puzzle-new")).to_be_enabled()
     assert results(fake) == [saved(2, 2)]
-    assert asked(fake, "save_puzzle")[0]["result"]["seconds"] == pytest.approx(8, abs=0.1)
+    assert asked(fake, "save_puzzle")[0]["result"]["seconds"] == pytest.approx(8, abs=0.3)
 
 
 @pytest.mark.parametrize("right", [0, 1])
@@ -121,16 +145,18 @@ def test_the_first_wrong_move_loses_and_the_puzzle_can_be_finished(page, base_ur
         page.wait_for_function("() => puzzleStep === 3")
     play(page, "click", "a7", "a6")
     expect_status(page, WRONG)
-    expect(page.locator("#puzzle-elo")).to_have_text("Elo 1190 (−10)")
+    expect_elo(page, "1190", "−10")
+    expect_note(page, "Apertura")
+    expect(help_button(page, SOLUTION)).to_be_visible()
+    expect_piece(page, "a7", "bP")
     expect(page.locator("#btn-puzzle-new")).to_be_enabled()
-    play(page, "click", "a7", "a5")  # wrong again, then a hint: already decided
-    page.click("#btn-puzzle-hint")
+    play(page, "click", "a7", "a5")  # wrong again: already decided
     if not right:
         play(page, "click", "e7", "e5")
         page.wait_for_function("() => puzzleStep === 3")
     play(page, "click", "b8", "c6")
     expect_status(page, FINISHED)
-    expect(page.locator("#btn-puzzle-solution")).to_be_hidden()
+    expect(page.locator("#btn-puzzle-help")).to_be_hidden()
     assert results(fake) == [saved(2, right)]
 
 
@@ -138,23 +164,60 @@ def test_a_puzzle_that_moves_nothing_has_no_sign(page, base_url, fake):
     fake.answers["save_puzzle"] = {"elo": 100, "change": 0}  # lost at the lowest Elo
     start_puzzle(page, base_url, fake, PUZZLE["fen"], PUZZLE["moves"])
     play(page, "click", "a7", "a6")
-    expect(page.locator("#puzzle-elo")).to_have_text("Elo 100 (0)")
-    expect(page.locator("#puzzle-elo")).to_have_class("")
+    expect_elo(page, "100", "0")
+    expect(page.locator("#puzzle-change")).to_have_class("")
 
 
 def test_a_hint_loses_and_colours_the_square(page, base_url, fake):
     start_puzzle(page, base_url, fake, PUZZLE["fen"], PUZZLE["moves"], ready="puzzleBoard !== null", paused=True)
-    page.click("#btn-puzzle-hint")  # the opponent is still to move
+    help_button(page, HINT).click()  # the opponent is still to move
     assert results(fake) == []
     page.clock.run_for(800)
-    expect(page.locator("#btn-puzzle-solution")).to_be_hidden()
-    page.click("#btn-puzzle-hint")
-    expect_status(page, "e7")
-    expect(page.locator("#puzzle-board .hint-square")).to_have_attribute("data-square", "e7")
-    expect(page.locator("#btn-puzzle-solution")).to_be_visible()
+    help_button(page, HINT).click()
+    expect_status(page, "Muove il Nero")
+    expect_note(page, "Il pezzo in e7 · Apertura")
+    page.clock.run_for(50)
+    assert boards.squares(page, "hint") == {"e7"}
+    expect(help_button(page, SOLUTION)).to_be_visible()
     play(page, "click", "e7", "e5")
-    expect(page.locator("#puzzle-board .hint-square")).to_have_count(0)
+    assert boards.squares(page, "hint") == set()
     assert results(fake) == [saved(2, 0)]
+    help_button(page, HINT).click()  # the reply is still to come
+    assert boards.squares(page, "hint") == set()
+    page.clock.run_for(700)
+    page.wait_for_timeout(600)
+    help_button(page, HINT).click()  # a hint for each move, and the points once
+    page.clock.run_for(50)
+    assert boards.squares(page, "hint") == {"b8"}
+    expect(help_button(page, SOLUTION)).to_be_visible()
+    assert len(results(fake)) == 1
+
+
+def test_the_solution_is_offered_until_the_right_move(page, base_url, fake):
+    start_puzzle(page, base_url, fake, PUZZLE["fen"], PUZZLE["moves"])
+    play(page, "click", "a7", "a6")
+    expect(help_button(page, SOLUTION)).to_be_visible()
+    play(page, "click", "e7", "e5")
+    expect(help_button(page, HINT)).to_be_visible()
+
+
+def test_enter_held_on_the_hint_does_not_give_the_solution(page, base_url, fake):
+    start_puzzle(page, base_url, fake, PUZZLE["fen"], PUZZLE["moves"])
+    page.focus("#btn-puzzle-help")
+    for _ in range(4):
+        page.keyboard.down("Enter")  # pressed already: a repeat
+    assert page.evaluate("[puzzleStep, puzzleSolved]") == [1, False]
+    page.keyboard.up("Enter")
+    page.keyboard.press("Enter")
+    expect_status(page, "La soluzione")
+
+
+def test_a_double_click_on_the_hint_does_not_give_the_solution(page, base_url, fake):
+    start_puzzle(page, base_url, fake, PUZZLE["fen"], PUZZLE["moves"])
+    page.dblclick("#btn-puzzle-help")
+    expect_note(page, "Il pezzo in e7 · Apertura")
+    page.wait_for_timeout(100)
+    assert page.evaluate("[puzzleStep, puzzleSolved]") == [1, False]
 
 
 @pytest.mark.parametrize("lang", ["it", "en"])
@@ -164,36 +227,36 @@ def test_the_points_and_the_solution_move_nothing(page, base_url, fake, width, l
     page.set_viewport_size({"width": width, "height": 900})
     fake.answers["save_puzzle"] = {"elo": 1160, "change": -40}
     start_puzzle(page, base_url, fake, PUZZLE["fen"], PUZZLE["moves"])
-    places = lambda: [page.locator(at).bounding_box() for at in ("#puzzle-board", "#btn-puzzle-new", "#btn-puzzle-hint")]
+    places = lambda: [page.locator(at).bounding_box() for at in ("#puzzle-board", "#btn-puzzle-new", "#btn-puzzle-help")] \
+        + [page.evaluate("document.getElementById('puzzle-title').getBoundingClientRect().y")]
     before = places()
-    page.click("#btn-puzzle-hint")
-    expect(page.locator("#puzzle-elo")).to_have_text("Elo 1160 (−40)")
-    expect(page.locator("#btn-puzzle-solution")).to_be_visible()
+    page.click("#btn-puzzle-help")
+    expect_elo(page, "1160", "−40")
     assert places() == before
 
 
-def test_the_hint_survives_a_resize_and_shows_the_selection(page, base_url, fake):
+def test_the_hint_and_the_selection_survive_a_resize(page, base_url, fake):
+    page.set_viewport_size({"width": 844, "height": 390})  # a phone on its side
     start_puzzle(page, base_url, fake, PUZZLE["fen"], PUZZLE["moves"])
-    page.set_viewport_size({"width": 844, "height": 390})
-    page.click("#btn-puzzle-hint")
+    help_button(page, HINT).click()
+    boards.tap(page, "e7")
     page.set_viewport_size({"width": 390, "height": 844})
     page.wait_for_timeout(300)
-    expect(page.locator("#puzzle-board .hint-square")).to_have_attribute("data-square", "e7")
-    colour = lambda: page.locator(square("e7")).evaluate("el => getComputedStyle(el).boxShadow")
-    hinted = colour()
-    page.click(square("e7"))
-    assert colour() != hinted
+    assert boards.squares(page, "hint") == {"e7"} == boards.squares(page, "selected")
+    page.locator("#puzzle-board").scroll_into_view_if_needed()
+    boards.tap(page, "e5")
+    page.wait_for_function("() => puzzleStep === 3")
 
 
-@pytest.mark.parametrize("pending", [False, True], ids=["on the player's turn", "before the reply"])
-def test_the_solution_plays_the_moves_left(page, base_url, fake, pending):
+def test_the_solution_plays_the_moves_left(page, base_url, fake):
     start_puzzle(page, base_url, fake, PUZZLE["fen"], PUZZLE["moves"], ready="puzzleBoard !== null", paused=True)
     page.clock.run_for(800)
-    page.click("#btn-puzzle-hint")
-    if pending:
-        play(page, "click", "e7", "e5")
-    page.click("#btn-puzzle-solution")
-    expect(page.locator("#btn-puzzle-solution")).to_be_hidden()
+    help_button(page, HINT).click()
+    page.wait_for_timeout(600)  # not a double click
+    help_button(page, SOLUTION).click()
+    expect(page.locator("#btn-puzzle-help")).to_be_hidden()
+    expect(page.locator("#btn-puzzle-new")).to_be_focused()
+    expect_status(page, "La soluzione")
     play(page, "click", "g8", "f6")  # the board takes no more moves
     page.clock.run_for(5_000)
     assert page.evaluate("puzzleChess.history()") == ["e4", "e5", "Nf3", "Nc6"]
@@ -205,8 +268,8 @@ def test_points_that_are_not_saved_are_said(page, base_url, fake):
     fake.answers["save_puzzle"] = fail("error.storage", detail="boom")
     start_puzzle(page, base_url, fake, TWO_MATES_FEN, ["d5c3", "a1a8"])
     play(page, "click", "a1", "a8")
-    expect_status(page, "Errore puzzle: Errore nell'archivio dell'app: boom")
-    expect(page.locator("#puzzle-elo")).to_have_text("Elo 1200")
+    expect_note(page, "Errore puzzle: Errore nell'archivio dell'app: boom")
+    expect_elo(page, "1200")
     page.click("#btn-puzzle-new")
     page.wait_for_function("() => puzzleStep === 1")
 
@@ -227,7 +290,8 @@ def test_puzzles_open_from_the_list_without_an_analysis(page, base_url, fake):
     go_to(page, "puzzles")
     page.wait_for_url("**/review.html")
     page.wait_for_function("() => puzzleStep === 1")
-    expect(page.locator(".puzzle-card h6")).to_have_text("Puzzle")
+    expect(page.locator("#bar-title")).to_have_text("Puzzle")
+    expect(page.locator("#btn-puzzle-new")).to_have_class(re.compile("amber"))
     expect(page.locator("#loading-progress-bar")).to_be_hidden()
     expect(page.locator("#loading h4")).to_be_hidden()
     assert asked(fake, "game") == [] and asked(fake, "analyze") == []
@@ -243,17 +307,31 @@ def test_puzzles_open_from_the_list_without_an_analysis(page, base_url, fake):
 def test_a_puzzle_that_does_not_load_says_why(page, base_url, fake, error, text):
     fake.answers["puzzle"] = fail(error[0], **error[1])
     open_loading(page, base_url, fake)
-    expect(page.locator("#puzzle-status")).to_have_text(text)
+    expect_status(page, "Nessun puzzle")
+    expect(page.locator(".puzzle-elo")).to_be_hidden()
+    expect_note(page, text)
     expect(page.locator("#btn-puzzle-new")).to_be_enabled()
 
 
+@pytest.mark.parametrize("piece, name, title", [("n", "Cavallo", SOLVED), ("q", "Donna", WRONG)])
 @both_inputs
-def test_underpromotion_gets_the_expected_piece(page, base_url, fake, how):
+def test_the_player_chooses_the_promotion(page, base_url, fake, how, piece, name, title):
     start_puzzle(page, base_url, fake, PROMOTION_FEN, ["h3h4", "e7e8n"])
     play(page, how, "e7", "e8")
-    expect_status(page, SOLVED)
-    expect_piece(page, "e8", "wN")
-    assert page.evaluate("puzzleChess.get('e8').type") == "n"
+    assert page.evaluate("puzzleStep") == 1 and results(fake) == []
+    page.get_by_role("button", name=name).click()
+    expect_status(page, title)
+    assert results(fake) == [saved(1, 1 if piece == "n" else 0)]
+    expect_piece(page, *(("e8", "wN") if piece == "n" else ("e7", "wP")))
+
+
+def test_a_promotion_given_up_costs_nothing(page, base_url, fake):
+    start_puzzle(page, base_url, fake, PROMOTION_FEN, ["h3h4", "e7e8n"])
+    play(page, "click", "e7", "e8")
+    page.keyboard.press("Escape")
+    expect_piece(page, "e7", "wP")
+    expect_status(page, "Muove il Bianco")
+    assert results(fake) == []
 
 
 @both_inputs
@@ -265,11 +343,10 @@ def test_another_mate_solves_the_puzzle(page, base_url, fake, how):
 
 
 @both_inputs
-def test_a_mate_on_other_squares_promotes_to_a_queen(page, base_url, fake, how):
-    # The expected move underpromotes on purpose: with a plain one, this passes even if
-    # the code applies the expected piece on every square.
+def test_a_mate_by_another_promotion_solves_the_puzzle(page, base_url, fake, how):
     start_puzzle(page, base_url, fake, "k7/pp2P1P1/8/8/8/7r/5P1P/R5K1 b - - 0 1", ["h3h4", "g7g8n"])
     play(page, how, "e7", "e8")
+    page.get_by_role("button", name="Donna").click()
     expect_status(page, SOLVED)
     expect_piece(page, "e8", "wQ")
 
@@ -324,39 +401,18 @@ def test_the_opponent_cannot_play_its_own_reply(page, base_url, fake):
     assert page.evaluate("puzzleStep") == 3
 
 
-def test_the_puzzle_board_follows_a_resize(page, base_url, fake):
-    page.set_viewport_size({"width": 844, "height": 390})  # a phone on its side
-    start_puzzle(page, base_url, fake, PUZZLE["fen"], PUZZLE["moves"])
-    page.set_viewport_size({"width": 390, "height": 844})  # turned upright during the analysis
-    page.wait_for_timeout(300)
-    board, wrapper, page_width = page.evaluate("""[
-        document.querySelector('#puzzle-board .board-b72b1').offsetWidth,
-        document.getElementById('puzzle-board').clientWidth,
-        document.documentElement.scrollWidth]""")
-    assert board <= wrapper and page_width <= 390
-
-
-def test_a_resize_drops_the_puzzle_selection(page, base_url, fake):
-    page.set_viewport_size({"width": 844, "height": 390})
-    start_puzzle(page, base_url, fake, PUZZLE["fen"], PUZZLE["moves"])
-    page.click(square("e7"))
-    page.set_viewport_size({"width": 390, "height": 844})  # the redraw removes the highlight
-    page.wait_for_timeout(300)
-    page.click(square("e5"))  # e7-e5 is the solution: a kept selection would play it
-    assert page.evaluate("puzzleStep") == 1
-    expect_piece(page, "e7", "bP")
-
-
 def test_new_drops_the_puzzle_selection(page, base_url, fake):
     puzzles = iter([PUZZLE, {**PUZZLE, "id": "t2"}])  # same moves: e7-e5 solves the new one too
     fake.answers["puzzle"] = lambda args: next(puzzles)
     open_loading(page, base_url, fake)
     page.wait_for_function("() => puzzleStep === 1")
-    page.click("#btn-puzzle-hint")
-    page.click(square("e7"))
-    page.click("#btn-puzzle-new")  # the new board draws its squares without the selection highlight
+    help_button(page, HINT).click()
+    boards.tap(page, "e7")
+    page.click("#btn-puzzle-new")
     page.wait_for_function("() => puzzleData.id === 't2' && puzzleStep === 1")
-    page.click(square("e5"))  # a kept selection would play e7-e5
+    assert boards.squares(page, "selected") == boards.squares(page, "hint") == set()
+    boards.tap(page, "e5")  # a kept selection would play e7-e5
+    page.wait_for_timeout(50)
     assert page.evaluate("puzzleStep") == 1
     expect_piece(page, "e7", "bP")
 
@@ -367,14 +423,201 @@ def test_new_cancels_the_pending_reply_of_the_old_puzzle(page, base_url, fake):
     open_loading(page, base_url, fake, paused=True)
     page.wait_for_function("() => puzzleBoard !== null && puzzleStep === 0")
     page.clock.run_for(800)
-    page.click("#btn-puzzle-hint")
+    help_button(page, HINT).click()
     play(page, "click", "e7", "e5")
     assert page.evaluate("puzzleStep") == 2
     page.click("#btn-puzzle-new")
     page.wait_for_function("() => puzzleData.id === 't2' && puzzleStep === 0")
-    expect(page.locator("#btn-puzzle-solution")).to_be_hidden()
+    expect(help_button(page, HINT)).to_be_visible()
     page.clock.run_for(650)  # past the old reply timer (600 ms), short of the setup timer (700 ms)
     assert page.evaluate("puzzleStep") == 0
     page.clock.run_for(150)
     assert page.evaluate("puzzleStep") == 1
     assert page.evaluate("puzzleChess.fen()") == "rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR b KQkq d3 0 1"
+
+
+@pytest.mark.parametrize("themes, note", [
+    (["mate", "mateIn2", "short", "smotheredMate"], "Matto affogato, matto in 2"),
+    (["fork", "master", "pin", "sacrifice", "skewer"], "Forchetta, inchiodatura, sacrificio"),
+    (["endgame", "short"], "Finale, due mosse"),
+    (["fork", "pin", "sacrifice", "swallowstailMate"], "Matto a coda di rondine, forchetta, inchiodatura"),
+    (["fork", "somethingNew"], "Forchetta"),
+    (["somethingNew"], "Difficoltà 1500"),
+], ids=["plain ones left out", "three", "only plain ones", "a mate first", "one unknown", "only unknown"])
+def test_the_themes_shown(page, base_url, fake, themes, note):
+    fake.answers["puzzle"] = {**PUZZLE, "themes": themes}
+    open_loading(page, base_url, fake)
+    page.wait_for_function("() => puzzleStep === 1")
+    play(page, "click", "a7", "a6")
+    expect_note(page, note)
+
+
+def test_every_theme_of_the_database_has_a_name():
+    if not PUZZLE_DB.exists():
+        pytest.skip("engine/puzzles.db is missing")
+    with sqlite3.connect(f"{PUZZLE_DB.as_uri()}?mode=ro", uri=True) as db:
+        themes = {theme for (row,) in db.execute("SELECT DISTINCT themes FROM puzzles") for theme in (row or "").split()}
+    text = (UI / "js" / "i18n.js").read_text(encoding="utf-8")
+    assert {theme for theme in themes if len(re.findall(rf'"theme\.{theme}":', text)) != 2} == set()
+
+
+@pytest.mark.parametrize("page", [DESKTOP], indirect=True, ids=["1440x900"])
+def test_a_decided_puzzle_changes_language(page, base_url, fake):
+    fake.answers.update(puzzle={**PUZZLE, "themes": ["fork", "backRankMate"]}, save_puzzle={"elo": 1190, "change": -10})
+    page.clock.install()
+    page.add_init_script("sessionStorage.review = '{\"puzzles\": true}';")
+    page.goto(f"{base_url}/review.html")
+    page.wait_for_function("() => puzzleStep === 1")
+    play(page, "click", "a7", "a6")
+    expect_note(page, "Matto del corridoio, forchetta")
+    choose_lang(page, "en")
+    expect_status(page, "Not this one")
+    expect_note(page, "Back-rank mate, fork")
+    expect(page.get_by_role("button", name="Show the solution")).to_be_visible()
+    expect(page.get_by_role("button", name="Next puzzle")).to_be_enabled()
+    expect_elo(page, "1190", "−10")
+
+
+def test_the_keyboard_goes_from_one_puzzle_to_the_next(page, base_url, fake):
+    """The focus is never lost, though the button pressed goes off or away."""
+    helper, other = page.locator("#btn-puzzle-help"), page.locator("#btn-puzzle-new")
+    fake.answers.update(puzzle=None, start_puzzles=None, save_puzzle=HOLD)
+    open_loading(page, base_url, fake)
+    page.focus("#puzzle-start button")
+    fake.answers["puzzle"] = PUZZLE
+    page.keyboard.press("Enter")
+    expect(helper).to_be_focused()
+    page.wait_for_function("() => puzzleStep === 1")
+    page.keyboard.press("Enter")
+    page.keyboard.press("Enter")
+    expect_status(page, "La soluzione")
+    expect(other).to_be_disabled()
+    resolve(page, "save_puzzle", {"elo": 1190, "change": -10})
+    expect(other).to_be_focused()
+    page.keyboard.press("Enter")
+    expect(helper).to_be_focused()
+    fake.answers["puzzle"] = HOLD
+    page.wait_for_function("() => puzzleStep === 1")
+    page.keyboard.press("Enter")
+    page.keyboard.press("Enter")
+    resolve(page, "save_puzzle", {"elo": 1190, "change": -10}, index=1)
+    expect(other).to_be_focused()
+    page.keyboard.press("Enter")
+    page.wait_for_timeout(200)  # long enough for the browser to take the focus off
+    reject(page, "puzzle", "error.storage", detail="boom")
+    expect(other).to_be_focused()
+
+
+def test_the_first_puzzle_takes_no_focus(page, base_url, fake):
+    start_puzzle(page, base_url, fake, PUZZLE["fen"], PUZZLE["moves"])
+    assert page.evaluate("document.activeElement === document.body")
+
+
+# The two or three longest of the database together.
+LONGEST = [["capturingDefender", "discoveredAttack", "queensideAttack"], ["attackingF2F7", "blindSwineMate", "kingsideAttack"],
+           ["capturingDefender", "swallowstailMate"]]
+
+
+def whole_note(page):
+    return page.locator("#puzzle-note").evaluate("el => el.scrollHeight <= el.clientHeight + 1")
+
+
+@pytest.mark.parametrize("themes", LONGEST, ids=["1", "2", "3"])
+@pytest.mark.parametrize("lang", ["it", "en"])
+@pytest.mark.parametrize("width", [320, 360, 390, 480])
+def test_the_note_is_never_cut(page, base_url, fake, width, lang, themes):
+    page.set_viewport_size({"width": width, "height": 456 if width == 480 else 700})
+    page.add_init_script(f"""localStorage.setItem("chessreview.lang", "{lang}");""")
+    fake.answers["save_puzzle"] = {"elo": 1160, "change": -40}
+    start_puzzle(page, base_url, fake, PUZZLE["fen"], PUZZLE["moves"], themes=themes)
+    note = page.locator("#puzzle-note")
+    page.click("#btn-puzzle-help")
+    expect_elo(page, "1160", "−40")  # the points take room from the note
+    expect(note).to_contain_text("e7")
+    assert whole_note(page), note.text_content()
+    play(page, "click", "e7", "e5")
+    expect(note).not_to_contain_text("e7")
+    assert whole_note(page), note.text_content()
+    assert len(note.text_content()) > 10
+    assert check(page, scrolls=True) == []
+
+
+def test_the_note_follows_the_width_of_the_window(page, base_url, fake):
+    page.set_viewport_size({"width": 600, "height": 800})
+    start_puzzle(page, base_url, fake, PUZZLE["fen"], PUZZLE["moves"], themes=LONGEST[0])
+    page.click("#btn-puzzle-help")
+    expect_note(page, "Il pezzo in e7 · Eliminazione del difensore, attacco di scoperta, attacco sull'ala di donna")
+    page.set_viewport_size({"width": 320, "height": 800})
+    expect(page.locator("#puzzle-note")).not_to_contain_text("ala di donna")
+    assert whole_note(page)
+    page.set_viewport_size({"width": 600, "height": 800})
+    expect(page.locator("#puzzle-note")).to_contain_text("ala di donna")
+
+
+@pytest.mark.parametrize("size", [(320, 402), (390, 800)], ids=["320x402", "390x800"])
+def test_a_save_that_fails_leaves_the_board_where_it_is(page, base_url, fake, size):
+    page.set_viewport_size({"width": size[0], "height": size[1]})
+    page.add_init_script("""sessionStorage.review = '{"puzzles": true}';""")
+    fake.answers.update(puzzle=PUZZLE, save_puzzle=fail("error.storage", detail="boom"))
+    page.goto(f"{base_url}/review.html")
+    page.wait_for_function("() => puzzleStep === 1")
+    before = page.locator("#puzzle-board").bounding_box()
+    page.click("#btn-puzzle-help")
+    expect_note(page, "Errore puzzle: Errore nell'archivio dell'app: boom")
+    assert page.locator("#puzzle-board").bounding_box() == before
+
+
+def test_a_first_puzzle_that_fails_says_all(page, base_url, fake):
+    page.set_viewport_size({"width": 320, "height": 545})
+    page.add_init_script("""sessionStorage.review = '{"puzzles": true}';""")
+    fake.answers["puzzle"] = fail("error.storage", detail="attempt to write a readonly database: error 8 in the library")
+    page.goto(f"{base_url}/review.html")
+    expect(page.locator("#puzzle-note")).to_contain_text("in the library")
+    assert whole_note(page)
+
+
+@pytest.mark.parametrize("page", [(1440, 900), (1280, 752), (480, 456)], indirect=True, ids=["1440x900", "1280x752", "480x456"])
+def test_the_elo_and_its_name_share_a_line(page, base_url, fake):
+    page.add_init_script("""sessionStorage.review = '{"puzzles": true}';""")
+    fake.answers.update(puzzle=PUZZLE, save_puzzle={"elo": 1160, "change": -40})
+    page.goto(f"{base_url}/review.html")
+    page.wait_for_function("() => puzzleStep === 1")
+    lines = lambda: page.evaluate("""() => ["#puzzle-elo", ".puzzle-elo .muted"].map((at) => {
+        const mark = document.createElement("i");  // empty and inline-block: its bottom is on the baseline
+        mark.style.display = "inline-block";
+        document.querySelector(at).append(mark);
+        const { bottom } = mark.getBoundingClientRect();
+        mark.remove();
+        return bottom;
+    })""")
+    before = lines()
+    assert before[0] == pytest.approx(before[1], abs=1)
+    page.click("#btn-puzzle-help")
+    expect_elo(page, "1160", "−40")
+    assert lines() == before
+
+
+def test_tab_held_goes_past_the_help(page, base_url, fake):
+    start_puzzle(page, base_url, fake, PUZZLE["fen"], PUZZLE["moves"])
+    page.click("#btn-puzzle-help")
+    expect(page.locator("#btn-puzzle-new")).to_be_enabled()
+    page.focus("#btn-puzzle-help")
+    page.keyboard.down("Tab")
+    expect(page.locator("#btn-puzzle-new")).to_be_focused()
+    page.keyboard.up("Tab")
+    page.focus("#btn-puzzle-help")
+    page.evaluate("""() => { window.stopped = !document.activeElement.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Tab", repeat: true, bubbles: true, cancelable: true })); }""")
+    assert not page.evaluate("stopped")
+
+
+def test_enter_held_on_the_solution_does_not_skip_it(page, base_url, fake):
+    start_puzzle(page, base_url, fake, PUZZLE["fen"], PUZZLE["moves"])
+    play(page, "click", "a7", "a6")
+    expect(page.locator("#btn-puzzle-new")).to_be_enabled()
+    page.focus("#btn-puzzle-help")
+    for _ in range(3):
+        page.keyboard.down("Enter")
+    page.wait_for_timeout(200)
+    expect_status(page, "La soluzione")
+    assert len(asked(fake, "puzzle")) == 1

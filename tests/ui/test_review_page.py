@@ -7,6 +7,7 @@ import pytest
 
 from analyzer import GameAnalyzer
 from tests.engine_replay import ScriptedEngine, patch_popen
+from tests.ui import boards
 from tests.ui.conftest import DESKTOP, HOLD, PHONE, SIDEWAYS, CoreError, close_menu, open_engine
 from tests.ui.test_list_page import asked, card
 from tests.ui.test_pages_offline import PUZZLE
@@ -163,8 +164,7 @@ def test_ready_notice_leaves_the_puzzle_alone(page, base_url, fake, dismiss_firs
     # Half-solve the puzzle: the setup move plays itself, the test plays e7-e5 by
     # click-to-move, the reply plays itself.
     page.wait_for_function("() => puzzleStep === 1")
-    page.click('#puzzle-board [data-square="e7"]')
-    page.click('#puzzle-board [data-square="e5"]')
+    boards.tap(page, "e7"), boards.tap(page, "e5")
     page.wait_for_function("() => puzzleStep === 3")
     fen = page.evaluate("puzzleChess.fen()")
     board_box = box(page, "#puzzle-board")
@@ -359,7 +359,7 @@ def test_the_page_stays_on_the_board_from_move_to_move(page, base_url, fake):
 @pytest.mark.parametrize("page", [SIDEWAYS], indirect=True, ids=["844x360"])
 def test_a_whole_board_shows_on_a_phone_held_sideways(page, base_url, fake):
     open_review(page, base_url, fake)
-    page.wait_for_selector("#puzzle-board img")
+    page.wait_for_selector("#puzzle-board piece", state="attached")
     assert page.locator("#puzzle-board").bounding_box()["height"] <= 360
     page.click("#btn-open-review")
     page.click("#btn-start-review")

@@ -101,8 +101,7 @@ async function init() {
     return openFreeBoard();
   }
   if (review.puzzles) {
-    byId("puzzles").append(document.querySelector(".puzzle-card"));
-    document.querySelector(".puzzle-card h6").dataset.i18n = "menu.puzzles";  // applied when the page is ready
+    byId("puzzles").append(byId("puzzle"));
     showScreen("puzzles");
     bindPuzzleControls();
     return loadPuzzle();

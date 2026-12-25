@@ -3,62 +3,141 @@
    - `puzzle` gives one near the player's Elo, `save_puzzle` moves the Elo
    - FEN: position BEFORE the opponent's "setup" move
    - moves[0] = setup (auto-play), then alternating: user, opponent, user...
+   showPuzzle() draws the texts from the variables below, at every step and when the language changes.
    ============================================================= */
 let puzzleBoard = null;
 let puzzleChess = null;
 let puzzleData = null;           // {id, fen, moves: [], rating, themes, elo}
 let puzzleStep = 0;              // index in the moves sequence
-let puzzleSolved = false;        // all the moves are on the board
+let puzzleSolved = false;        // the board takes no more moves
 let puzzleDecided = false;       // won or lost: from here on it is practice
 let puzzleSeconds = 0;           // the player's thinking time before this turn
 let puzzleTurnStart = 0;
 let puzzleTimer = null;          // the pending setup, reply or solution move
+let puzzleView = "";             // "level", "turn", "right", "wrong", "solved", "finished", "solution", "missing"
+let puzzleHint = null;           // the square of the piece to move
+let puzzleElo = null;            // {elo, change}: the change once the puzzle is decided
+let puzzleError = null;
 
-function showPuzzleError(err) {
-  setPuzzleStatus(() => err.key === "error.puzzle_db"
-    ? t("puzzle.db_missing") : t("puzzle.error", { msg: errorText(err) }), "error");
+// The themes that say little: shown when a puzzle has no others.
+const PLAIN_THEMES = new Set(["oneMove", "short", "long", "veryLong", "opening", "middlegame", "endgame", "mate",
+  "pawnEndgame", "knightEndgame", "bishopEndgame", "rookEndgame", "queenEndgame", "queenRookEndgame",
+  "crushing", "advantage", "equality", "master", "masterVsMaster", "superGM"]);
+
+/* At most three names, the mate first, as in "Smothered mate, sacrifice"; a theme without a name is left out. */
+function themeNames(themes, most) {
+  const known = themes.filter((theme) => t(`theme.${theme}`) !== `theme.${theme}`);
+  const telling = known.filter((theme) => !PLAIN_THEMES.has(theme))
+    .sort((a, b) => b.endsWith("Mate") - a.endsWith("Mate"));
+  const names = (telling.length ? telling : known).slice(0, most).map((theme) => t(`theme.${theme}`)).join(", ");
+  return names.charAt(0).toUpperCase() + names.slice(1);
 }
 
-function showPuzzleElo(elo, change) {
-  const el = document.getElementById("puzzle-elo");
-  const sign = change > 0 ? "+" : change < 0 ? "−" : "";
-  say(el, () => t("puzzle.elo", { elo }) + (change === undefined ? "" : ` (${sign}${Math.abs(change)})`));
-  el.className = { "+": "puzzle-status-ok", "−": "puzzle-status-error" }[sign] ?? "";
+function puzzleErrorText(err) {
+  return err.key === "error.puzzle_db" ? t("puzzle.db_missing") : t("puzzle.error", { msg: errorText(err) });
+}
+
+/* The next press of the help button gives the solution: this move had its hint, or a mistake. */
+function solutionNext() { return puzzleHint !== null || puzzleView === "wrong"; }
+
+function showPuzzle() {
+  if (!puzzleView) return;  // the first one is still loading
+  const levels = puzzleView === "level";
+  const card = document.querySelector(".puzzle-card");
+  card.hidden = false;
+  card.classList.toggle("choosing", levels);
+  card.classList.toggle("failed", puzzleError !== null && !puzzleData);
+
+  const solver = puzzleData && (puzzleData.fen.split(" ")[1] === "w" ? "black" : "white");
+  byId("puzzle-title").textContent = t(puzzleView === "turn" ? `puzzle.turn_${solver}` : `puzzle.${puzzleView}`);
+  // Before the note, which is measured: the points take room from it.
+  const { elo, change } = puzzleElo ?? {};
+  document.querySelector(".puzzle-elo").hidden = !puzzleElo;
+  byId("puzzle-elo").textContent = elo ?? "";
+  byId("puzzle-change").textContent = change === undefined ? "" : `${change > 0 ? "+" : change < 0 ? "−" : ""}${Math.abs(change)}`;
+  byId("puzzle-change").className = change > 0 ? "up" : change < 0 ? "down" : "";
+
+  const note = byId("puzzle-note");
+  if (puzzleError) note.textContent = puzzleErrorText(puzzleError);
+  else if (levels || !puzzleData) note.textContent = "";
+  else {
+    let most = 3;
+    do {  // fewer themes where they do not fit
+      note.textContent = [puzzleHint && t("puzzle.hint", { square: puzzleHint }),
+        puzzleDecided && themeNames(puzzleData.themes, most)].filter(Boolean).join(" · ")  // only now: the themes help
+        || t("puzzle.difficulty", puzzleData);
+    } while (note.scrollHeight > note.clientHeight + 1 && most-- > (puzzleHint ? 0 : 1));
+  }
+  note.title = note.textContent;  // the full text, since the CSS cuts an endless error
+
+  // One button, so that the focus stays: the hint, then the solution.
+  const help = byId("btn-puzzle-help");
+  help.innerHTML = solutionNext()
+    ? `<span class="long">${t("puzzle.btn_solution")}</span><span class="short">${t("puzzle.btn_solution_short")}</span>`
+    : `${icon("bulb", 18)}${t("puzzle.btn_hint")}`;
+  help.hidden = puzzleSolved || !puzzleData;
+}
+
+function showPuzzleBoard(animate = true) {
+  const played = puzzleChess.history({ verbose: true }).at(-1);
+  // Even steps belong to the other side (setup, reply).
+  puzzleBoard.show(puzzleChess, {
+    last: played ? [played.from, played.to] : null, canMove: !puzzleSolved && puzzleStep % 2 === 1, animate,
+  });
+  puzzleBoard.mark({ hint: puzzleHint });
+}
+
+/* Gives the focus to a button when the one pressed, now off or away, has lost it. */
+function keepFocus(button) {
+  const { activeElement } = document;  // the browser takes the focus off a little later
+  if (activeElement === document.body || activeElement.disabled || !activeElement.checkVisibility()) button.focus({ preventScroll: true });
 }
 
 async function loadPuzzle() {
-  const newButton = document.getElementById("btn-puzzle-new");
+  const newButton = byId("btn-puzzle-new");
+  const pressed = document.activeElement !== document.body;  // not when the page opens
   newButton.disabled = true;
-  setPuzzleStatus(() => t("puzzle.loading"), "info");
-
+  puzzleError = null;
   try {
     const next = await invoke("puzzle");
-    // no Elo yet: the player chooses the level first
-    document.getElementById("puzzle-start").classList.toggle("d-none", next !== null);
-    document.getElementById("puzzle-play").classList.toggle("d-none", next === null);
-    if (next === null) return setPuzzleStatus(() => "", "info");
+    if (next === null) {  // no Elo yet: the player chooses the level first
+      puzzleView = "level";
+      return showPuzzle();
+    }
+    clearTimeout(puzzleTimer);  // a pending move of the old puzzle would land on the new one
     puzzleData = next;
+    puzzleChess = new Chess(next.fen);
+    puzzleElo = { elo: next.elo };
     puzzleStep = 0;
     puzzleSolved = false;
     puzzleDecided = false;
     puzzleSeconds = 0;
-    showPuzzleElo(next.elo);
-    say(byId("puzzle-rating"), () => t("puzzle.rating", next));
-    document.getElementById("puzzle-themes").textContent = "";
-    document.getElementById("btn-puzzle-solution").classList.add("d-none");
-    setupPuzzleBoard();
+    puzzleHint = null;
+    puzzleView = "turn";
+    showPuzzle();
+    if (pressed) keepFocus(byId("btn-puzzle-help"));
+
+    const orientation = puzzleChess.turn() === "w" ? "black" : "white";  // the solver answers the setup
+    puzzleBoard ??= createBoard(byId("puzzle-board"), { orientation, onMove: playPuzzle });
+    puzzleBoard.setOrientation(orientation);
+    showPuzzleBoard(false);
+    puzzleTimer = setTimeout(playPuzzleMove, 700);
   } catch (err) {
-    showPuzzleError(err);
+    puzzleError = err;
+    puzzleView ||= "missing";
+    showPuzzle();
     newButton.disabled = false;
+    if (pressed) keepFocus(newButton);
   }
 }
 
 async function startPuzzles(event) {
   event.preventDefault();
   try {
-    await invoke("start_puzzles", { elo: Number(document.getElementById("puzzle-level").value) });
+    await invoke("start_puzzles", { elo: Number(byId("puzzle-level").value) });
   } catch (err) {
-    return showPuzzleError(err);
+    puzzleError = err;
+    return showPuzzle();
   }
   loadPuzzle();
 }
@@ -67,7 +146,7 @@ async function startPuzzles(event) {
 async function decidePuzzle() {
   if (puzzleDecided) return;
   puzzleDecided = true;
-  const { id, rating, themes } = puzzleData;
+  const { id, rating } = puzzleData;
   const moves = puzzleData.moves.length / 2;
   const result = {
     rating,
@@ -75,135 +154,66 @@ async function decidePuzzle() {
     moves_right: puzzleSolved ? moves : (puzzleStep - 1) / 2,
     seconds: puzzleSeconds + (performance.now() - puzzleTurnStart) / 1000,
   };
-  document.getElementById("puzzle-themes").textContent = themes.slice(0, 3).join(", ");  // only now: they help
-  document.getElementById("btn-puzzle-solution").classList.toggle("d-none", puzzleSolved);
   try {
-    const { elo, change } = await invoke("save_puzzle", { id, result });
-    showPuzzleElo(elo, change);
+    puzzleElo = await invoke("save_puzzle", { id, result });
   } catch (err) {
-    showPuzzleError(err);
+    puzzleError = err;
   }
-  document.getElementById("btn-puzzle-new").disabled = false;  // the next one is chosen on the new Elo
+  byId("btn-puzzle-new").disabled = false;  // the next one is chosen on the new Elo
+  showPuzzle();
+  if (puzzleView === "solution") keepFocus(byId("btn-puzzle-new"));
 }
 
-function setupPuzzleBoard() {
-  // A pending move of the old puzzle would land on the new one.
-  clearTimeout(puzzleTimer);
-  clickSelection.puzzle = null;  // the new board draws the squares without the selection highlight
-  if (puzzleBoard) { puzzleBoard.destroy(); puzzleBoard = null; }
-  puzzleChess = new Chess(puzzleData.fen);
-
-  // The puzzle's solver is the side opposite to the one that just moved (setup).
-  // Setup is moves[0]; after applying it, side-to-move will be the user.
-  const setupUci = puzzleData.moves[0];
-  const setupMove = { from: setupUci.slice(0, 2), to: setupUci.slice(2, 4), promotion: setupUci[4] };
-
-  // Determine orientation AFTER setup (i.e. who moves next).
-  const tmp = new Chess(puzzleData.fen);
-  tmp.move(setupMove);
-  const userColor = tmp.turn() === "w" ? "white" : "black";
-
-  puzzleBoard = Chessboard("puzzle-board", {
-    position: puzzleData.fen,
-    orientation: userColor,
-    pieceTheme: "vendor/pieces/{piece}.png",
-    showNotation: true,
-    draggable: true,
-    snapbackSpeed: 0,
-    onDragStart: (source, piece) => {
-      if (!puzzleData || puzzleSolved || !puzzleChess) return false;
-      if (piece[0] !== puzzleChess.turn()) return false;
-      clickSelection.puzzle = null;
-      clearClickSelection("puzzle-board");
-    },
-    onDrop: handlePuzzleDrop,
-    onSnapEnd: () => puzzleBoard.position(puzzleChess.fen(), false),
-  });
-  installClickToMove("puzzle", "puzzle-board", () => puzzleChess, () => puzzleBoard, handlePuzzleDrop);
-
-  // Auto-play setup move after a short pause.
-  puzzleTimer = setTimeout(() => {
-    puzzleChess.move(setupMove);
-    puzzleStep = 1;
-    puzzleTurnStart = performance.now();
-    puzzleBoard.position(puzzleChess.fen(), true);
-    setPuzzleStatus(
-      () => t(`puzzle.your_turn_${userColor}`),
-      "info"
-    );
-  }, 700);
-}
-
-function handlePuzzleDrop(source, target) {
-  if (!puzzleData || puzzleSolved) return "snapback";
-  // Even steps belong to the other side (setup, reply): its moves, mates included, never count.
-  if (puzzleStep % 2 === 0) return "snapback";
-  if (source === target) return "snapback";
-
+/* A legal move of the player. */
+function playPuzzle(uci) {
   const expected = puzzleData.moves[puzzleStep];
-  const isExpected = source === expected.slice(0, 2) && target === expected.slice(2, 4);
-  // shortcut: no piece picker; revisit in the Phase 5 redesign
-  const promotion = (isExpected && expected[4]) || "q";
-  const move = puzzleChess.move({ from: source, to: target, promotion });
-  if (move === null) return "snapback";
-
+  puzzleChess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
   const isMate = puzzleChess.in_checkmate();
-  if (!isExpected && !isMate) {
+  if (uci !== expected && !isMate) {
     puzzleChess.undo();
-    setPuzzleStatus(() => t("puzzle.wrong"), "error");
+    puzzleView = "wrong";
     decidePuzzle();
-    return "snapback";
-  }
-
-  puzzleStep++;
-  clearPuzzleHint();
-
-  // Unless it is mate, the opponent replies automatically if there are more moves in the sequence.
-  if (!isMate && puzzleStep < puzzleData.moves.length) {
-    puzzleSeconds += (performance.now() - puzzleTurnStart) / 1000;
-    setPuzzleStatus(() => t("puzzle.correct"), "ok");
-    puzzleTimer = setTimeout(() => {
-      playPuzzleMove();
-      puzzleTurnStart = performance.now();
-      setPuzzleStatus(() => t("puzzle.continue"), "info");
-    }, 600);
   } else {
-    puzzleSolved = true;
-    const key = puzzleDecided ? "puzzle.finished" : "puzzle.solved";
-    setPuzzleStatus(() => t(key), "ok");
-    document.getElementById("btn-puzzle-solution").classList.add("d-none");
-    decidePuzzle();
+    puzzleStep++;
+    puzzleHint = null;
+    // Unless it is mate, the opponent replies automatically if there are more moves in the sequence.
+    if (!isMate && puzzleStep < puzzleData.moves.length) {
+      puzzleSeconds += (performance.now() - puzzleTurnStart) / 1000;
+      puzzleView = "right";
+      puzzleTimer = setTimeout(playPuzzleMove, 600);
+    } else {
+      puzzleSolved = true;
+      puzzleView = puzzleDecided ? "finished" : "solved";
+      decidePuzzle();
+    }
   }
+  showPuzzle();
+  showPuzzleBoard();
 }
 
-/* Plays the next move of the sequence on the board. */
+/* Plays the next move of the sequence on the board: the setup, a reply or a move of the solution. */
 function playPuzzleMove() {
   const uci = puzzleData.moves[puzzleStep];
   puzzleChess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
   puzzleStep++;
-  puzzleBoard.position(puzzleChess.fen(), true);
-}
-
-function clearPuzzleHint() {
-  document.querySelector("#puzzle-board .hint-square")?.classList.remove("hint-square");
+  puzzleTurnStart = performance.now();
+  showPuzzleBoard();
 }
 
 function showPuzzleHint() {
-  if (!puzzleData || puzzleSolved || puzzleStep % 2 === 0) return;  // even: the other side is to move
-  const square = puzzleData.moves[puzzleStep].slice(0, 2);
-  document.querySelector(`#puzzle-board [data-square="${square}"]`).classList.add("hint-square");
-  setPuzzleStatus(() => t("puzzle.hint", { square }), "info");
+  if (puzzleStep % 2 === 0) return;  // the other side is to move
+  puzzleHint = puzzleData.moves[puzzleStep].slice(0, 2);
   decidePuzzle();
+  showPuzzle();
+  puzzleBoard.mark({ hint: puzzleHint });
 }
 
 function showPuzzleSolution() {
-  clearTimeout(puzzleTimer);  // a pending reply: it is the first move played here
-  puzzleSolved = true;        // the board takes no more moves
-  clickSelection.puzzle = null;
-  clearClickSelection("puzzle-board");
-  clearPuzzleHint();
-  document.getElementById("btn-puzzle-solution").classList.add("d-none");
-  setPuzzleStatus(() => t("puzzle.solution"), "info");
+  puzzleSolved = true;
+  puzzleHint = null;
+  puzzleView = "solution";
+  showPuzzle();
+  byId("btn-puzzle-new").focus();  // the button pressed is gone
   const next = () => {
     playPuzzleMove();
     if (puzzleStep < puzzleData.moves.length) puzzleTimer = setTimeout(next, 900);
@@ -211,24 +221,22 @@ function showPuzzleSolution() {
   next();
 }
 
-function setPuzzleStatus(text, kind) {
-  const el = document.getElementById("puzzle-status");
-  say(el, text);
-  el.classList.remove("puzzle-status-ok", "puzzle-status-error", "puzzle-status-info");
-  if (kind === "ok") el.classList.add("puzzle-status-ok");
-  else if (kind === "error") el.classList.add("puzzle-status-error");
-  else el.classList.add("puzzle-status-info");
-}
-
 function bindPuzzleControls() {
-  document.getElementById("puzzle-start").addEventListener("submit", startPuzzles);
-  document.getElementById("btn-puzzle-new").addEventListener("click", loadPuzzle);
-  window.addEventListener("resize", () => {
-    clickSelection.puzzle = null;  // resize() redraws the squares without the selection highlight
-    const hinted = document.querySelector("#puzzle-board .hint-square")?.dataset.square;
-    if (puzzleBoard) puzzleBoard.resize();
-    document.querySelector(`#puzzle-board [data-square="${hinted}"]`)?.classList.add("hint-square");
+  // The waiting screen has an amber button of its own, and one is enough.
+  for (const button of [byId("btn-puzzle-new"), byId("puzzle-start").lastElementChild]) {
+    button.classList.add(review.puzzles ? "amber" : "petrol");
+  }
+  byId("puzzle-start").querySelector(".select").insertAdjacentHTML("beforeend", icon("down", 16));
+  byId("puzzle-start").addEventListener("submit", startPuzzles);
+  byId("btn-puzzle-new").addEventListener("click", loadPuzzle);
+  // The solution wants a press of its own: not the second click of a double one, nor Enter still held. Enter held
+  // must not press the button that gets the focus either.
+  byId("btn-puzzle-help").addEventListener("click", (event) => {
+    if (!solutionNext()) showPuzzleHint();
+    else if (event.detail < 2) showPuzzleSolution();
   });
-  document.getElementById("btn-puzzle-hint").addEventListener("click", showPuzzleHint);
-  document.getElementById("btn-puzzle-solution").addEventListener("click", showPuzzleSolution);
+  const card = document.querySelector(".puzzle-card");
+  card.addEventListener("keydown", (event) => { if (event.repeat && event.key === "Enter") event.preventDefault(); });
+  new ResizeObserver(showPuzzle).observe(card);  // the note keeps the themes that fit
+  document.addEventListener("langchange", showPuzzle);
 }

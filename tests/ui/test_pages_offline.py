@@ -25,10 +25,10 @@ def test_pages_load_offline(page, base_url, fake):
 
     open_review(page, base_url, fake)
     assert page.title() == "Chess Review"
-    page.wait_for_function("""() => {
-        const pieces = [...document.querySelectorAll("#puzzle-board img")];
-        return pieces.length === 32 && pieces.every((img) => img.naturalWidth > 0);
-    }""")
+    page.wait_for_function("() => document.querySelectorAll('#puzzle-board cg-board piece').length === 32")
+    page.wait_for_load_state("networkidle")
+    asked = page.evaluate("performance.getEntriesByType('resource').map((file) => file.name.split('/').pop())")
+    assert {f"{color}{piece}.svg" for color in "wb" for piece in "KQRBNP"} <= set(asked)
     assert page.evaluate("typeof Chart") == "undefined"
     assert page.evaluate("getComputedStyle(document.querySelector('.d-none')).display") == "none"  # Bootstrap
 

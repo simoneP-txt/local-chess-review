@@ -4,6 +4,7 @@ import re
 
 import pytest
 
+from tests.ui import boards
 from tests.ui.conftest import DESKTOP, HOLD, LIMITS, PHONE, choose_lang, choose_theme, go_to, open_credits, open_engine, open_menu
 from tests.ui.layout import SIZES, check
 from tests.ui.test_free_board import ENDGAME, library, open_board, paste
@@ -151,16 +152,15 @@ def test_the_language_changes_during_an_analysis(page, base_url, fake):
     open_review(page, base_url, fake)
     progress(page, step="searching", done=31, total=50)
     page.wait_for_function("() => puzzleStep === 1")
-    play_puzzle = lambda name: page.click(f'#puzzle-board [data-square="{name}"]')
-    play_puzzle("e7"), play_puzzle("e5")
+    boards.tap(page, "e7"), boards.tap(page, "e5")
     page.wait_for_function("() => puzzleStep === 3")
     fen = page.evaluate("puzzleChess.fen()")
     origin = page.evaluate("performance.timeOrigin")
     choose_lang(page, "en")
     expect(shown_state(page)).to_have_text("Analyzing · 62%")
     expect(page.locator("#loading-status")).to_have_text("Stockfish: 31 of 50 positions")
-    expect(page.locator("#puzzle-status")).to_have_text("Continue: find the next move.")
-    expect(page.locator("#puzzle-rating")).to_have_text("Puzzle difficulty: 1500")
+    expect(page.locator("#puzzle-title")).to_have_text("Right, go on")
+    expect(page.locator("#puzzle-note")).to_have_text("Difficulty 1500")
     assert page.evaluate("puzzleChess.fen()") == fen
     progress(page, step="searching", done=40, total=50)
     expect(page.locator("#loading-status")).to_have_text("Stockfish: 40 of 50 positions")
