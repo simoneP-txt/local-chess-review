@@ -1242,6 +1242,56 @@ fn test_cache_only_pool() {
     remove_db(&path);
 }
 
+#[test]
+fn test_a_read_for_the_list_does_not_count_as_a_use() {
+    const QUEEN: &str = "1. d4 d5 2. c4 e6 3. Nc3 Nf6 4. Bg5 *";
+    // how the first game is read, and the game still whole once the limit has dropped a position
+    for (listing, whole) in [(true, "queen"), (false, "scholar")] {
+        let path = temp_db(&format!("listing-{listing}"));
+        let game = |mut pool: Pool, pgn: &str, name: Option<&str>| {
+            analyze_game(
+                pgn,
+                None,
+                None,
+                &Book::load(),
+                &mut pool,
+                &Variant::one_pass(15),
+                &Model::default(),
+                name,
+                &mut |_| {},
+            )
+            .unwrap();
+            assert_eq!(pool.take_cache_error(), None);
+        };
+        let open = || Cache::open(&path, None).unwrap();
+        for (pgn, name) in [(SCHOLAR, "scholar"), (QUEEN, "queen")] {
+            let mut pool = Pool::new(vec![Box::new(scripted_with(cp))]).unwrap();
+            pool.set_cache(Some((open(), "fake".to_string())));
+            game(pool, pgn, Some(name));
+        }
+        let pool = Pool::cache_only(open(), "fake".to_string());
+        let pool = if listing { pool.keep_order() } else { pool };
+        game(pool, SCHOLAR, None);
+
+        // a page per position, so that one more over the limit drops only the oldest ones
+        let big = format!("[\"{}\"]", "x".repeat(3000));
+        let conn = rusqlite::Connection::open(&path).unwrap();
+        conn.execute("UPDATE positions SET infos = ?1", [&big])
+            .unwrap();
+        drop(conn);
+        let limit = open().used_bytes().unwrap();
+        let mut cache = Cache::open(&path, Some(limit)).unwrap();
+        let info = serde_json::from_str::<Vec<Value>>(&big).unwrap();
+        cache.put("one more", &[], &info).unwrap();
+
+        let games = ["scholar".to_string(), "queen".to_string()];
+        let analyzed = cache.analyzed("fake", &games).unwrap();
+        assert_eq!(analyzed.keys().collect::<Vec<_>>(), [whole], "{listing}");
+        drop(cache);
+        remove_db(&path);
+    }
+}
+
 fn moves(text: &str) -> Vec<String> {
     text.split_whitespace().map(String::from).collect()
 }

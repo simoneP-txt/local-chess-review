@@ -133,6 +133,14 @@ pub enum Progress {
         total: usize,
     },
     Classifying,
+    /// A move is classified for good; they come in game order.
+    Ply {
+        move_number: u32,
+        color: &'static str,
+        san: String,
+        classification: &'static str,
+        eval_white_cp: i32,
+    },
     /// The answers cannot be kept: the review will be lost once the page leaves it.
     Unsaved,
 }
@@ -141,6 +149,15 @@ pub enum Progress {
 pub struct SavedReview {
     depth: u32,
     analysis: Analysis,
+}
+
+/// What the list adds to a game once it is shown.
+#[derive(Serialize)]
+pub struct GameDetails {
+    id: i64,
+    /// The full name.
+    opening: Option<String>,
+    accuracy: Option<ByColor<f64>>,
 }
 
 /// The name of a game in the index of the cache.
@@ -200,6 +217,8 @@ pub struct Reviews {
     resources: PathBuf,
     /// The engines, on from the first search; whoever searches holds the lock.
     pool: Mutex<Option<Pool>>,
+    /// Why the last start of the engines failed; None once one works.
+    start_error: Mutex<Option<String>>,
     /// The number of the last analysis, and of the last explore: an older one is cancelled.
     analysis: Arc<AtomicU64>,
     explore: Arc<AtomicU64>,
@@ -212,6 +231,7 @@ impl Reviews {
             cache,
             resources,
             pool: Mutex::new(None),
+            start_error: Mutex::new(None),
             analysis: Arc::default(),
             explore: Arc::default(),
         }
@@ -276,14 +296,41 @@ impl Reviews {
             let exe = self.resources.join("engine").join("stockfish.exe");
             start_pool(n as usize, HASH_MB, || ProcessIo::spawn(&exe))
         };
-        let (new, name) = started.map_err(engine_error)?;
-        let id = format!("{name} hash {HASH_MB}");
-        // saved reviews are read under BUNDLED_ENGINE_ID
-        if id != BUNDLED_ENGINE_ID {
-            return Err(engine_error(format!("{id} is not {BUNDLED_ENGINE_ID}")));
-        }
-        *pool = Some(new);
+        let started = started.and_then(|(new, name)| {
+            let id = format!("{name} hash {HASH_MB}");
+            // saved reviews are read under BUNDLED_ENGINE_ID
+            match id == BUNDLED_ENGINE_ID {
+                true => Ok(new),
+                false => Err(format!("{id} is not {BUNDLED_ENGINE_ID}")),
+            }
+        });
+        *pool = Some(self.keep(started)?);
         Ok(())
+    }
+
+    fn start_error(&self) -> MutexGuard<'_, Option<String>> {
+        self.start_error
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Keeps why a start failed, for `limits`.
+    fn keep(&self, started: Result<Pool, String>) -> Result<Pool, AppError> {
+        *self.start_error() = started.as_ref().err().cloned();
+        started.map_err(engine_error)
+    }
+
+    /// What the engine panel offers and says. No lock on the engines.
+    fn limits(&self) -> Value {
+        let cores = cores();
+        let default = Settings::default_for(cores);
+        json!({
+            "cores": cores,
+            "engines": { "min": 1, "max": cores, "default": default.engines },
+            "depth": { "min": DEPTH_MIN, "max": DEPTH_MAX, "default": default.depth },
+            "version": BUNDLED_ENGINE_ID.split(" hash ").next(),
+            "error": self.start_error().clone().map(engine_error),
+        })
     }
 
     /// Gives the engines the cache and what cancels search `number` of `last`. False: no cache.
@@ -350,18 +397,52 @@ impl Reviews {
                         progress(Progress::Classifying);
                     }
                 }
+                Event::Ply(m) => progress(Progress::Ply {
+                    move_number: m.move_number,
+                    color: m.color,
+                    san: m.san.clone(),
+                    classification: m.classification,
+                    eval_white_cp: m.eval_white_cp,
+                }),
                 Event::CacheOff(_) => progress(Progress::Unsaved),
-                _ => {}
             },
         )
         .map_err(engine_error)
     }
 
-    /// The deepest analysis whose positions are all in the cache. No engine, so no lock on them.
     fn saved_review(&self, id: i64) -> Result<SavedReview, AppError> {
-        let none = || AppError::new("error.no_review", json!({}));
         let stored = stored_game(&open_library(&self.library)?, id)?;
-        let key = game_key(&stored);
+        self.cached_review(&stored, true)
+    }
+
+    /// The games of these ids that are there, in their order. A game that does not read has no
+    /// opening, one without a saved review no accuracy.
+    fn game_details(&self, ids: &[i64]) -> Result<Vec<GameDetails>, AppError> {
+        let library = open_library(&self.library)?;
+        let mut games = Vec::new();
+        for &id in ids {
+            games.extend(library.game(id).map_err(AppError::storage)?);
+        }
+        drop(library);
+        let details = games.iter().map(|stored| GameDetails {
+            id: stored.id,
+            opening: read_game(&stored.game.pgn, &BOOK)
+                .ok()
+                .and_then(|game| game.opening)
+                .map(|(_, name)| name),
+            accuracy: self
+                .cached_review(stored, false)
+                .ok()
+                .map(|review| review.analysis.accuracy),
+        });
+        Ok(details.collect())
+    }
+
+    /// The deepest analysis whose positions are all in the cache. No engine, so no lock on them.
+    /// `used`: what it reads counts as used, so that the size limit drops it later.
+    fn cached_review(&self, stored: &StoredGame, used: bool) -> Result<SavedReview, AppError> {
+        let none = || AppError::new("error.no_review", json!({}));
+        let key = game_key(stored);
         let cache = Cache::open(&self.cache, None).map_err(AppError::storage)?;
         let depths = cache
             .analyzed(BUNDLED_ENGINE_ID, std::slice::from_ref(&key))
@@ -369,12 +450,16 @@ impl Reviews {
         let depth = depths.get(&key).and_then(|d| d.last().copied());
         let depth = depth.ok_or_else(none)?;
         let ratings = stored.analysis_ratings();
+        let mut pool = Pool::cache_only(cache, BUNDLED_ENGINE_ID.to_string());
+        if !used {
+            pool = pool.keep_order();
+        }
         let analysis = analyze_game(
             &stored.game.pgn,
             ratings.white,
             ratings.black,
             &BOOK,
-            &mut Pool::cache_only(cache, BUNDLED_ENGINE_ID.to_string()),
+            &mut pool,
             &Variant::one_pass(depth),
             &Model::default(),
             None,
@@ -465,14 +550,8 @@ pub fn load_openings() {
 }
 
 #[tauri::command]
-pub fn engine_limits() -> Value {
-    let cores = cores();
-    let default = Settings::default_for(cores);
-    json!({
-        "cores": cores,
-        "engines": { "min": 1, "max": cores, "default": default.engines },
-        "depth": { "min": DEPTH_MIN, "max": DEPTH_MAX, "default": default.depth },
-    })
+pub fn engine_limits(reviews: State<'_, Arc<Reviews>>) -> Value {
+    reviews.limits()
 }
 
 #[tauri::command]
@@ -497,6 +576,15 @@ pub async fn saved_review(
 ) -> Result<SavedReview, AppError> {
     let reviews = reviews.inner().clone();
     blocking(move || reviews.saved_review(id)).await
+}
+
+#[tauri::command]
+pub async fn game_details(
+    reviews: State<'_, Arc<Reviews>>,
+    ids: Vec<i64>,
+) -> Result<Vec<GameDetails>, AppError> {
+    let reviews = reviews.inner().clone();
+    blocking(move || reviews.game_details(&ids)).await
 }
 
 #[tauri::command]
@@ -658,6 +746,33 @@ mod tests {
         (searches, gate)
     }
 
+    /// The searches of the 24 positions of `PGN` on one engine, each followed by the move it
+    /// completes; the last search says `Classifying` before its move.
+    fn steps_of(analysis: &Analysis) -> Vec<Progress> {
+        let mut steps = Vec::new();
+        for done in 1..=24 {
+            steps.push(Progress::Searching { done, total: 24 });
+            if done == 24 {
+                steps.push(Progress::Classifying);
+            }
+            if done > 1 {
+                let m = &analysis.moves[done - 2];
+                steps.push(Progress::Ply {
+                    move_number: m.move_number,
+                    color: m.color,
+                    san: m.san.clone(),
+                    classification: m.classification,
+                    eval_white_cp: m.eval_white_cp,
+                });
+            }
+        }
+        steps
+    }
+
+    fn details(reviews: &Reviews, ids: &[i64]) -> Value {
+        serde_json::to_value(reviews.game_details(ids).unwrap()).unwrap()
+    }
+
     fn key<T>(result: Result<T, AppError>) -> String {
         let error = result.err().expect("an error");
         serde_json::to_value(error).unwrap()["key"]
@@ -715,7 +830,10 @@ mod tests {
         let ours = reviews.analyze(reviews.stop(), 1, 10, &|step| {
             steps.lock().unwrap().push(step)
         });
-        let ours = serde_json::to_value(ours.unwrap()).unwrap();
+        let ours = ours.unwrap();
+        let mut expected = vec![Progress::Starting];
+        expected.extend(steps_of(&ours));
+        let ours = serde_json::to_value(ours).unwrap();
 
         let out = reviews.library.with_file_name("out");
         let status = Command::new(env!("CARGO"))
@@ -743,12 +861,127 @@ mod tests {
         let theirs = std::fs::read_to_string(out.join("mini.analysis.json")).unwrap();
         assert_eq!(ours, serde_json::from_str::<Value>(&theirs).unwrap());
 
+        assert_eq!(steps.into_inner().unwrap(), expected);
+    }
+
+    #[test]
+    fn test_each_move_is_reported_once_in_game_order() {
+        let reviews = reviews("plies", Path::new("nowhere"), &[PGN]);
+        drop(gated(&reviews));
+        let steps = Mutex::new(Vec::new());
+        let analysis = reviews.analyze(reviews.stop(), 1, 15, &|step| {
+            steps.lock().unwrap().push(step)
+        });
+        let analysis = analysis.unwrap();
         let steps = steps.into_inner().unwrap();
-        let searching = |done| Progress::Searching { done, total: 24 };
-        let mut expected = vec![Progress::Starting];
-        expected.extend((1..=24).map(searching));
-        expected.push(Progress::Classifying);
-        assert_eq!(steps, expected);
+        assert_eq!(steps, steps_of(&analysis));
+
+        let first = &analysis.moves[0];
+        assert_eq!(
+            serde_json::to_value(&steps[2]).unwrap(),
+            json!({
+                "step": "ply",
+                "move_number": 1,
+                "color": "white",
+                "san": first.san,
+                "classification": first.classification,
+                "eval_white_cp": first.eval_white_cp,
+            })
+        );
+    }
+
+    #[test]
+    fn test_game_details_reads_opening_and_accuracy() {
+        let reviews = reviews("details", Path::new("nowhere"), &[PGN, PGN]);
+        drop(gated(&reviews));
+        reviews.analyze(reviews.stop(), 1, 15, &|_| {}).unwrap();
+        let cached = || std::fs::read(&reviews.cache).unwrap();
+        let before = cached();
+        let found = details(&reviews, &[2, 1]);
+        // reading for the list leaves the cache as it was, so it does not count as a use
+        assert_eq!(cached(), before);
+        let saved = reviews.saved_review(1).unwrap().analysis;
+        assert_ne!(cached(), before, "opening a review counts as a use");
+        let opening = saved.opening.unwrap().name;
+        let accuracy = serde_json::to_value(saved.accuracy).unwrap();
+        assert_eq!(
+            found,
+            json!([
+                // the same moves, so game 2 is in the cache but was never analyzed
+                { "id": 2, "opening": opening, "accuracy": null },
+                { "id": 1, "opening": opening, "accuracy": accuracy },
+            ])
+        );
+    }
+
+    #[test]
+    fn test_game_details_without_an_analysis() {
+        let bad = "[SetUp \"1\"]\n[FEN \"8/8/8/8/8/8/8/8 w - - 0 1\"]\n\n1. e4 *\n";
+        let reviews = reviews("undetailed", Path::new("nowhere"), &[PGN, bad]);
+        let opening = read_game(PGN, &BOOK).unwrap().opening.unwrap().1;
+        let expected = json!([
+            { "id": 1, "opening": opening, "accuracy": null },
+            { "id": 2, "opening": null, "accuracy": null },
+        ]);
+        assert_eq!(details(&reviews, &[1, 2]), expected);
+        std::fs::write(&reviews.cache, [b'x'; 8192]).unwrap();
+        assert_eq!(details(&reviews, &[1, 2]), expected);
+    }
+
+    #[test]
+    fn test_game_details_skips_an_unknown_id() {
+        let reviews = reviews("unknown", Path::new("nowhere"), &[PGN]);
+        let found = details(&reviews, &[7, 1, 8]);
+        assert_eq!(found.as_array().unwrap().len(), 1);
+        assert_eq!(found[0]["id"], 1);
+    }
+
+    #[test]
+    fn test_game_details_works_while_the_engines_search() {
+        let reviews = reviews("searching", Path::new("nowhere"), &[PGN, PGN]);
+        drop(gated(&reviews));
+        reviews.analyze(reviews.stop(), 1, 15, &|_| {}).unwrap();
+        let idle = details(&reviews, &[1, 2]);
+        let (searches, gate) = gated(&reviews);
+        thread::scope(|scope| {
+            // another depth is not in the cache, so this search holds the engines
+            let running = scope.spawn(|| reviews.analyze(reviews.stop(), 2, 16, &|_| {}));
+            searches.recv().unwrap();
+            assert_eq!(details(&reviews, &[1, 2]), idle);
+            drop(gate);
+            // the recorded answers are all at depth 15
+            assert!(running.join().unwrap().is_err());
+        });
+    }
+
+    struct DeadEngine;
+
+    impl Engine for DeadEngine {
+        fn analyse(&mut self, _: &EngineRequest) -> Result<Vec<Line>, String> {
+            Err("gone".to_string())
+        }
+    }
+
+    #[test]
+    fn test_engine_limits_say_why_the_engines_did_not_start() {
+        let mut reviews = reviews("limits", Path::new("nowhere"), &[PGN]);
+        assert_eq!(reviews.limits()["version"], "Stockfish 19");
+        assert_eq!(reviews.limits()["error"], Value::Null);
+        assert!(reviews.analyze(reviews.stop(), 1, 15, &|_| {}).is_err());
+        assert_eq!(reviews.limits()["error"]["key"], "error.engine");
+        // a phone's processor, which no PC can stand in for
+        assert!(reviews.keep(Err(OLD_CPU.to_string())).is_err());
+        assert_eq!(reviews.limits()["error"]["key"], "error.old_cpu");
+
+        let Some(root) = project() else { return };
+        reviews.resources = root;
+        let number = reviews.next_explore();
+        reviews.explore(number, START, &[], NO_RATINGS, 10).unwrap();
+        assert_eq!(reviews.limits()["error"], Value::Null);
+        // an engine that dies while it searches is not a start that failed
+        *reviews.pool.lock().unwrap() = Some(Pool::new(vec![Box::new(DeadEngine)]).unwrap());
+        assert!(reviews.analyze(reviews.stop(), 1, 15, &|_| {}).is_err());
+        assert_eq!(reviews.limits()["error"], Value::Null);
     }
 
     #[test]

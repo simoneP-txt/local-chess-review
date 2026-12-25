@@ -76,6 +76,7 @@ function setProgress(share) {
   document.getElementById("loading-progress-bar").style.width = `${(share * 100).toFixed(1)}%`;
 }
 function showProgress({ step, done, total }) {
+  if (step === "ply") return;  // one a move, nothing to show on this waiting page
   // the counter stays: the sentence shows with the notice, hidden by the CSS until then
   if (step === "unsaved") return document.getElementById("review-unsaved").classList.remove("d-none");
   if (step === "searching") setProgress(done / total);

@@ -28,6 +28,8 @@ pub struct Pool {
     cache: Option<(Cache, String)>,
     cache_error: Option<String>,
     cancel: Option<Box<dyn Fn() -> bool + Send>>,
+    /// What the cache answers counts as used: the size limit drops it later.
+    touch: bool,
 }
 
 /// `n` Stockfish engines, each on the line pair that `open` makes, in a pool, and the name the
@@ -67,6 +69,7 @@ impl Pool {
             cache: None,
             cache_error: None,
             cancel: None,
+            touch: true,
         })
     }
 
@@ -77,7 +80,15 @@ impl Pool {
             cache: Some((cache, engine_id)),
             cache_error: None,
             cancel: None,
+            touch: true,
         }
+    }
+
+    /// Cache answers keep their place in the queue the size limit drops from: reading a game for
+    /// the list is not using it.
+    pub fn keep_order(mut self) -> Pool {
+        self.touch = false;
+        self
     }
 
     /// `cancelled` is asked before each search is handed out. Once it says yes, `search_all`
@@ -152,7 +163,7 @@ impl Pool {
             }
         }
         // Before any new answer pushes old positions out: those of this game go last.
-        if let (Some((cache, _)), Some(keys)) = (&mut self.cache, &keys) {
+        if let (true, Some((cache, _)), Some(keys)) = (self.touch, &mut self.cache, &keys) {
             let found: Vec<String> = keys
                 .iter()
                 .zip(&answers)

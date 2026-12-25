@@ -248,6 +248,8 @@ def test_a_review_that_could_not_be_saved_says_so(page, base_url, fake, lang, te
     open_review(page, base_url, fake)
     progress(page, step="searching", done=1, total=5)
     counter = page.locator("#loading-status").inner_text()
+    progress(page, step="ply", move_number=1, color="white", san="e4", classification="book", eval_white_cp=20)
+    expect(page.locator("#loading-status")).to_have_text(counter)  # a classified move says nothing yet
     progress(page, step="unsaved")
     expect(page.locator("#loading-status")).to_have_text(counter)  # the counter stays
     unsaved = page.locator("#review-unsaved")

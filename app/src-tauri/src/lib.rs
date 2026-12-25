@@ -35,6 +35,7 @@ pub fn run() {
             review::settings,
             review::save_settings,
             review::saved_review,
+            review::game_details,
             review::analyze,
             review::cancel_analysis,
             review::explore,
