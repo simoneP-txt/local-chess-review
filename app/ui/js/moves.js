@@ -563,7 +563,7 @@ byId("btn-why").addEventListener("click", (e) => lend(byId("commands"), byId("wh
 for (const id of ["btn-all", "btn-list"]) {
   byId(id).addEventListener("click", (e) => lend(byId("moves-panel"), byId("list-dialog"), e.currentTarget));
 }
-const sideList = matchMedia("(min-aspect-ratio: 1001/1000) and (min-width: 700px) and (min-height: 520px)");  // C, D and E
+const sideList = matchMedia("(aspect-ratio > 1) and (min-width: 700px) and (min-height: 520px)");  // C, D and E
 for (const query of [sideList, fullBar]) {
   query.addEventListener("change", () => {
     byId("why-dialog").close();

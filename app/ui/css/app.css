@@ -126,11 +126,11 @@ body:has(.screen) { -webkit-tap-highlight-color: transparent; }  /* review.html:
 /* Its height is --bar: every screen can count on it. The windows are the five of the plan, A to E. */
 :root { --bar: 3.5rem; }
 @media (max-aspect-ratio: 1/1) and (max-height: 699px),
-       (min-aspect-ratio: 1001/1000) and (max-width: 699px), (min-aspect-ratio: 1001/1000) and (max-height: 519px) {
+       (aspect-ratio > 1) and (max-width: 699px), (aspect-ratio > 1) and (max-height: 519px) {
   :root { --bar: 2.75rem; }
   .bar-title small { display: none; }
 }
-@media (min-aspect-ratio: 1001/1000) and (min-width: 1400px) and (min-height: 820px) { :root { --bar: 4rem; } .bar.bar { padding-left: 1.75rem; } }
+@media (aspect-ratio > 1) and (min-width: 1400px) and (min-height: 820px) { :root { --bar: 4rem; } .bar.bar { padding-left: 1.75rem; } }
 
 .bar { position: sticky; top: 0; z-index: 100; display: flex; align-items: center; gap: .25rem; height: var(--bar); padding-left: .375rem; overflow: hidden; background: var(--petrol); color: var(--on-petrol); border-bottom: 1.5px solid var(--petrol-line); --ring: var(--on-petrol); user-select: none; }
 .bar :focus-visible, .drawer :focus-visible { outline-offset: -3px; }
@@ -155,7 +155,7 @@ body:has(.screen) { -webkit-tap-highlight-color: transparent; }  /* review.html:
 }
 
 .bar-wide { display: none; }
-@media (min-aspect-ratio: 1001/1000) and (min-width: 700px) and (min-height: 520px) { #btn-bar-flip { display: none; } }
+@media (aspect-ratio > 1) and (min-width: 700px) and (min-height: 520px) { #btn-bar-flip { display: none; } }
 /* On Windows the page scrolls under the bar: a scroll bar beside it would push the X out of the corner of the window. */
 body:has(.window-button) { overflow: hidden; }
 body:has(.window-button) > main { position: relative; height: calc(100dvh - var(--bar)); overflow-y: auto; }
@@ -164,13 +164,13 @@ body:has(.window-button) > main { position: relative; height: calc(100dvh - var(
   .bar:has(.window-button) { gap: 0; }
   .bar:has(.window-button) .bar-icon, .window-button { width: 2.25rem; }
 }
-@media (min-aspect-ratio: 1001/1000) and (min-width: 940px) and (min-height: 660px) {
+@media (aspect-ratio > 1) and (min-width: 940px) and (min-height: 660px) {
   .bar { gap: .5rem; padding-left: 1.25rem; }
   .bar-wide { display: inline-flex; }
   .bar-narrow { display: none; }
   .bar > .logo { margin-right: 1rem; }
 }
-@media (min-aspect-ratio: 1001/1000) and (min-width: 940px) and (max-width: 1099px) and (min-height: 660px) {
+@media (aspect-ratio > 1) and (min-width: 940px) and (max-width: 1099px) and (min-height: 660px) {
   .bar { gap: .125rem; padding-left: .875rem; }
   .bar > .logo { margin-right: .5rem; }
   .bar-link { padding: 0 .75rem; }
@@ -206,7 +206,7 @@ dialog::backdrop { background: rgb(20 38 43 / .55); }
 .sheet-head::before { content: ""; position: absolute; top: .5rem; left: calc(50% - 1.375rem); width: 2.75rem; height: .3125rem; border-radius: 1rem; background: var(--ctrl); }
 .sheet-close { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 3rem; height: 3rem; border-radius: .75rem; }
 .sheet-close:hover { background: var(--s2); }
-@media (min-aspect-ratio: 1001/1000) and (min-width: 940px) and (min-height: 660px) {
+@media (aspect-ratio > 1) and (min-width: 940px) and (min-height: 660px) {
   dialog.sheet::backdrop { background: transparent; }
   .sheet { inset: auto; width: 26.875rem; max-height: calc(100dvh - 1rem); padding: 0 1.375rem 1rem; border-bottom: 1.5px solid var(--card-line); border-radius: 1rem; box-shadow: 0 12px 32px rgb(20 38 43 / .28); }
   .sheet.narrow { width: 22.5rem; }

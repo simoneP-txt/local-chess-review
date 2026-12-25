@@ -1,7 +1,7 @@
 /* What the two pages share: the bar, the drawer, the panels, the state of the engine, theme and language. */
 
 /* The windows with the whole bar (D and E of the design): there a panel drops from the button that opens it. */
-const fullBar = matchMedia("(min-aspect-ratio: 1001/1000) and (min-width: 940px) and (min-height: 660px)");
+const fullBar = matchMedia("(aspect-ratio > 1) and (min-width: 940px) and (min-height: 660px)");
 
 /* The top of a <dialog class="sheet">: the title and its ✕. HTML added after the page is ready needs applyI18nToDom(). */
 const sheetHead = (title) => `<div class="sheet-head">${title}

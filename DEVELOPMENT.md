@@ -303,7 +303,7 @@ that share their globals; each screen has a script of its own.
   | Window | Query | Board screens |
   | --- | --- | --- |
   | A | `(max-aspect-ratio: 1/1)` | one column |
-  | B | `(min-aspect-ratio: 1001/1000)` | board at the left |
+  | B | `(aspect-ratio > 1)` | board at the left |
   | C | B, at least 700 × 520 | also the evaluation bar, the players and the list of moves |
   | D | B, at least 940 × 660 | also the whole bar and the commands in the comment |
   | E | B, at least 1400 × 820 | three columns |
@@ -394,7 +394,7 @@ the answers in `fake.answers[command]`: a value, a function of the arguments tha
 or `HOLD` for an answer the test gives later.
 
 - `layout.py`: `check(page)` lists what is broken at the present size: something cut, covered or out of the window,
-  text under 14 px (12 for coordinates), a target under 48 px (36 in the low and narrow windows). `SIZES` has thirteen
+  text under 14 px (12 for coordinates), a target under 48 px (36 in the low and narrow windows). `SIZES` has fifteen
   windows from 320 × 402 to 1440 × 900, and `test_sizes_*.py` check the screens at them.
 - `test_contrast.py`: the colours of both themes, 4.5:1 for text and 3:1 for the other elements, with the accepted
   exceptions listed.

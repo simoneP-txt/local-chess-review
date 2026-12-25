@@ -132,7 +132,7 @@ dialog .editor-reset { margin-top: .875rem; }
 }
 
 /* ---------- B: wider than tall. The rest is beside the board ---------- */
-@container editor (min-aspect-ratio: 1001/1000) {
+@container editor (aspect-ratio > 1) {
   .editor-page { --tray: 2.25rem; --edge: .25rem; --gap: .625rem; --col: clamp(7.5rem, 34cqw, 23.75rem);
     --raw: min(100cqh - var(--bar) - 2 * var(--gap) - 2 * var(--tray) - 2 * var(--edge), 100cqw - var(--col) - 3 * var(--gap));
     grid-template: "black side" var(--tray) "board side" var(--b) "white side" var(--tray) ". side" 1fr / var(--b) minmax(0, 1fr);
@@ -147,12 +147,12 @@ dialog .editor-reset { margin-top: .875rem; }
   :is(.editor-tools, .editor-foot) .button { min-height: 2.5rem; }
   .editor-foot #btn-explore { min-height: 3rem; }
 }
-@container editor (min-aspect-ratio: 1001/1000) and (max-width: 559px) {
+@container editor (aspect-ratio > 1) and (max-width: 559px) {
   .editor-turn .dot { display: none; }
   .editor-foot #btn-saved { flex: 1 0 100%; }
 }
 /* too low for the trays above and below the board */
-@container editor (min-aspect-ratio: 1001/1000) and (max-height: 429px), (min-aspect-ratio: 23/20) and (max-height: 519px) {
+@container editor (aspect-ratio > 1) and (max-height: 429px), (min-aspect-ratio: 23/20) and (max-height: 519px) {
   .editor-page { --raw: min(100cqh - var(--bar) - 2 * var(--gap), 100cqw - var(--col) - 3 * var(--gap));
     grid-template: "board black" auto "board white" auto "board side" 1fr / var(--b) minmax(0, 1fr); gap: .5rem var(--gap); }
   .tray { grid-auto-flow: row; grid-template-columns: repeat(auto-fill, minmax(max(2.25rem, 100% / 7 - 1px), 1fr)); justify-self: stretch; width: auto; height: auto; }
@@ -162,15 +162,15 @@ dialog .editor-reset { margin-top: .875rem; }
   .editor-side { gap: .375rem; }
   :is(.editor-tools, .editor-foot) .button, .editor-foot #btn-explore { min-height: 2.25rem; }
 }
-@container editor (min-aspect-ratio: 1001/1000) and (max-height: 429px) and (max-width: 699px) { #editor .editor-turn { display: none; } }
-@container editor (min-aspect-ratio: 1001/1000) and (max-height: 379px) and (max-width: 699px) {
+@container editor (aspect-ratio > 1) and (max-height: 429px) and (max-width: 699px) { #editor .editor-turn { display: none; } }
+@container editor (aspect-ratio > 1) and (max-height: 379px) and (max-width: 699px) {
   #editor .editor-reset { display: none; }
   .editor-tools .button, .editor-foot .button { padding: 0; font-size: .875rem; }
   .editor-foot #btn-saved { flex: 1 1 0; }
 }
 
 /* ---------- C: with the saved positions ---------- */
-@container editor (min-aspect-ratio: 1001/1000) and (min-width: 700px) and (min-height: 520px) {
+@container editor (aspect-ratio > 1) and (min-width: 700px) and (min-height: 520px) {
   .editor-page { --tray: 2.75rem; --edge: .5rem; --gap: 1rem; --col: clamp(18.125rem, 35cqw, 27.5rem); }
   .editor-side { gap: .75rem; }
   #editor #editor-saved { order: 2; display: block; flex: 1 1 0; min-height: 0; padding: .875rem; overflow-y: auto; scrollbar-width: thin; }
@@ -181,7 +181,7 @@ dialog .editor-reset { margin-top: .875rem; }
   .small-board { width: 3.5rem; height: 3.5rem; }
 }
 /* ---------- D: with castling and FEN ---------- */
-@container editor (min-aspect-ratio: 1001/1000) and (min-width: 940px) and (min-height: 660px) {
+@container editor (aspect-ratio > 1) and (min-width: 940px) and (min-height: 660px) {
   .editor-setup { display: block; flex: none; padding: .875rem; }
   #editor .editor-page #editor-details { display: block; }
   #editor #btn-details { display: none; }
@@ -193,7 +193,7 @@ dialog .editor-reset { margin-top: .875rem; }
   .editor-reset .button { padding: 0 .75rem; }
 }
 /* ---------- E: three columns ---------- */
-@container editor (min-aspect-ratio: 1001/1000) and (min-width: 1400px) and (min-height: 820px) {
+@container editor (aspect-ratio > 1) and (min-width: 1400px) and (min-height: 820px) {
   .editor-page { --tray: 3rem; --gap: 1.5rem; --lc: clamp(18.75rem, 22cqw, 27.5rem); --rc: clamp(20.625rem, 25cqw, 31.25rem);
     --raw: min(100cqh - var(--bar) - 2 * var(--tray) - 8rem, 100cqw - var(--lc) - var(--rc) - 6 * var(--gap));
     grid-template: ". . . . ." 1.25rem ". left black right ." var(--tray) ". left board right ." var(--b) ". left white right ." var(--tray) ". left . right ." .25rem ". left buttons right ." 3.5rem ". . . . ." 1fr / 1fr var(--lc) var(--b) var(--rc) 1fr;
@@ -222,17 +222,17 @@ dialog .editor-reset { margin-top: .875rem; }
 .free .moves-nav .button { flex: 1 1 0; }
 .free .moves-nav .amber { flex-grow: 3; }
 .free .moves-nav #btn-start { display: inline-flex; }
-@media (min-aspect-ratio: 1001/1000) {
+@media (aspect-ratio > 1) {
   .free .moves-nav { flex-wrap: wrap; }
   .free .moves-nav .amber { order: -1; flex: 1 0 100%; }
 }
-@media (min-aspect-ratio: 1001/1000) and (min-width: 700px) and (min-height: 520px) {
+@media (aspect-ratio > 1) and (min-width: 700px) and (min-height: 520px) {
   .free .moves-nav { flex-wrap: nowrap; }
   .free .moves-nav .amber { order: 0; flex: 3 1 0; }
   #moves #editor-saved { display: block; flex: 1 1 0; min-height: 0; padding: .875rem; overflow-y: auto; scrollbar-width: thin; }
   #moves .small-board { width: 3.5rem; height: 3.5rem; }
 }
-@media (min-aspect-ratio: 1001/1000) and (min-width: 1400px) and (min-height: 820px) {
+@media (aspect-ratio > 1) and (min-width: 1400px) and (min-height: 820px) {
   .free .moves-nav .button:not(.amber) { flex: 0 0 3.5rem; }
   #moves #editor-saved { grid-area: right; padding: 1.375rem; }
   #moves #editor-saved > .heading { margin-bottom: 1.125rem; }
@@ -241,7 +241,7 @@ dialog .editor-reset { margin-top: .875rem; }
 
 /* ---------- the narrowest window of Windows: its three buttons take the place of the one that turns the board ---------- */
 #btn-editor-flip { display: none; }
-@media (min-aspect-ratio: 1001/1000) and (min-width: 700px) and (min-height: 520px) { #btn-editor-flip { display: inline-flex; } }
+@media (aspect-ratio > 1) and (min-width: 700px) and (min-height: 520px) { #btn-editor-flip { display: inline-flex; } }
 @media (max-width: 359px) {
   .bar:has(.window-button):has([data-section=board][aria-current]) #btn-bar-flip { display: none; }
   .bar:has(.window-button) ~ main :is(.editor-side .button, #btn-saved) { padding: 0 .25rem; font-size: .875rem; }

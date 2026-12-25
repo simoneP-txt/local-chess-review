@@ -81,5 +81,5 @@
 #puzzles { height: calc(100dvh - var(--bar)); }
 #puzzles .puzzle { height: 100%; }
 #puzzles:has(.choosing) { padding-top: 1.25rem; }
-@media (min-aspect-ratio: 1001/1000) and (min-width: 940px) and (min-height: 660px) { #puzzles, #puzzles:has(.choosing) { padding: 1.5rem 2rem; } }
-@media (min-aspect-ratio: 1001/1000) and (min-width: 1400px) and (min-height: 820px) { #puzzles, #puzzles:has(.choosing) { padding: 2.75rem 4rem; } }
+@media (aspect-ratio > 1) and (min-width: 940px) and (min-height: 660px) { #puzzles, #puzzles:has(.choosing) { padding: 1.5rem 2rem; } }
+@media (aspect-ratio > 1) and (min-width: 1400px) and (min-height: 820px) { #puzzles, #puzzles:has(.choosing) { padding: 2.75rem 4rem; } }
