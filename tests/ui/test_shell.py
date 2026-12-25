@@ -98,6 +98,8 @@ def test_a_larger_text_lays_the_page_out_narrower(browser, base_url, fake, width
     page = android_page(browser, base_url, fake, width, scale)
     assert page.evaluate("innerWidth") == pytest.approx(expected, abs=1)
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    # a WebView, not this browser, lays out at 980 points a page that has a scale and no width
+    assert page.locator("meta[name=viewport]").get_attribute("content").startswith("width=")
     page.context.close()
 
 

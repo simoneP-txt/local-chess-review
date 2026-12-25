@@ -34,11 +34,12 @@ function applyTheme() {
   window.android?.setTheme(theme);  // for the system bars: Android knows what its own theme is
 }
 
-/* Android's larger text: the whole page is laid out larger, down to 320 points of width. */
+/* Android's larger text: the whole page is laid out larger, down to 320 points of width. `width` is the least width:
+   without it a WebView takes 980 points, whatever the scale. */
 function applyTextSize() {
   const scale = Math.max(1, Math.min(window.android.fontScale(), outerWidth / 320));
   document.querySelector("meta[name=viewport]").content =
-    scale === 1 ? "width=device-width, initial-scale=1" : `initial-scale=${scale.toFixed(3)}`;
+    `width=${scale === 1 ? "device-width" : 320}, initial-scale=${scale.toFixed(3)}`;
 }
 
 darkSystem.addEventListener("change", applyTheme);
