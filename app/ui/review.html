@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="css/summary.css" />
   <link rel="stylesheet" href="css/board.css" />
   <link rel="stylesheet" href="css/puzzle.css" />
+  <link rel="stylesheet" href="css/waiting.css" />
   <script defer src="vendor/jquery.min.js"></script>
   <script defer src="vendor/chess.js"></script>
   <script defer src="vendor/chessboard-1.0.0.min.js"></script>
@@ -21,6 +22,7 @@
   <script defer src="js/board.js"></script>
   <script defer src="js/puzzle.js"></script>
   <script defer src="js/trend.js"></script>
+  <script defer src="js/waiting.js"></script>
   <script defer src="js/summary.js"></script>
   <script defer src="js/moves.js"></script>
   <script defer src="js/editor.js"></script>
@@ -31,34 +33,29 @@
 
   <main>
   <!-- ============================================================
-       WAITING: the progress of the analysis, and a puzzle meanwhile
+       WAITING: the progress of the analysis, and a puzzle meanwhile (js/waiting.js)
        ============================================================ -->
   <section class="screen" id="waiting" hidden>
-  <div id="loading" class="old">
-  <div class="container py-4">
-    <h4 class="text-center mb-3" data-i18n="review.loading_title">Analisi in corso con Stockfish</h4>
-
-    <div class="progress" style="height: 14px;">
-      <div id="loading-progress-bar"
-           class="progress-bar progress-bar-striped bg-primary"
-           role="progressbar" style="width: 0%"></div>
-    </div>
-    <!-- Status row with a reserved height (see style.css), so the puzzle below does
-         not move. Shows the counter, then the "review ready" notice or an error. -->
-    <div id="loading-row" class="loading-row small text-center mt-2" aria-live="polite">
-      <span id="loading-status"></span>
-      <div id="review-ready" class="review-ready d-none">
-        <span class="ready-only" data-i18n="review.ready">Revisione pronta</span>
-        <button id="btn-open-review" class="btn btn-sm btn-success" data-i18n="review.btn_open_review">Apri revisione</button>
-        <button id="btn-dismiss-ready" class="btn btn-sm btn-outline-light ready-only">
-          <span aria-hidden="true">✕</span>
-          <span class="visually-hidden" data-i18n="review.btn_dismiss">Chiudi</span>
-        </button>
-      </div>
-      <div id="review-unsaved" class="text-warning d-none" data-i18n="review.unsaved">La revisione è pronta ma non si è potuta salvare: quando esci, andrà rifatta.</div>
+  <div class="wait-titles">
+    <h1 class="title big cut" id="wait-title"></h1>
+    <p class="muted cut" id="wait-facts"></p>
+  </div>
+  <!-- A band over the puzzle, or a column at its left: css/waiting.css says what each shows. -->
+  <div class="wait-state" id="wait-state" tabindex="-1">
+    <b class="mono" id="wait-number">0%</b>
+    <h2 class="title" id="wait-end"></h2>
+    <div id="wait-meter" role="progressbar" aria-valuenow="0" data-i18n-label="waiting.searching"><i></i></div>
+    <span id="wait-now"></span>
+    <span class="muted" id="wait-count"></span>
+    <p id="wait-note"></p>
+    <ol id="wait-steps"></ol>
+    <details id="wait-last"><summary><span class="grow" data-i18n="waiting.last">Ultima posizione</span></summary><p></p></details>
+    <div class="wait-buttons">
+      <button type="button" class="button" id="btn-leave"></button>
+      <button type="button" class="button amber" id="btn-open-review" disabled></button>
     </div>
   </div>
-  </div>
+  <p class="sr-only" id="wait-status" role="status"></p>
 
   <!-- The card of the puzzle takes the box it is given: css/puzzle.css says how small it may be. -->
   <div class="puzzle" id="puzzle">

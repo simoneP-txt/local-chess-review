@@ -83,10 +83,3 @@
 #puzzles:has(.choosing) { padding-top: 1.25rem; }
 @media (min-aspect-ratio: 1001/1000) and (min-width: 940px) and (min-height: 680px) { #puzzles, #puzzles:has(.choosing) { padding: 1.5rem 2rem; } }
 @media (min-aspect-ratio: 1001/1000) and (min-width: 1400px) and (min-height: 820px) { #puzzles, #puzzles:has(.choosing) { padding: 2.75rem 4rem; } }
-
-/* The waiting screen of today, until it is redone: its state above, dark as it was, the puzzle under it. */
-#waiting { display: flex; flex-direction: column; min-height: calc(100dvh - var(--bar)); }
-#waiting #loading { flex: none; min-height: 0; }
-#waiting .puzzle { flex: 1 0 min(30rem, 100dvh - var(--bar)); }
-#loading.reopening { flex: 1; }
-#loading.reopening + .puzzle { display: none; }

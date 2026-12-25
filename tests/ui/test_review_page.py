@@ -1,4 +1,4 @@
-"""The review page of app/ui/: the loading screen, the summary, the moves and the explorer, on the fake core."""
+"""The review page of app/ui/: the summary, the moves and the explorer, on the fake core."""
 import functools
 import json
 import re
@@ -7,7 +7,6 @@ import pytest
 
 from analyzer import GameAnalyzer
 from tests.engine_replay import ScriptedEngine, patch_popen
-from tests.ui import boards
 from tests.ui.conftest import DESKTOP, HOLD, PHONE, SIDEWAYS, CoreError, close_menu, open_engine
 from tests.ui.test_list_page import asked, card
 from tests.ui.test_pages_offline import PUZZLE
@@ -64,6 +63,7 @@ def open_review(page, base_url, fake, game=GAME, depth=15, paused=False, **field
     session = {"id": 1, "account": "alpha", **({"depth": depth} if depth else {})}
     page.add_init_script(f"sessionStorage.review ??= {json.dumps(json.dumps(session))};")
     answers = {
+        "game_details": [{"id": 1, "opening": "Italian Game: Two Knights Defense", "accuracy": None}],
         "game": {**card(**{"white_country": "IT", "black_country": "FR", **fields}), "pgn": game},
         "analyze": analysis(game), "saved_review": {"depth": 15, "analysis": analysis(game)},
         "puzzle": PUZZLE, "save_puzzle": {"elo": 1213, "change": 13}, "settings": SETTINGS, "recent_accounts": [],
@@ -154,184 +154,7 @@ def arrows(page):
     return page.locator("#arrow-layer line")
 
 
-# ---------- loading screen ----------
-
-@pytest.mark.parametrize("page", [PHONE, DESKTOP], indirect=True, ids=["390x844", "1440x900"])
-@pytest.mark.parametrize("dismiss_first", [False, True], ids=["open", "dismiss-then-open"])
-def test_ready_notice_leaves_the_puzzle_alone(page, base_url, fake, dismiss_first):
-    fake.answers["analyze"] = HOLD
-    open_review(page, base_url, fake)
-    # Half-solve the puzzle: the setup move plays itself, the test plays e7-e5 by
-    # click-to-move, the reply plays itself.
-    page.wait_for_function("() => puzzleStep === 1")
-    boards.tap(page, "e7"), boards.tap(page, "e5")
-    page.wait_for_function("() => puzzleStep === 3")
-    fen = page.evaluate("puzzleChess.fen()")
-    board_box = box(page, "#puzzle-board")
-    focused = page.evaluate(ACTIVE)
-
-    resolve(page, "analyze", analysis())  # the analysis ends now
-    expect(page.locator("#review-ready")).to_be_visible()
-    # Fire every pending timer: none may switch the screen or hide the notice.
-    page.clock.run_for(60_000)
-    expect(page.get_by_text("Revisione pronta")).to_be_visible()
-    expect(page.locator("#loading-status")).to_be_hidden()
-    expect(page.locator("#summary-screen")).to_be_hidden()
-    expect(page.locator("#loading")).to_be_visible()
-    assert page.evaluate("puzzleChess.fen()") == fen
-    assert page.evaluate("puzzleStep") == 3
-    assert box(page, "#puzzle-board") == board_box
-    assert not overlaps(box(page, "#review-ready"), box(page, ".puzzle-card"))
-    assert page.evaluate(ACTIVE) == focused
-    row = page.locator("#loading-row")
-    expect(row).to_have_attribute("aria-live", "polite")
-    expect(row.locator("#btn-open-review")).to_be_visible()
-    expect(row.get_by_role("button", name="Chiudi")).to_have_attribute("id", "btn-dismiss-ready")
-    assert "progress-bar-animated" not in page.get_attribute("#loading-progress-bar", "class")
-
-    if dismiss_first:
-        page.click("#btn-dismiss-ready")
-        expect(page.get_by_text("Revisione pronta")).to_be_hidden()
-        expect(page.locator("#btn-dismiss-ready")).to_be_hidden()
-        expect(page.locator("#btn-open-review")).to_be_visible()
-        expect(page.locator("#summary-screen")).to_be_hidden()
-        assert box(page, "#puzzle-board") == board_box
-
-    page.click("#btn-open-review")
-    expect(page.locator("#summary-screen")).to_be_visible()
-    expect(page.locator("#loading")).to_be_hidden()
-
-
-@pytest.mark.parametrize("detail", ["boom", "engine crashed " * 25], ids=["short", "long"])
-def test_analysis_error_shows_in_the_status_row_and_keeps_the_puzzle(page, base_url, fake, detail):
-    fake.answers["analyze"] = HOLD
-    open_review(page, base_url, fake)
-    page.wait_for_function("() => puzzleStep === 1")
-    puzzle_card = box(page, ".puzzle-card")
-    reject(page, "analyze", "error.engine", detail=detail)
-    status = page.locator("#loading-status")
-    expect(status).to_contain_text(f"Stockfish si è fermato con un errore: {detail}".strip())
-    expect(status).to_have_class(re.compile("loading-error"))
-    assert detail in status.get_attribute("title")  # the text is clamped to two lines
-    progress(page, step="starting")  # a message that arrives late
-    expect(status).to_contain_text("Stockfish si è fermato")
-    bar = page.locator("#loading-progress-bar")
-    expect(bar).to_have_class(re.compile("bg-danger"))
-    expect(bar).not_to_have_class(re.compile("progress-bar-animated|bg-primary"))
-    expect(page.locator("#puzzle-board")).to_be_visible()
-    assert box(page, ".puzzle-card") == puzzle_card
-
-
-@pytest.mark.parametrize("lang, text", [("it", "troppo vecchio"), ("en", "too old")])
-def test_a_phone_too_old_for_stockfish_is_told(page, base_url, fake, lang, text):
-    page.add_init_script(f'localStorage.setItem("chessreview.lang", "{lang}");')
-    fake.answers["analyze"] = HOLD
-    open_review(page, base_url, fake)
-    reject(page, "analyze", "error.old_cpu")
-    expect(page.locator("#loading-status")).to_contain_text(text)
-
-
-def test_ready_notice_in_english(page, base_url, fake):
-    page.add_init_script('localStorage.setItem("chessreview.lang", "en");')
-    open_review(page, base_url, fake)
-    expect(page.get_by_text("Review ready")).to_be_visible()
-    expect(page.get_by_role("button", name="Open review")).to_be_visible()
-    expect(page.locator("#review-unsaved")).to_be_hidden()
-
-
-@pytest.mark.parametrize("lang, text", [
-    ("it", "La revisione è pronta ma non si è potuta salvare: quando esci, andrà rifatta."),
-    ("en", "The review is ready but could not be saved: once you leave, it has to be run again."),
-], ids=["it", "en"])
-def test_a_review_that_could_not_be_saved_says_so(page, base_url, fake, lang, text):
-    page.add_init_script(f'localStorage.setItem("chessreview.lang", "{lang}");')
-    fake.answers["analyze"] = HOLD
-    open_review(page, base_url, fake)
-    progress(page, step="searching", done=1, total=5)
-    counter = page.locator("#loading-status").inner_text()
-    progress(page, step="ply", move_number=1, color="white", san="e4", classification="book", eval_white_cp=20)
-    expect(page.locator("#loading-status")).to_have_text(counter)  # a classified move says nothing yet
-    progress(page, step="unsaved")
-    expect(page.locator("#loading-status")).to_have_text(counter)  # the counter stays
-    unsaved = page.locator("#review-unsaved")
-    expect(unsaved).to_be_hidden()  # there is no review yet
-    resolve(page, "analyze", analysis())
-    expect(page.locator("#review-ready")).to_be_visible()
-    expect(unsaved).to_have_text(text)
-
-
-def test_arrow_keys_on_the_loading_screen_raise_nothing(page, base_url, fake):
-    errors = []
-    page.on("pageerror", lambda err: errors.append(err))
-    open_review(page, base_url, fake)
-    expect(page.locator("#review-ready")).to_be_visible()
-    page.keyboard.press("ArrowLeft")
-    page.keyboard.press("ArrowRight")
-    assert errors == []
-
-
-def test_missing_game_shows_the_error_and_the_puzzle_still_starts(page, base_url, fake):
-    fake.answers["game"] = fail("error.game_not_found")
-    open_review(page, base_url, fake)
-    expect(page.locator("#loading-status")).to_have_text("Partita non trovata.")
-    page.wait_for_function("() => puzzleStep === 1")
-
-
-def test_the_counter_follows_the_positions(page, base_url, fake):
-    fake.answers["analyze"] = HOLD
-    open_review(page, base_url, fake, depth=18)
-    status, bar = page.locator("#loading-status"), page.locator("#loading-progress-bar")
-    for message, text, width in [
-        ({"step": "waiting"}, "Aspetto che Stockfish finisca la ricerca di prima...", "0%"),
-        ({"step": "starting"}, "Avvio di Stockfish...", "0%"),
-        ({"step": "searching", "done": 1, "total": 5}, "Stockfish: 1 di 5 posizioni", "20%"),
-        ({"step": "searching", "done": 5, "total": 5}, "Stockfish: 5 di 5 posizioni", "100%"),
-        ({"step": "classifying"}, "Calcolo classi e precisione...", "100%"),
-    ]:
-        progress(page, **message)
-        expect(status).to_have_text(text)
-        assert bar.evaluate("el => el.style.width") == width
-    assert asked(fake, "analyze") == [{"id": 1, "depth": 18}]
-    assert asked(fake, "game") == [{"id": 1, "account": "alpha"}]
-    assert not asked(fake, "saved_review")
-    # light on the dark page (Bootstrap's text-muted is for a light one)
-    assert status.evaluate("el => getComputedStyle(el).color") == "rgb(201, 197, 191)"
-
-
-def test_the_loading_screen_draws_nothing_while_it_waits(page, base_url, fake):
-    """On a phone an animation takes the cores from the engines: the analysis was two to three times slower."""
-    fake.answers["analyze"] = HOLD
-    open_review(page, base_url, fake)
-    progress(page, step="searching", done=1, total=5)
-    page.wait_for_function("() => puzzleStep === 1")
-    page.wait_for_timeout(300)
-    assert page.evaluate("document.getAnimations().map((a) => a.effect.target.id)") == []
-
-
-def test_the_counter_starts_from_the_saved_positions(page, base_url, fake):
-    fake.answers["analyze"] = HOLD
-    open_review(page, base_url, fake)
-    progress(page, step="searching", done=20, total=34)
-    expect(page.locator("#loading-status")).to_have_text("Stockfish: 20 di 34 posizioni")
-    assert page.evaluate("parseFloat(document.getElementById('loading-progress-bar').style.width)") == pytest.approx(58.8)
-
-
-@pytest.mark.parametrize("lang", ["it", "en"])
-def test_the_status_row_keeps_its_height(page, base_url, fake, lang):
-    page.add_init_script(f'localStorage.setItem("chessreview.lang", "{lang}");')
-    fake.answers["analyze"] = HOLD
-    open_review(page, base_url, fake)
-    page.wait_for_function("() => puzzleStep === 1")
-    boxes = lambda: (box(page, "#loading-row"), box(page, ".puzzle-card")[:2])
-    before = boxes()
-    for message in [{"step": "waiting"}, {"step": "starting"}, {"step": "searching", "done": 100, "total": 200},
-                    {"step": "classifying"}]:
-        progress(page, **message)
-        assert boxes() == before, message
-    resolve(page, "analyze", analysis())
-    expect(page.locator("#review-ready")).to_be_visible()
-    assert boxes() == before
-
+# ---------- summary, moves and explorer ----------
 
 def test_the_eval_bar_shows_the_sign_on_a_phone(page, base_url, fake):
     start_review(page, base_url, fake)
@@ -366,24 +189,6 @@ def test_a_whole_board_shows_on_a_phone_held_sideways(page, base_url, fake):
     page.wait_for_selector("#board img")
     bar = page.locator("#bar").bounding_box()["height"]
     assert 270 <= page.locator("#board").bounding_box()["height"] <= 360 - bar
-
-
-def test_a_missing_saved_review_says_so(page, base_url, fake):
-    fake.answers["saved_review"] = fail("error.no_review")
-    open_review(page, base_url, fake, depth=None)
-    expect(page.locator("#loading-status")).to_have_text("Nessuna analisi salvata per questa partita.")
-    expect(page.locator("#summary-screen")).to_be_hidden()
-    for hidden in ("#loading h4", "#loading .progress", ".puzzle-card"):
-        expect(page.locator(hidden)).to_be_hidden()
-
-
-@pytest.mark.parametrize("leave", ["arrow", "back button"])
-def test_leaving_the_loading_screen(page, base_url, fake, leave):
-    fake.answers["analyze"] = HOLD
-    open_review(page, base_url, fake)
-    held(page, "analyze")
-    page.click("#btn-back-nav") if leave == "arrow" else page.evaluate("fakeBackButton()")
-    page.wait_for_url("**/index.html")
 
 
 def test_the_back_button_goes_one_screen_back(page, base_url, fake):

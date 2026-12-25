@@ -102,3 +102,12 @@ function sanHtml(san) {
   return escapeHtml(san).replace(/[KQRBN]/g, (piece) =>
     `<span aria-hidden="true">${FIGURINES[piece]}</span><span class="sr-only">${t(`san.${piece}`)} </span>`);
 }
+
+/* "+2,6", "M5" for a mate in five, "1-0" when it is on the board. Points from White's side, as the core writes them. */
+function evalText({ cp, mated }) {
+  if (Math.abs(cp) >= 9000) return mated ? (cp > 0 ? "1-0" : "0-1") : `${cp < 0 ? "−" : ""}M${mateMoves(cp)}`;
+  const tenths = Math.round(Math.abs(cp) / 10);
+  return `${!tenths ? "" : cp > 0 ? "+" : "−"}${formatNumber(tenths / 10, tenths < 100 ? 1 : 0)}`;
+}
+
+function mateMoves(cp) { return (10000 - Math.abs(cp)) / 10 + 1; }

@@ -43,29 +43,6 @@ function renderTacticalComment({ key, params }) {
 }
 
 /* =============================================================
-   PROGRESS of the analysis, as `analyze` reports it on its channel
-   ============================================================= */
-function setProgress(share) {
-  document.getElementById("loading-progress-bar").style.width = `${(share * 100).toFixed(1)}%`;
-}
-function showProgress({ step, done, total }) {
-  if (step === "ply") return;  // one a move, nothing to show on this waiting page
-  // the counter stays: the sentence shows with the notice, hidden by the CSS until then
-  if (step === "unsaved") return document.getElementById("review-unsaved").classList.remove("d-none");
-  if (analyzing === null) return;  // late: the answer of `analyze` comes by another way
-  if (step === "searching") {
-    setProgress(done / total);
-    setAnalysis(Math.floor(100 * done / total));
-  }
-  setLoadingStatus(() => t(step === "searching" ? "review.counter" : `review.${step}`, { done, total }));
-}
-function setLoadingStatus(text) {
-  const el = document.getElementById("loading-status");
-  say(el, text);
-  el.title = el.textContent;  // the full text, since the CSS clamps it to two lines
-}
-
-/* =============================================================
    SCREENS: one <section class="screen"> at a time
    ============================================================= */
 function showScreen(id) {
@@ -81,7 +58,7 @@ function showBar() {
   const bar = { section: "games", back: goBack, arrow: true };
   if (id === "waiting") {
     const names = meta && { white: playerName(meta, "white"), black: playerName(meta, "black") };
-    return setBar({ ...bar, title: t(!review.depth ? "summary.bar" : analysis ? "waiting.bar_done" : "waiting.bar"), subtitle: names && t("game.versus", names) });
+    return setBar({ ...bar, title: waitTitle(), subtitle: names && t("game.versus", names) });
   }
   const opponent = playerName(meta, meta.user_color === "white" ? "black" : "white");
   // the summary has the names in its title
@@ -107,53 +84,17 @@ async function init() {
     return loadPuzzle();
   }
   showScreen("waiting");
-  if (review.depth) {
-    // The puzzle starts first, so it stays playable if the game or the analysis fails.
-    bindPuzzleControls();
-    loadPuzzle();   // not awaited: runs in parallel with the analysis
-    setAnalysis(0);
-  } else {
-    document.getElementById("loading").classList.add("reopening");
-  }
-  const onProgress = new window.__TAURI__.core.Channel();
-  onProgress.onmessage = showProgress;
+  if (review.depth) return startWaiting();
   try {
     meta = await invoke("game", { id: review.id, account: review.account });
     orientation = meta.user_color;
     showBar();
-
-    if (!review.depth) {
-      ({ analysis, depth } = await invoke("saved_review", { id: review.id }));
-      showSummary();
-      return;
-    }
-    analysis = await invoke("analyze", { id: review.id, depth: review.depth, onProgress });
-    depth = review.depth;
-    setProgress(1);
-    showBar();
-    // No screen change: the user may be in the middle of a puzzle. The notice
-    // stays until they open the review or dismiss it.
-    document.getElementById("loading-status").classList.add("d-none");
-    document.getElementById("review-ready").classList.remove("d-none");
+    ({ analysis, depth } = await invoke("saved_review", { id: review.id }));
+    showSummary();
   } catch (err) {
-    onProgress.onmessage = () => {};  // a late message must not replace the error
-    setProgress(1);
-    const bar = document.getElementById("loading-progress-bar");
-    bar.classList.replace("bg-primary", "bg-danger");
-    setLoadingStatus(() => errorText(err));
-    document.getElementById("loading-status").classList.add("loading-error");
-  }
-  if (review.depth) {
-    setAnalysis(null);
-    refreshEngine();
+    failWaiting(err);
   }
 }
-
-document.getElementById("btn-open-review").addEventListener("click", showSummary);
-
-document.getElementById("btn-dismiss-ready").addEventListener("click", () => {
-  document.getElementById("review-ready").classList.add("dismissed");
-});
 
 /* The arrow and Android's back button: from the moves to the summary (on the free board, to the
    composition), else to the list. An analysis still running is cancelled by the page that opens. */

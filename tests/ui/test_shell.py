@@ -158,14 +158,16 @@ def test_the_language_changes_during_an_analysis(page, base_url, fake):
     origin = page.evaluate("performance.timeOrigin")
     choose_lang(page, "en")
     expect(shown_state(page)).to_have_text("Analyzing · 62%")
-    expect(page.locator("#loading-status")).to_have_text("Stockfish: 31 of 50 positions")
+    expect(page.locator("#wait-count")).to_have_text("position 31 of 50")
+    expect(page.locator("#wait-steps")).to_contain_text("Analyzing positions")
+    expect(page.locator("#wait-facts")).to_have_text("December 24, 2026 · 10 min · Italian Game")
     expect(page.locator("#puzzle-title")).to_have_text("Right, go on")
     expect(page.locator("#puzzle-note")).to_have_text("Difficulty 1500")
     assert page.evaluate("puzzleChess.fen()") == fen
     progress(page, step="searching", done=40, total=50)
-    expect(page.locator("#loading-status")).to_have_text("Stockfish: 40 of 50 positions")
+    expect(page.locator("#wait-count")).to_have_text("position 40 of 50")
     resolve(page, "analyze", analysis())
-    expect(page.locator("#review-ready")).to_contain_text("Review ready")
+    expect(page.locator("#wait-end")).to_have_text("Analysis done", use_inner_text=True)
     assert page.evaluate("performance.timeOrigin") == origin
     assert len(asked(fake, "analyze")) == 1 and not asked(fake, "cancel_analysis")
 
@@ -425,7 +427,7 @@ def test_a_failed_analysis_frees_the_panel(page, base_url, fake):
     fake.answers["analyze"] = fail("error.engine", detail="boom")
     fake.answers["engine_limits"] = DOWN
     open_review(page, base_url, fake)
-    expect(page.locator("#loading-status")).to_contain_text("boom")
+    expect(page.locator("#wait-note")).to_contain_text("boom")
     expect(shown_state(page)).to_have_text("Non parte")
     open_engine(page)
     page.wait_for_selector("#engine-depth:enabled")

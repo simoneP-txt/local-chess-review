@@ -78,7 +78,7 @@ def choose_again(page):
 def test_a_saved_review_opens_on_the_summary(page, base_url, fake):
     open_review(page, base_url, fake, depth=None)
     expect(page.locator("#summary-screen")).to_be_visible()
-    expect(page.locator("#loading")).to_be_hidden()
+    expect(page.locator("#waiting")).to_be_hidden()
     expect(page.locator("#summary-white-name")).to_have_text("alpha")
     expect(page.locator("#summary-white-meta")).to_contain_text("1510")
     expect(page.locator("#bar-title")).to_have_text("Riepilogo")

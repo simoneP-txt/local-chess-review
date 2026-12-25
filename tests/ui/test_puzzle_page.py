@@ -1,4 +1,4 @@
-"""The puzzle card of app/ui/, on the loading screen and alone: the rules, the Elo and the first level, on the fake core."""
+"""The puzzle card of app/ui/, on the waiting screen and alone: the rules, the Elo and the first level, on the fake core."""
 import re
 import sqlite3
 
@@ -24,15 +24,15 @@ TWO_MATES_FEN = "7k/6pp/8/3n4/8/8/1R6/R5K1 b - - 0 1"  # after d5-c3, a1-a8 and 
 both_inputs = pytest.mark.parametrize("how", ["click", "drag"])
 
 
-def open_loading(page, base_url, fake, **options):
-    """The loading screen, its analysis never done."""
+def open_waiting(page, base_url, fake, **options):
+    """The waiting screen, its analysis never done."""
     fake.answers["analyze"] = HOLD
     open_review(page, base_url, fake, **options)
 
 
 def start_puzzle(page, base_url, fake, fen, moves, ready="puzzleStep === 1", themes=("opening",), **options):
     fake.answers["puzzle"] = {**PUZZLE, "fen": fen, "moves": moves, "themes": list(themes)}
-    open_loading(page, base_url, fake, **options)
+    open_waiting(page, base_url, fake, **options)
     page.wait_for_function(f"() => {ready}")
 
 
@@ -87,7 +87,7 @@ def test_the_first_time_the_player_chooses_the_level(page, base_url, fake, lang,
     page.add_init_script(f'localStorage.setItem("chessreview.lang", "{lang}");')
     fake.answers["puzzle"] = lambda args: {**PUZZLE, "elo": 800} if asked(fake, "start_puzzles") else None
     fake.answers["start_puzzles"] = None
-    open_loading(page, base_url, fake)
+    open_waiting(page, base_url, fake)
     expect(page.locator("#puzzle-start")).to_be_visible()
     expect(page.locator("#puzzle-board")).to_be_hidden()
     expect_status(page, "Da che livello parti?" if lang == "it" else "What level do you start from?")
@@ -106,7 +106,7 @@ def test_the_first_time_the_player_chooses_the_level(page, base_url, fake, lang,
 def test_a_level_that_is_not_saved_can_be_chosen_again(page, base_url, fake):
     fake.answers["puzzle"] = None
     fake.answers["start_puzzles"] = fail("error.storage", detail="boom")
-    open_loading(page, base_url, fake)
+    open_waiting(page, base_url, fake)
     page.click("#puzzle-start button")
     expect_note(page, "Errore puzzle: Errore nell'archivio dell'app: boom")
     expect(page.locator("#puzzle-start button")).to_be_enabled()
@@ -292,8 +292,7 @@ def test_puzzles_open_from_the_list_without_an_analysis(page, base_url, fake):
     page.wait_for_function("() => puzzleStep === 1")
     expect(page.locator("#bar-title")).to_have_text("Puzzle")
     expect(page.locator("#btn-puzzle-new")).to_have_class(re.compile("amber"))
-    expect(page.locator("#loading-progress-bar")).to_be_hidden()
-    expect(page.locator("#loading h4")).to_be_hidden()
+    expect(page.locator("#wait-state")).to_be_hidden()
     assert asked(fake, "game") == [] and asked(fake, "analyze") == []
     assert asked(fake, "cancel_analysis") == [{}, {}]  # by the list and by this page
     go_to(page, "games")
@@ -306,7 +305,7 @@ def test_puzzles_open_from_the_list_without_an_analysis(page, base_url, fake):
 ], ids=["no database", "other"])
 def test_a_puzzle_that_does_not_load_says_why(page, base_url, fake, error, text):
     fake.answers["puzzle"] = fail(error[0], **error[1])
-    open_loading(page, base_url, fake)
+    open_waiting(page, base_url, fake)
     expect_status(page, "Nessun puzzle")
     expect(page.locator(".puzzle-elo")).to_be_hidden()
     expect_note(page, text)
@@ -404,7 +403,7 @@ def test_the_opponent_cannot_play_its_own_reply(page, base_url, fake):
 def test_new_drops_the_puzzle_selection(page, base_url, fake):
     puzzles = iter([PUZZLE, {**PUZZLE, "id": "t2"}])  # same moves: e7-e5 solves the new one too
     fake.answers["puzzle"] = lambda args: next(puzzles)
-    open_loading(page, base_url, fake)
+    open_waiting(page, base_url, fake)
     page.wait_for_function("() => puzzleStep === 1")
     help_button(page, HINT).click()
     boards.tap(page, "e7")
@@ -420,7 +419,7 @@ def test_new_drops_the_puzzle_selection(page, base_url, fake):
 def test_new_cancels_the_pending_reply_of_the_old_puzzle(page, base_url, fake):
     puzzles = iter([PUZZLE, {**PUZZLE, "id": "t2", "moves": ["d2d4", "d7d5"]}])
     fake.answers["puzzle"] = lambda args: next(puzzles)
-    open_loading(page, base_url, fake, paused=True)
+    open_waiting(page, base_url, fake, paused=True)
     page.wait_for_function("() => puzzleBoard !== null && puzzleStep === 0")
     page.clock.run_for(800)
     help_button(page, HINT).click()
@@ -446,7 +445,7 @@ def test_new_cancels_the_pending_reply_of_the_old_puzzle(page, base_url, fake):
 ], ids=["plain ones left out", "three", "only plain ones", "a mate first", "one unknown", "only unknown"])
 def test_the_themes_shown(page, base_url, fake, themes, note):
     fake.answers["puzzle"] = {**PUZZLE, "themes": themes}
-    open_loading(page, base_url, fake)
+    open_waiting(page, base_url, fake)
     page.wait_for_function("() => puzzleStep === 1")
     play(page, "click", "a7", "a6")
     expect_note(page, note)
@@ -482,7 +481,7 @@ def test_the_keyboard_goes_from_one_puzzle_to_the_next(page, base_url, fake):
     """The focus is never lost, though the button pressed goes off or away."""
     helper, other = page.locator("#btn-puzzle-help"), page.locator("#btn-puzzle-new")
     fake.answers.update(puzzle=None, start_puzzles=None, save_puzzle=HOLD)
-    open_loading(page, base_url, fake)
+    open_waiting(page, base_url, fake)
     page.focus("#puzzle-start button")
     fake.answers["puzzle"] = PUZZLE
     page.keyboard.press("Enter")

@@ -10,10 +10,10 @@ PUZZLE = {"id": "t1", "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq
 
 
 def open_review(page, base_url, fake):
-    """The loading screen, its analysis never done."""
+    """The waiting screen, its analysis never done."""
     page.add_init_script("""sessionStorage.review = '{"id": 1, "account": "alpha", "depth": 15}';""")
     fake.answers.update(game={"white": "alpha", "black": "beta", "user_color": "white", "ended_at": 0},
-                        analyze=HOLD, puzzle=PUZZLE, settings={"explore_depth": 15})
+                        analyze=HOLD, game_details=[], puzzle=PUZZLE, settings={"explore_depth": 15})
     page.goto(f"{base_url}/review.html")
 
 
@@ -37,7 +37,7 @@ def test_broken_avatars_leave_the_initial(page, base_url, fake):
     open_review(page, base_url, fake)
     page.evaluate("""url => {
         meta = { white: "alpha", white_avatar: url };
-        document.getElementById("loading").innerHTML = playerCardHtml("white");
+        document.getElementById("waiting").innerHTML = playerCardHtml("white");
     }""", f"{AVATARS}a.png")
     page.wait_for_selector(".player-avatar.no-image")
     assert page.locator(".player-avatar img").count() == 0
