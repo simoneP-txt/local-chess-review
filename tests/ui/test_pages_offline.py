@@ -3,7 +3,7 @@ import hashlib
 import re
 from xml.etree import ElementTree
 
-from tests.ui.conftest import AVATARS, HOLD, UI
+from tests.ui.conftest import AVATARS, HOLD, UI, PageServer
 
 PUZZLE = {"id": "t1", "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
           "moves": ["e2e4", "e7e5", "g1f3", "b8c6"], "rating": 1500, "themes": ["opening"], "elo": 1200}
@@ -21,7 +21,6 @@ def test_pages_load_offline(page, base_url, fake):
     page.goto(f"{base_url}/index.html")
     assert page.title() == "Chess Review"
     assert page.inner_text("#bar-title") == "Chess Review"
-    assert page.evaluate("getComputedStyle(document.querySelector('.card')).display") == "flex"  # Bootstrap
     page.wait_for_function("() => document.fonts.check('16px Fraunces') && document.fonts.check('16px \"Instrument Sans\"')")
 
     open_review(page, base_url, fake)
@@ -31,6 +30,7 @@ def test_pages_load_offline(page, base_url, fake):
         return pieces.length === 32 && pieces.every((img) => img.naturalWidth > 0);
     }""")
     assert page.evaluate("typeof Chart") == "undefined"
+    assert page.evaluate("getComputedStyle(document.querySelector('.d-none')).display") == "none"  # Bootstrap
 
 
 def test_broken_avatars_leave_the_initial(page, base_url, fake):
@@ -71,3 +71,15 @@ def test_no_remote_url_in_the_pages():
             if path.suffix in {".html", ".js", ".css"} and "vendor" not in path.parts
             for url in re.findall(r"""(?:https?:)?//[\w.-]+\.[a-z]{2,}[^\s"'<>)]*""", path.read_text(encoding="utf-8"))}
     assert {url for _, url in urls} <= {"http://www.w3.org/2000/svg"}, urls
+
+
+def test_the_server_is_silent_about_aborted_downloads_only(base_url, capfd):
+    server = PageServer(("127.0.0.1", 0), None)
+    for error in (ConnectionAbortedError("left early"), ValueError("a real one")):
+        try:
+            raise error
+        except Exception:
+            server.handle_error(None, "somebody")
+    server.server_close()
+    printed = capfd.readouterr().err
+    assert "a real one" in printed and "left early" not in printed

@@ -7,7 +7,7 @@ import pytest
 from tests.ui.conftest import DESKTOP, HOLD, LIMITS, PHONE, choose_lang, choose_theme, go_to, open_credits, open_engine, open_menu
 from tests.ui.layout import SIZES, check
 from tests.ui.test_free_board import ENDGAME, library, open_board, paste
-from tests.ui.test_list_page import asked, card, month_list, open_list, search
+from tests.ui.test_list_page import asked, card, month_list, month_shown, open_list, search
 from tests.ui.test_pages_offline import PUZZLE
 from tests.ui.test_review_page import (analysis, explored, fail, held, open_review, overlay, piece_on, play, progress, resolve,
                                        start_review)
@@ -128,21 +128,21 @@ def test_the_language_changes_without_a_reload(page, base_url, fake):
     fake.answers["players"] = [{"name": "beta", "country": "FR", "avatar": ""}]
     open_list(page, base_url, fake)
     search(page)
-    page.wait_for_selector(".game-card >> text=🇫🇷")
+    page.wait_for_selector(".game >> text=🇫🇷")
     origin = page.evaluate("performance.timeOrigin")
     choose_lang(page, "en")
     assert page.evaluate("performance.timeOrigin") == origin
     assert page.evaluate("document.documentElement.lang") == "en"
-    assert page.inner_text("#month-label") == "December 2026"
-    assert "Found 1 games for alpha" in page.inner_text("#status")
-    assert "Win" in page.inner_text(".game-card") and "Analyzed" in page.inner_text(".game-card")
-    assert "🇫🇷" in page.inner_text(".game-card")  # what came after the list is still there
+    assert month_shown(page) == "December 2026"
+    assert page.text_content("#found-title") == "1 game by alpha"
+    assert "Win" in page.text_content(".game") and "Open" in page.text_content(".game")
+    assert "🇫🇷" in page.inner_text(".game")  # what came after the list is still there
     assert page.get_attribute("#month-prev", "aria-label") == "Previous month"
-    expect(page.locator("#recent-list")).to_have_text("No recent searches.")
+    expect(page.locator("#filters button").first).to_have_text("All · 1")
     assert page.locator("#drawer [data-section=games]").text_content().strip() == "Games"
     assert len(asked(fake, "games")) == 1 and len(asked(fake, "players")) == 1
     choose_lang(page, "it")
-    assert page.inner_text("#month-label") == "dicembre 2026"
+    assert month_shown(page) == "Dicembre 2026"
 
 
 @pytest.mark.parametrize("page", [DESKTOP], indirect=True, ids=["1440x900"])

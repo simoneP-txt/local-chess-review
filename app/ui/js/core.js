@@ -68,10 +68,10 @@ document.addEventListener("error", (e) => {
 
 /**
  * Format chess platform time_control string into a human readable cadence.
- *   "60"        -> "1+0"
- *   "180+2"     -> "3+2"
- *   "300+0"     -> "5+0"
- *   "30"        -> "30s+0"
+ *   "60"        -> "1 min"
+ *   "180+2"     -> "3 + 2"
+ *   "300+0"     -> "5 min"
+ *   "30"        -> "30 s"
  *   "1/86400"   -> "Daily 1d"
  */
 function formatTimeControl(tc) {
@@ -84,12 +84,10 @@ function formatTimeControl(tc) {
   const [base, inc] = tc.split("+");
   const baseSec = parseInt(base, 10) || 0;
   const incSec = parseInt(inc || "0", 10) || 0;
-  if (baseSec >= 60) {
-    const mins = baseSec / 60;
-    const baseDisplay = Number.isInteger(mins) ? `${mins}` : mins.toFixed(1);
-    return `${baseDisplay}+${incSec}`;
-  }
-  return `${baseSec}s+${incSec}`;
+  const minutes = baseSec / 60;
+  const start = baseSec < 60 ? `${baseSec} s` : Number.isInteger(minutes) ? `${minutes}` : formatNumber(minutes, 1);
+  if (incSec) return `${start} + ${incSec}`;
+  return baseSec < 60 ? start : `${start} min`;
 }
 
 /** For a game without a time control: Lichess's unlimited ones are "correspondence". */

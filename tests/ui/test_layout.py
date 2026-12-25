@@ -83,6 +83,12 @@ def test_a_control_pushed_out_of_a_box_that_hides_it(page):
         <button>lost</button></div>""", size=(390, 844)), "'lost'", "cut off by", "#box")
 
 
+def test_the_choice_of_a_select_is_cut(page):
+    body = '<main><select id="month" style="width:{}px"><option>One</option><option selected>September 2026</option></select></main>'
+    assert_one(problems(page, body.format(100)), "'September 2026'", "is cut", "#month")
+    assert problems(page, body.format(200)) == []
+
+
 def test_a_small_control(page):
     assert_one(problems(page, """<main style="display:flex; gap:2px"><button>a</button>
         <button id="next" style="min-width:0; width:31px; height:44px; padding:0">x</button><button>b</button></main>"""),

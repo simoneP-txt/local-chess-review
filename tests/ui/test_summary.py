@@ -91,7 +91,7 @@ def test_a_saved_review_opens_on_the_summary(page, base_url, fake):
 def test_the_facts_of_the_game(page, base_url, fake):
     open_summary(page, base_url, fake)
     assert " ".join(text(page, "#summary-title").split()) == "marta_rossi contro torre_a1"
-    assert facts(page) == ("24 dicembre 2026 · 10+0 · Italian Game: Giuoco Pianissimo, Normal · 38 mosse · 1-0")
+    assert facts(page) == ("24 dicembre 2026 · 10 min · Italian Game: Giuoco Pianissimo, Normal · 38 mosse · 1-0")
     assert text(page, "#summary-white-accuracy") == "86,3" and text(page, "#summary-black-elo") == "1436"
     assert page.locator("#summary-white .summary-own-phases dd").all_inner_texts() == ["Eccellente", "Eccellente", "Migliore"]
     choose_lang(page, "en")

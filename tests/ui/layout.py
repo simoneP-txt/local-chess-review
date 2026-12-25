@@ -203,6 +203,17 @@ SCRIPT = r"""async ({scrolls, touch}) => {
     if (wanted) problems.add(`${name(el)} is ${Math.round(r.width)}x${Math.round(r.height)}, ${wanted} wanted`);
   }
 
+  // The choice a select shows has no box of its own: it is measured.
+  const pen = document.createElement('canvas').getContext('2d');
+  for (const el of root.querySelectorAll('select:not([multiple])')) {
+    if (!shown(el) || !sized(el) || !el.selectedOptions[0]) continue;
+    const s = style(el), {text} = el.selectedOptions[0];
+    pen.font = s.font;
+    if (pen.measureText(text).width > el.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight) + 1) {
+      problems.add(`'${text}' is cut in ${name(el)}`);
+    }
+  }
+
   // A fixed or sticky bar may cover what can still be scrolled out from under it.
   const scrollsClear = (bar, item) => {
     const pinned = pin(bar.el);

@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Chess Review</title>
   <script src="js/theme.js"></script>
-  <link rel="stylesheet" href="css/old.css" />
   <link rel="stylesheet" href="css/app.css" />
+  <link rel="stylesheet" href="css/games.css" />
   <script defer src="js/i18n.js"></script>
   <script defer src="js/core.js"></script>
   <script defer src="js/icons.js"></script>
@@ -16,58 +16,60 @@
 <body>
   <header class="bar" id="bar" data-tauri-drag-region="deep"></header>
 
-  <main class="old list-page">
-  <div class="container py-4">
-    <div class="row justify-content-center">
-      <div class="col-12 col-md-8 col-lg-6">
-        <div class="card bg-secondary-subtle text-dark shadow">
-          <div class="card-body">
-            <h5 class="card-title" data-i18n="dashboard.title">Cerca giocatore</h5>
-            <p class="card-text small text-muted mb-2" data-i18n="dashboard.intro">
-              Inserisci uno username della piattaforma per scaricare le sue partite.
-            </p>
-            <form id="search-form" class="d-flex flex-wrap gap-2">
-              <div class="btn-group" role="group" data-i18n-label="dashboard.site">
-                <input type="radio" class="btn-check" name="site" id="site-chesscom" value="chesscom" checked />
-                <label class="btn btn-outline-primary" for="site-chesscom">Chess.com</label>
-                <input type="radio" class="btn-check" name="site" id="site-lichess" value="lichess" />
-                <label class="btn btn-outline-primary" for="site-lichess">Lichess</label>
-              </div>
-              <div class="d-flex gap-2 search-name">
-                <input
-                  type="text"
-                  id="username"
-                  class="form-control"
-                  data-i18n-placeholder="dashboard.placeholder"
-                  placeholder="es. GothamChess"
-                  list="recent-usernames"
-                  autocomplete="off"
-                  required
-                />
-                <datalist id="recent-usernames"></datalist>
-                <button type="submit" class="btn btn-primary" id="btn-search" data-i18n="dashboard.search">
-                  Cerca
-                </button>
-              </div>
-            </form>
+  <main id="games">
+    <h1 class="title big unfolded" data-i18n="games.title">Rivedi le tue partite</h1>
 
-            <!-- Recent accounts (max 6, last opened first): a tap searches. -->
-            <div id="recent-list" class="d-flex flex-wrap gap-2 mt-2"></div>
-          </div>
+    <!-- On a phone, once there is an answer, it folds to the account and the month: #games.folded. -->
+    <form id="search-form" class="box">
+      <div id="account">
+        <div class="grow">
+          <h2 class="heading cut" id="account-name"></h2>
+          <span class="muted fine" id="account-site"></span>
+        </div>
+        <button type="button" class="button" id="btn-change"><span data-i18n="games.change">Cambia</span></button>
+      </div>
+      <div class="unfolded">
+        <span class="label" data-i18n="games.site">Piattaforma</span>
+        <div class="segment" role="group" data-i18n-label="games.site">
+          <label><input type="radio" class="sr-only" name="site" id="site-chesscom" value="chesscom" checked />Chess.com</label>
+          <label><input type="radio" class="sr-only" name="site" id="site-lichess" value="lichess" />Lichess</label>
         </div>
       </div>
+      <div class="unfolded grow">
+        <label class="label" for="username" data-i18n="games.username">Nome utente</label>
+        <input type="text" id="username" class="field" data-i18n-placeholder="games.placeholder" placeholder="il tuo nome utente"
+          list="recent-usernames" autocomplete="off" autocapitalize="none" spellcheck="false" required />
+        <datalist id="recent-usernames"></datalist>
+      </div>
+      <div id="month-nav" hidden>
+        <label class="label unfolded" for="month" data-i18n="games.month">Mese</label>
+        <div>
+          <button type="button" id="month-prev" class="button square" data-i18n-label="month.prev"></button>
+          <span class="select grow"><select id="month" data-i18n-label="games.month"></select></span>
+          <button type="button" id="month-next" class="button square" data-i18n-label="month.next"></button>
+        </div>
+      </div>
+      <button type="submit" class="button amber unfolded" id="btn-search"><span data-i18n="games.search">Cerca partite</span></button>
+    </form>
+
+    <!-- Recent accounts (max 6, last opened first): a tap searches. -->
+    <section id="recents" class="unfolded" aria-labelledby="recents-title" hidden>
+      <h2 class="label" id="recents-title" data-i18n="games.recent">Ricerche recenti</h2>
+      <div id="recent-list"></div>
+    </section>
+
+    <div id="columns">
+      <section id="last-review" class="box amber" aria-labelledby="last-title" hidden></section>
+      <div id="results" hidden>
+        <div id="status" aria-live="polite"></div>
+        <section id="found" aria-labelledby="found-title" hidden>
+          <h2 class="heading cut" id="found-title"></h2>
+          <div id="filters" role="group" data-i18n-label="games.filter"></div>
+          <ul id="game-list"></ul>
+          <p id="filter-empty" class="muted"></p>
+        </section>
+      </div>
     </div>
-
-    <div id="month-nav" class="d-none d-flex justify-content-center align-items-center gap-2 mt-3">
-      <button type="button" id="month-prev" class="btn btn-outline-light" data-i18n-label="month.prev">&lsaquo;</button>
-      <span id="month-label" class="month-label" aria-live="polite"></span>
-      <button type="button" id="month-next" class="btn btn-outline-light" data-i18n-label="month.next">&rsaquo;</button>
-    </div>
-
-    <div id="status" class="text-center mt-3" aria-live="polite"></div>
-
-    <div id="games-wrapper" class="row mt-4 g-3"></div>
-  </div>
   </main>
 </body>
 </html>

@@ -1,17 +1,17 @@
 /* ==========================================
-   Dashboard - account search, months and games list with flags/Elo
+   Games - account search, months, the list and the last review
    ========================================== */
 
-const form = document.getElementById("search-form");
-const usernameInput = document.getElementById("username");
-const statusEl = document.getElementById("status");
-const wrapper = document.getElementById("games-wrapper");
-const recentBox = document.getElementById("recent-list");
-const datalist = document.getElementById("recent-usernames");
-const monthNav = document.getElementById("month-nav");
-const monthLabel = document.getElementById("month-label");
-const monthPrev = document.getElementById("month-prev");
-const monthNext = document.getElementById("month-next");
+const page = byId("games");
+const form = byId("search-form");
+const usernameInput = byId("username");
+const monthNav = byId("month-nav");
+const monthSelect = byId("month");
+const monthPrev = byId("month-prev");
+const monthNext = byId("month-next");
+const statusEl = byId("status");
+const gameList = byId("game-list");
+const lastBox = byId("last-review");
 
 const SITES = { chesscom: "Chess.com", lichess: "Lichess" };
 
@@ -22,36 +22,33 @@ addEventListener("pageshow", (e) => { if (e.persisted) window.location.reload();
 
 let shown = null;         // the list on screen, as `games` answered it
 let statusHtml = () => "";  // the message above it, asked again when the language changes
-let view = null;  // what the month arrows move from: {site, username, month, first, current}
+let view = null;  // what the months move from: {site, username, month, first, current}
+let filter = "all";       // or "analyzed", "missing"
 let latest = 0;   // the number of the newest search: an older answer paints nothing
-let tapped = 0;   // the timer of the arrows
+let tapped = 0;   // the timer of the months
 const asking = new Map();  // the searches being answered: the same one again joins it
+const details = new Map();  // what `game_details` answered, by id
+let lastReview = null;    // {id, account, ply}, and the `game` and `accuracy` of it once they are known
+let formInUse = false;    // somebody is writing in the form since the last request: its answer does not fold it
 
-// =============================================================
-// The depth menu of a card closes with a tap outside it, Esc or the back button.
-// =============================================================
-const openMenu = () => wrapper.querySelector("details[open]");
+setBar({ section: "games", title: "Chess Review", back: () => invoke("quit") });
 
-// The tap that closes it does nothing else: the card under the finger must not open.
-document.addEventListener("click", (e) => {
-  const menu = openMenu();
-  if (!menu || menu.contains(e.target)) return;
-  menu.open = false;
-  e.preventDefault();
-  e.stopPropagation();
-}, true);
+byId("btn-change").insertAdjacentHTML("afterbegin", icon("search", 18));
+byId("btn-search").insertAdjacentHTML("afterbegin", icon("search", 18));
+monthPrev.innerHTML = icon("back");
+monthNext.innerHTML = icon("next");
+monthSelect.insertAdjacentHTML("afterend", icon("down", 18));
 
-document.addEventListener("keydown", (e) => {
-  const menu = openMenu();
-  if (e.key !== "Escape" || !menu) return;
-  if (menu.contains(document.activeElement)) menu.querySelector("summary").focus();
-  menu.open = false;
-});
+/** Opens the review page, which reads `review`; the list comes back as it is now. */
+function openReview(review) {
+  sessionStorage.setItem("review", JSON.stringify(review));
+  if (view) remember(review.id);
+  window.location.href = "review.html";
+}
 
-setBar({ section: "games", title: "Chess Review", back: () => {
-  if (openMenu()) openMenu().open = false;
-  else invoke("quit");
-} });
+function remember(opened) {
+  sessionStorage.setItem("list", JSON.stringify({ ...view, filter, opened }));
+}
 
 // =============================================================
 // Recent accounts, kept by the app: chips that start a search, and the
@@ -60,26 +57,21 @@ setBar({ section: "games", title: "Chess Review", back: () => {
 async function showRecent() {
   let accounts = [];
   try { accounts = await invoke("recent_accounts"); }
-  catch (err) {
-    showError(err);
-    recentBox.textContent = "";
-    return accounts;
-  }
+  catch (err) { showError(err); }
 
-  datalist.innerHTML = [...new Set(accounts.map((a) => a.name))]
+  const recentButtons = () => [...byId("recent-list").querySelectorAll("button")];
+  const place = recentButtons().indexOf(document.activeElement);
+  const focused = document.activeElement.outerHTML;
+  byId("recents").hidden = !accounts.length;
+  byId("recent-usernames").innerHTML = [...new Set(accounts.map((a) => a.name))]
     .map((n) => `<option value="${escapeHtml(n)}"></option>`).join("");
-  recentBox.innerHTML = accounts.length
-    ? "" : `<span class="small text-muted">${t("dashboard.no_recent")}</span>`;
-
-  for (const { site, name } of accounts) {
+  byId("recent-list").replaceChildren(...accounts.map(({ site, name }) => {
     const chip = document.createElement("div");
-    chip.className = "btn-group recent-chip";
-    chip.innerHTML = `<button type="button" class="btn btn-primary recent-open"></button>
-      <button type="button" class="btn btn-primary recent-remove">&times;</button>`;
+    chip.className = "chip recent-chip";
+    chip.innerHTML = `<button type="button" class="recent-open"><b class="cut">${escapeHtml(name)}</b>
+        <span class="muted fine">${SITES[site]}</span></button>
+      <button type="button" class="recent-remove" aria-label="${escapeHtml(t("games.remove_recent", { name }))}">${icon("close", 16)}</button>`;
     const [open, remove] = chip.children;
-    open.textContent = `${name} · ${SITES[site]}`;
-    remove.title = t("dashboard.remove_recent");
-    remove.setAttribute("aria-label", `${t("dashboard.remove_recent")} ${name}`);
     open.addEventListener("click", () => {
       form.elements.site.value = site;
       usernameInput.value = name;
@@ -90,9 +82,49 @@ async function showRecent() {
       catch (err) { showError(err); return; }
       showRecent();
     });
-    recentBox.appendChild(chip);
+    return chip;
+  }));
+  if (place >= 0) {  // the keyboard stays on its button, or goes to the next one when that is gone
+    const now = recentButtons();
+    (now.find((button) => button.outerHTML === focused) ?? now[Math.min(place, now.length - 1)] ?? usernameInput).focus();
   }
   return accounts;
+}
+
+// =============================================================
+// Last review: the game the review page wrote down
+// =============================================================
+async function loadLastReview() {
+  try {
+    const { id, account, ply } = JSON.parse(readStored("chessreview.last"));
+    if (!Number.isInteger(id) || typeof account !== "string" || !Number.isInteger(ply)) return;
+    lastReview = { id, account, ply };
+    showLastReview();
+    const [game, [found]] = await Promise.all([invoke("game", { id, account }), invoke("game_details", { ids: [id] })]);
+    if (!found?.accuracy) throw { key: "error.game_not_found" };
+    lastReview = { id, account, ply, game, accuracy: found.accuracy };
+    const focused = lastBox.contains(document.activeElement);
+    showLastReview();
+    if (focused) lastBox.querySelector("button").focus();
+  } catch (err) {  // nothing written, or a game that is not saved any more
+    lastReview = null;
+    lastBox.hidden = true;
+    if (err.key === "error.game_not_found") writeStored("chessreview.last", "");  // no place kept for it next time
+  }
+}
+
+/** Without the game yet, its box has the same height and no figures. */
+function showLastReview() {
+  const { game, accuracy, ...review } = lastReview;
+  const score = (color) => `<div>
+    <dt><span class="dot ${color}" role="img" aria-label="${t(`game.${color}`)}"></span><span class="cut">${game ? escapeHtml(playerName(game, color)) : "&nbsp;"}</span></dt>
+    <dd class="mono">${game ? formatNumber(accuracy[color], 1) : "&nbsp;"}</dd></div>`;
+  lastBox.innerHTML = `<p class="fine"><b>${t("games.last")}</b></p>
+    <h2 class="heading cut" id="last-title">${game ? escapeHtml(t("game.against", { name: opponent(game) })) : "&nbsp;"}</h2>
+    <dl>${score("white")}${score("black")}</dl>
+    <button type="button" class="button petrol">${t("games.resume")}${icon("next", 16)}</button>`;
+  lastBox.querySelector("button").addEventListener("click", () => openReview(review));
+  lastBox.hidden = false;
 }
 
 // =============================================================
@@ -100,90 +132,108 @@ async function showRecent() {
 // =============================================================
 /** `html` is a function: a change of language calls it again. */
 function setStatus(html) {
+  byId("results").hidden = false;
   statusHtml = html;
   statusEl.innerHTML = html();
 }
 
 function showError(err) {
-  setStatus(() => alertHtml(escapeHtml(errorText(err)), "danger"));
+  setStatus(() => noticeHtml(escapeHtml(errorText(err)), true));
 }
 
-const alertHtml = (html, kind = "info") => `<div class="alert alert-${kind} d-inline-block">${html}</div>`;
+const noticeHtml = (html, mark) => `<p class="notice">${mark ? icon("info", 22) : ""}<span>${html}</span></p>`;
 
-function resultLabel(r) {
-  if (r === "win")  return `<span class="result-win">${t("game.win")}</span>`;
-  if (r === "loss") return `<span class="result-loss">${t("game.loss")}</span>`;
-  return `<span class="result-draw">${t("game.draw")}</span>`;
+const opponent = (game) => playerName(game, game.user_color === "white" ? "black" : "white");
+
+function countText(count) {
+  return t(count === 1 ? "games.count_one" : "games.count", { count });
 }
 
-/** Render a small player block: avatar + flag + name + (Elo). */
-function playerBlock(name, country, rating, avatar) {
-  return `
-    <div class="player-line" data-player="${escapeHtml(name.toLowerCase())}">
-      ${avatarHtml(avatar, name)}
-      <span class="flag">${flagEmoji(country)}</span>
-      <span class="name">${escapeHtml(name)}</span>
-      <span class="elo">(${rating || "—"})</span>
-    </div>
-  `;
+function playerHtml(game, color) {
+  const name = playerName(game, color);
+  return `<span class="player" data-player="${escapeHtml(name.toLowerCase())}">
+    <span class="portrait">${avatarHtml(game[`${color}_avatar`], name)}<span class="dot ${color}" role="img" aria-label="${t(`game.${color}`)}"></span></span>
+    <b class="cut">${escapeHtml(name)}</b> <span class="muted">${game[`${color}_rating`] ?? ""}</span>
+    <span class="flag-place">${flagHtml(game[`${color}_country`])}</span></span>`;
 }
 
-/** The buttons of a card; `saved` is the deepest depth analyzed, if there is one. */
-function actionsHtml(saved) {
-  const main = (label) => `<button type="button" class="btn btn-success btn-sm flex-fill">${t(label)}</button>`;
-  if (!saved) return `<div class="d-flex">${main("game.analyze_btn")}</div>`;
-  let depths = "";
-  for (let depth = saved + 1; depth <= 22; depth++) {
-    depths += `<button type="button" class="btn btn-outline-dark btn-sm" data-depth="${depth}">
-      ${t("game.depth_option", { depth })}</button>`;
+function openingHtml(game) {
+  const name = details.get(game.id)?.opening;
+  return name ? ` · ${escapeHtml(name.split(":")[0])}` : "";
+}
+
+/** The accuracy of the account searched. */
+function precisionHtml(game) {
+  const accuracy = game.depths.length && details.get(game.id)?.accuracy;
+  return accuracy
+    ? `<span class="word">${t("game.accuracy")}</span> <b class="mono">${formatNumber(accuracy[game.user_color], 1)}</b>` : "";
+}
+
+function gameHtml(game) {
+  const date = new Date(game.ended_at * 1000).toLocaleDateString(getCurrentLang(), { day: "numeric", month: "short" });
+  const analyzed = game.depths.length > 0;
+  const [result, action] = [t(`game.${game.result}`), t(analyzed ? "game.open" : "game.analyze")];
+  return `<li class="game${analyzed ? " analyzed" : ""}" data-id="${game.id}">
+    <span class="out ${game.result}"><span aria-hidden="true">${result[0]}</span><span class="sr-only">${result}</span></span>
+    <span class="players">${playerHtml(game, "white")}${playerHtml(game, "black")}</span>
+    <span class="line"><span class="about muted fine cut">${date} · ${escapeHtml(formatTimeControl(game.time_control) || speedName(game.time_class))}<span class="opening">${openingHtml(game)}</span></span>
+      <span class="precision">${precisionHtml(game)}</span></span>
+    <button type="button" class="button ${analyzed ? "petrol" : "quiet"}" aria-label="${escapeHtml(`${action} ${t("game.against", { name: opponent(game) })}`)}"><span>${action}</span>${icon("next", 22)}</button>
+  </li>`;
+}
+
+function showGames() {
+  const { username, games } = shown;
+  byId("found").hidden = !games.length;
+  byId("found-title").innerHTML = `${countText(games.length)}<span class="of"> ${escapeHtml(t("games.of", { name: username }))}</span>`;
+  gameList.innerHTML = games.map(gameHtml).join("");
+  showFilter();
+}
+
+function showFilter() {
+  const all = shown.games.length, analyzed = shown.games.filter((game) => game.depths.length).length;
+  const counts = { all, analyzed, missing: all - analyzed };
+  const focused = document.activeElement.dataset.filter;
+  byId("filters").innerHTML = Object.entries(counts).map(([key, count]) =>
+    `<button type="button" class="chip" data-filter="${key}" aria-pressed="${key === filter}">${t(`games.${key}`)} · ${count}</button>`).join("");
+  if (focused) byId("filters").querySelector(`[data-filter=${focused}]`).focus();
+  gameList.dataset.filter = filter;
+  byId("filter-empty").textContent = counts[filter] ? "" : t(`games.no_${filter}`);
+}
+
+byId("filters").addEventListener("click", (e) => {
+  const chosen = e.target.closest("[data-filter]")?.dataset.filter;
+  if (!chosen) return;
+  filter = chosen;
+  remember();
+  showFilter();
+});
+
+gameList.addEventListener("click", async (e) => {
+  const id = Number(e.target.closest(".game")?.dataset.id);
+  if (!id) return;
+  const { username, games } = shown;
+  const analyzed = games.find((game) => game.id === id).depths.length > 0;
+  // without a depth the review page opens the saved review
+  openReview({ id, account: username, depth: analyzed ? undefined : (await appSettings()).depth });
+});
+
+/** Openings and accuracies, ten games at a time, until a failure or a newer list. */
+async function loadDetails(turn, games) {
+  const missing = games.filter((game) => !details.has(game.id));
+  while (missing.length && turn === latest) {
+    const group = missing.splice(0, 10);
+    let answer;
+    try { answer = await invoke("game_details", { ids: group.map((game) => game.id) }); }
+    catch { return; }  // the list does without until the next search
+    for (const found of answer) details.set(found.id, found);
+    if (turn !== latest) return;
+    for (const game of group) {
+      const row = gameList.querySelector(`[data-id="${game.id}"]`);
+      row.querySelector(".opening").innerHTML = openingHtml(game);
+      row.querySelector(".precision").innerHTML = precisionHtml(game);
+    }
   }
-  const deeper = depths && `<details class="deeper flex-fill">
-    <summary class="btn btn-outline-dark btn-sm dropdown-toggle w-100">${t("game.reanalyze_btn")}</summary>
-    <div class="deeper-list">${depths}</div>
-  </details>`;
-  return `<p class="card-text small mb-2">${t("game.analyzed", { depth: saved })}</p>
-    <div class="deeper-row d-flex gap-2">${deeper}${main("game.review_btn")}</div>`;
-}
-
-function renderGames(username, games) {
-  const cards = document.createDocumentFragment();
-  const open = (game, depth) => {
-    sessionStorage.setItem("review", JSON.stringify({ id: game.id, account: username, depth }));
-    sessionStorage.setItem("list", JSON.stringify({ ...view, opened: game.id }));
-    window.location.href = "review.html";
-  };
-  for (const game of games) {
-    const date = new Date(game.ended_at * 1000)
-      .toLocaleDateString(getCurrentLang(), { day: "numeric", month: "short" });
-    const [white, black] = ["white", "black"].map((color) => playerBlock(
-      playerName(game, color), game[`${color}_country`], game[`${color}_rating`], game[`${color}_avatar`]));
-    const col = document.createElement("div");
-    col.className = "col-12 col-md-6 col-lg-4";
-    col.innerHTML = `
-      <div class="card game-card bg-light text-dark h-100" data-id="${game.id}">
-        <div class="card-body">
-          <div class="game-players mb-2">
-            ${white}
-            <div class="vs-label">vs</div>
-            ${black}
-          </div>
-          <p class="card-text small mb-1 text-muted">
-            ${date} · ${escapeHtml(formatTimeControl(game.time_control) || speedName(game.time_class))}
-          </p>
-          <p class="card-text mb-2">${t("game.result_label")} ${resultLabel(game.result)}</p>
-          ${actionsHtml(game.depths.at(-1))}
-        </div>
-      </div>
-    `;
-    // without a depth the review page opens the saved review
-    col.querySelector(".game-card").addEventListener("click", async (e) => {
-      const deeper = e.target.closest("[data-depth]");
-      if (deeper) open(game, +deeper.dataset.depth);
-      else if (!e.target.closest("details")) open(game, game.depths.length ? undefined : (await appSettings()).depth);
-    });
-    cards.appendChild(col);
-  }
-  wrapper.replaceChildren(cards);
 }
 
 /** Countries and avatars, a request at a time, until a failure or a newer list. */
@@ -199,7 +249,7 @@ async function loadPlayers(turn, site, games) {
     let players;
     try {
       players = await invoke("players", { site, names: [...waiting.values()] });
-    } catch { return; }  // the flags stay white until the next search
+    } catch { return; }  // no flags until the next search
     if (turn !== latest) return;
     const before = waiting.size;
     for (const player of players) {
@@ -210,9 +260,9 @@ async function loadPlayers(turn, site, games) {
         game[`${color}_country`] = player.country;
         game[`${color}_avatar`] = player.avatar;
       }
-      for (const line of wrapper.querySelectorAll(`[data-player="${CSS.escape(key)}"]`)) {
-        line.querySelector(".flag").textContent = flagEmoji(player.country);
-        line.querySelector(".avatar").outerHTML = avatarHtml(player.avatar, line.querySelector(".name").textContent);
+      for (const line of gameList.querySelectorAll(`[data-player="${CSS.escape(key)}"]`)) {
+        line.querySelector(".flag-place").innerHTML = flagHtml(player.country);
+        line.querySelector(".avatar").outerHTML = avatarHtml(player.avatar, line.querySelector("b").textContent);
       }
       waiting.delete(key);
     }
@@ -220,18 +270,56 @@ async function loadPlayers(turn, site, games) {
   }
 }
 
+// =============================================================
+// Months
+// =============================================================
+function monthAfter(month, months) {
+  const [year, number] = month.split("-").map(Number);
+  return new Date(Date.UTC(year, number - 1 + months)).toISOString().slice(0, 7);
+}
+
+function monthName(month) {
+  const name = new Date(`${month}-01`).toLocaleDateString(getCurrentLang(), { month: "long", year: "numeric", timeZone: "UTC" });
+  return name[0].toUpperCase() + name.slice(1);
+}
+
 function showMonth() {
-  const [year, month] = view.month.split("-").map(Number);
-  monthLabel.textContent = `${t(`month.${month - 1}`)} ${year}`;
+  const { site, username, month, first, current } = view;
+  byId("account-name").textContent = username;
+  byId("account-site").textContent = SITES[site];
+  const options = [];
+  for (let m = current; m >= first; m = monthAfter(m, -1)) options.push(new Option(monthName(m), m));
+  monthSelect.replaceChildren(...options);
+  monthSelect.value = month;
   const focused = document.activeElement;
-  monthPrev.disabled = view.month <= view.first;
-  monthNext.disabled = view.month >= view.current;
-  monthNav.classList.remove("d-none");
+  monthSelect.disabled = false;
+  monthPrev.disabled = month <= first;
+  monthNext.disabled = month >= current;
+  monthNav.hidden = false;
   // an arrow that turns off loses the keyboard: the other one takes it
   if (focused === monthPrev && monthPrev.disabled) monthNext.focus();
   if (focused === monthNext && monthNext.disabled) monthPrev.focus();
 }
 
+/** Moves from the month chosen last, not from the one on screen, and asks when the taps stop. */
+function goToMonth(month) {
+  formInUse = false;
+  view.month = month;
+  showMonth();
+  latest++;  // what is in flight belongs to a month no longer wanted
+  showWaiting();
+  clearTimeout(tapped);
+  const asked = { ...view };
+  tapped = setTimeout(() => loadList(asked.site, asked.username, asked.month), 300);
+}
+
+monthPrev.addEventListener("click", () => goToMonth(monthAfter(view.month, -1)));
+monthNext.addEventListener("click", () => goToMonth(monthAfter(view.month, 1)));
+monthSelect.addEventListener("change", () => goToMonth(monthSelect.value));
+
+// =============================================================
+// Search
+// =============================================================
 /** The answer of `games`; `saved` takes a month the app has without asking the site. A search
  *  already in flight is not sent again. */
 function askGames(site, username, month, saved) {
@@ -246,8 +334,9 @@ function askGames(site, username, month, saved) {
 /** What is on screen while a list is on its way. */
 function showWaiting() {
   shown = null;
-  wrapper.textContent = "";
-  setStatus(() => alertHtml(t("dashboard.fetching")));
+  byId("found").hidden = true;
+  gameList.textContent = "";
+  setStatus(() => noticeHtml(t("games.fetching")));
 }
 
 async function loadList(site, username, month, saved = false) {
@@ -265,47 +354,43 @@ async function loadList(site, username, month, saved = false) {
     if (first) {
       view = { site, username, month: month ?? current, first, current };
       showMonth();
-    }
+    } else if (!view) monthNav.hidden = true;
     return;
   }
+  if (turn !== latest) return;
+  await showRecent();  // first, as it is above the list
   if (turn !== latest) return;
 
   view = { site, username: list.username, month: list.month,
            first: list.first_month, current: list.current_month };
-  sessionStorage.setItem("list", JSON.stringify({ site, username: list.username, month: list.month }));
+  remember();
   showMonth();
+  if (!formInUse) fold();
   setStatus(() => (list.notice
-    ? `<div class="alert alert-warning">${escapeHtml(t("notice.saved_copy", { reason: errorText(list.notice) }))}</div>` : "")
-    + alertHtml(list.games.length
-      ? t("dashboard.found_games", { count: list.games.length, username: escapeHtml(list.username) })
-      : t("month.empty")));
+    ? noticeHtml(escapeHtml(t("notice.saved_copy", { reason: errorText(list.notice) })), true) : "")
+    + (list.games.length ? `<span class="sr-only">${countText(list.games.length)}</span>` : noticeHtml(t("month.empty"))));
   shown = list;
-  renderGames(list.username, list.games);
-  showRecent();
+  showGames();
+  loadDetails(turn, list.games);
   loadPlayers(turn, site, list.games);
 }
 
-/** A new account: the arrows come back with its first answer. */
+/** On a phone only the account and the month stay. The keyboard does not stay on what is hidden. */
+function fold() {
+  page.classList.add("folded");
+  const focused = document.activeElement;
+  if (focused !== document.body && !focused.checkVisibility()) byId("btn-change").focus();
+}
+
+/** A new account: the months come back with its first answer. */
 function search(site, username) {
   view = null;
-  monthNav.classList.add("d-none");
+  filter = "all";
+  formInUse = false;
+  page.classList.remove("folded");
+  for (const control of [monthPrev, monthSelect, monthNext]) control.disabled = true;
   loadList(site, username, null);
 }
-
-/** Moves from the month tapped last, not from the one on screen, and asks when the taps stop. */
-function step(months) {
-  const [year, month] = view.month.split("-").map(Number);
-  view.month = new Date(Date.UTC(year, month - 1 + months)).toISOString().slice(0, 7);
-  showMonth();
-  latest++;  // what is in flight belongs to a month no longer wanted
-  showWaiting();
-  clearTimeout(tapped);
-  const asked = { ...view };
-  tapped = setTimeout(() => loadList(asked.site, asked.username, asked.month), 300);
-}
-
-monthPrev.addEventListener("click", () => step(-1));
-monthNext.addEventListener("click", () => step(1));
 
 form.addEventListener("submit", (e) => {
   e.preventDefault();
@@ -313,21 +398,43 @@ form.addEventListener("submit", (e) => {
   if (username) search(form.elements.site.value, username);
 });
 
+byId("btn-change").addEventListener("click", () => {
+  page.classList.remove("folded");
+  usernameInput.focus();
+});
+for (const type of ["focusin", "input"]) {
+  form.addEventListener(type, (e) => { if (e.target.matches("input")) formInUse = true; });
+}
+
 document.addEventListener("langchange", () => {
   if (view) showMonth();
-  setStatus(statusHtml);
-  if (shown) renderGames(shown.username, shown.games);
+  if (!byId("results").hidden) setStatus(statusHtml);
+  if (shown) showGames();
+  if (lastReview) showLastReview();
   showRecent();
 });
 
-// Coming back from the review: the same account and month, with its card in view. Else the site of the last account.
+loadLastReview();
+
+// Coming back from the review: the same account, month and filter, with its row in view. Else the site of the last account.
 (async function start() {
   const saved = JSON.parse(sessionStorage.getItem("list"));
   if (saved) {
     form.elements.site.value = saved.site;
     usernameInput.value = saved.username;
+    filter = saved.filter ?? "all";
+    if (saved.first) {
+      const { site, username, month, first, current } = saved;
+      view = { site, username, month, first, current };
+      showMonth();
+      fold();
+    }
     loadList(saved.site, saved.username, saved.month, true).then(() => {
-      wrapper.querySelector(`[data-id="${saved.opened}"]`)?.scrollIntoView({ block: "center" });
+      // its analysis may have taken it out of the filter: the next row then, or the one before
+      const rows = [...gameList.children].filter((row) => row.checkVisibility() || row.dataset.id === String(saved.opened));
+      const at = rows.findIndex((row) => row.dataset.id === String(saved.opened));
+      const row = [rows[at], rows[at + 1], rows[at - 1]].find((near) => near?.checkVisibility());
+      if (at >= 0) row?.scrollIntoView({ block: "center" });
     });
   }
   const accounts = await showRecent();

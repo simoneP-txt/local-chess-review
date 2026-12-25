@@ -165,6 +165,6 @@ def test_engine_button_stays_disabled_without_the_limits(page, base_url, fake):
         raise CoreError("error.storage", detail="locked")
     fake.answers["engine_limits"] = fail
     open_list(page, base_url, fake)
-    page.wait_for_selector("#recent-list >> text=Nessuna ricerca recente")
+    page.wait_for_function("() => performance.getEntriesByType('navigation')[0].loadEventEnd")
     page.click("#btn-menu")
     assert page.is_disabled("#drawer [data-panel=engine-dialog]")

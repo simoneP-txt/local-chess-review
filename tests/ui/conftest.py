@@ -4,6 +4,7 @@ The server is local and nothing else answers, so a page that needs the internet 
 The tests skip when Playwright or its Chromium is not installed.
 """
 import json
+import sys
 import threading
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -36,6 +37,10 @@ class PageHandler(SimpleHTTPRequestHandler):
 
 class PageServer(ThreadingHTTPServer):
     request_queue_size = 64  # a page asks for a dozen files at once; the default 5 refuses some on Windows
+
+    def handle_error(self, request, client_address):
+        if not isinstance(sys.exc_info()[1], ConnectionError):  # a page closed while a file was on its way
+            super().handle_error(request, client_address)
 
 
 HOLD = object()  # an answer the test gives later, from the page: see fake_core.js
