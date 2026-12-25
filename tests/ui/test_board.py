@@ -25,7 +25,7 @@ PAGE = """<!DOCTYPE html><html lang="it"><meta charset="utf-8"><title>Board</tit
 <link rel="stylesheet" href="css/app.css"><link rel="stylesheet" href="css/board.css">
 <style>body { padding: 20px; }</style>
 <div id="board" class="board"></div><button id="elsewhere">Avanti</button>
-<script defer src="vendor/chess.js"></script><script defer src="js/i18n.js"></script><script defer src="js/icons.js"></script>
+<script src="js/theme.js"></script><script defer src="vendor/chess.js"></script><script defer src="js/i18n.js"></script><script defer src="js/icons.js"></script>
 <script type="module" src="js/chessground.js"></script><script defer src="js/board.js"></script></html>"""
 
 
@@ -97,6 +97,41 @@ def board(page, base_url):
 
 def placement(fen):
     return fen.split()[0]
+
+
+# --- the board where a position is composed ---
+
+@pytest.fixture
+def composer(board):
+    board.open()
+    board.page.evaluate("""fen => {
+      window.board.destroy();
+      window.changes = [];
+      window.board = createBoard(document.getElementById("board"), {
+        orientation: "white", onChange: () => changes.push(window.board.ground.getFen()) });
+      window.board.ground.set({ fen });
+    }""", CASTLING)
+    board.settle()
+    return board
+
+
+def test_on_a_free_board_the_pieces_go_anywhere(composer):
+    changes = ["4k3/8/8/8/8/8/8/6KR", "8/8/8/8/8/8/8/6KR", "8/8/8/8/8/8/8/6R1", "8/8/7R/8/8/8/8/8"]
+    composer.drag("e1", "g1")  # two squares, and still no castling
+    composer.page.mouse.move(*composer.center("e8"))
+    composer.page.mouse.down()
+    composer.page.mouse.move(5, 5, steps=5)  # off the board
+    composer.page.mouse.up()
+    composer.drag("h1", "g1")  # a rook takes its own king
+    composer.drag("g1", "h6")
+    composer.page.wait_for_timeout(50)
+    assert composer.page.evaluate("changes") == changes
+    assert composer.pieces() == changes[-1]
+    composer.tap("h6")
+    composer.tap("a1")  # a tap moves nothing
+    composer.page.wait_for_timeout(50)
+    assert len(composer.page.evaluate("changes")) == 4
+    assert composer.squares("selected") == set()
 
 
 # --- moves ---

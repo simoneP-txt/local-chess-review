@@ -30,7 +30,6 @@ def test_pages_load_offline(page, base_url, fake):
     asked = page.evaluate("performance.getEntriesByType('resource').map((file) => file.name.split('/').pop())")
     assert {f"{color}{piece}.svg" for color in "wb" for piece in "KQRBNP"} <= set(asked)
     assert page.evaluate("typeof Chart") == "undefined"
-    assert page.evaluate("getComputedStyle(document.querySelector('.d-none')).display") == "none"  # Bootstrap
 
 
 def test_broken_avatars_leave_the_initial(page, base_url, fake):

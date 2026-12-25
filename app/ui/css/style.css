@@ -2,17 +2,3 @@
    Chess Review Local - global styles
    ========================================== */
 .loading-error { color: #ff6b6b; }
-/* As high as the window at most: 8 rows and the two trays. */
-#editor-board-wrapper { max-width: min(440px, (100vh - 1rem - var(--bar)) * 0.8); margin: 0 auto; }
-/* Here a finger draws, erases and drags from any square: no scrolling. */
-#editor-board { touch-action: none; }
-/* The trays in the colour of the light squares: black and white pieces both show. */
-#editor-board [class*="spare-pieces"] { background: #f0d9b5; border-radius: 6px; }
-#editor-board [class*="spare-pieces"] img { cursor: grab; border-radius: 6px; }
-#editor-board img[aria-pressed="true"] { background: #fff; outline: 3px solid #0a58ca; outline-offset: -3px; }
-#editor-board :focus-visible { outline: 3px solid #0a58ca; outline-offset: -3px; }
-#editor .btn, #editor .form-control { min-height: 2.75rem; }
-#editor .btn-group .btn { display: flex; align-items: center; }
-.castling-grid { display: grid; grid-template-columns: repeat(2, max-content); column-gap: 1.5rem; }
-.castling-grid .form-check { min-height: 2rem; margin: 0; }
-.saved-open { flex: 1; min-width: 0; text-align: left; overflow-wrap: anywhere; }

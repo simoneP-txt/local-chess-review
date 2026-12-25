@@ -197,7 +197,8 @@ def test_the_language_keeps_the_composed_position(page, base_url, fake):
     choose_lang(page, "en")
     expect(page.locator("#fen")).to_have_value(ENDGAME)
     expect(page.locator("#bar-title")).to_have_text("Free board")
-    expect(page.locator('#editor-board [data-square="e1"]')).to_have_attribute("aria-label", "e1, the king, white")
+    expect(page.locator('#editor-squares [data-square="e1"]')).to_have_attribute("aria-label", "e1, the king, white")
+    page.click("#btn-saved")
     expect(page.get_by_role("button", name="Delete alpha")).to_be_visible()
 
 

@@ -1,0 +1,245 @@
+/* The free board. The layouts are the five of the review, A to E, but asked of the box the page is in and not of the window:
+   editor.js keeps its height while the keyboard of a phone is open. What is not in a layout is in a panel, outside the box. */
+#editor { container: editor / size; height: 100dvh; margin-top: calc(-1 * var(--bar)); }
+.editor-page { --cell: max(var(--b) / 8, 2.25rem); --b: var(--raw); display: grid; height: 100%; padding-top: var(--bar); overflow: hidden; }
+@supports (width: round(down, 9px, 8px)) { .editor-page { --b: calc(round(down, var(--raw), 8px / var(--dpr, 1)) + .02px); } }  /* as .board does */
+
+/* ---------- the board and its pieces ---------- */
+.editor-page > .board { --side: var(--b); position: relative; grid-area: board; }
+#editor-board { width: 100%; height: 100%; touch-action: none; }
+#editor-squares { position: absolute; inset: 0; z-index: 1; display: grid; grid-template: repeat(8, 1fr) / repeat(8, 1fr); pointer-events: none; }
+#editor-squares :focus-visible { outline: 3px solid #14262B; outline-offset: -4px; box-shadow: inset 0 0 0 6px #FBF8F0; }
+
+.tray { display: grid; grid-auto-flow: column; justify-self: start; width: fit-content; height: var(--tray); margin: 0 2px; border-radius: .5rem; box-shadow: 0 0 0 2px var(--line); background: var(--s2); overflow: hidden; }
+.tray.black { grid-area: black; }
+.tray.white { grid-area: white; }
+.tray button { display: flex; align-items: center; justify-content: center; width: var(--cell); min-width: 0; height: var(--tray); touch-action: none; }
+.tray button:not(:last-child) { border-right: 1px solid var(--card-line); }
+.tray button[aria-pressed=true] { background: var(--amber); color: var(--on-amber); }
+.tray :focus-visible { outline-offset: -4px; }
+.tray .cg-wrap { width: min(var(--tray), var(--cell)); aspect-ratio: 1; pointer-events: none; }
+.tray piece { width: 100%; height: 100%; }
+/* The black pieces are lost on the dark boxes: there the trays are of the dark squares. */
+[data-theme=dark] .tray { background: var(--square-dark); }
+[data-theme=dark] .tray button:not(:last-child) { border-color: #14262B; }
+
+/* ---------- what is set beside them ---------- */
+.editor-side { grid-area: side; min-width: 0; }
+.editor-setup .title { font-size: 1.6875rem; }
+.editor-turn .segment { display: flex; }
+.editor-turn .segment > * { gap: .5rem; min-width: 0; padding: 0 .5rem; }
+#castling > div { display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: .5rem; }
+#castling .label { margin: 0; }
+#castling label { display: inline-flex; align-items: center; gap: .5rem; min-width: 4.5rem; min-height: 3rem; cursor: pointer; }
+#castling label + label { min-width: 5.5rem; }
+#castling label:has(:disabled) { color: var(--dis-text); cursor: default; }
+#castling input { appearance: none; flex: none; display: inline-flex; align-items: center; justify-content: center; width: 1.5rem; height: 1.5rem; border: 1.5px solid var(--ctrl); border-radius: .375rem; background: var(--input); color: var(--on-amber); cursor: inherit; }
+#castling input:checked { background: var(--amber); border-color: var(--amber-line); }
+#castling input:checked::before { content: ""; width: .375rem; height: .75rem; margin-top: -.1875rem; border: solid; border-width: 0 2px 2px 0; rotate: 45deg; }
+#castling input:disabled { background: var(--dis); }
+#fen { height: 3.5rem; padding: 0 .75rem; font-size: 1rem; font-weight: 500; text-overflow: ellipsis; }
+#castling + .label { margin-top: .75rem; }
+.editor-status { overflow-wrap: anywhere; }
+.editor-status:not(:empty) { margin-top: .625rem; }
+.editor-status.failed { display: flex; gap: .5rem; font-weight: 600; line-height: 1.35; }
+.editor-status.failed::before { content: "!" / ""; flex: none; width: 1.5rem; height: 1.5rem; border: 1.5px solid var(--ring); border-radius: 50%; background: var(--tag-blunder); color: var(--on-tag-blunder); font: 700 .875rem/1.3125rem "Instrument Sans", sans-serif; text-align: center; }
+
+.editor-tools, .editor-foot, .editor-reset { display: flex; gap: .5rem; }
+.editor-reset { flex: 2 1 auto; }
+:is(.editor-tools, .editor-foot, .editor-reset) .button { flex: 1 1 auto; min-width: 0; padding: 0 .5rem; }
+.editor-foot #btn-explore { flex: 1 1 0; }
+.editor-foot #btn-editor-flip { flex: none; }
+.editor-reset .long { display: none; }
+
+#editor-saved > .heading { margin-bottom: .625rem; }
+.saved-new { display: flex; gap: .5rem; }
+.saved-new .field { flex: 1 1 0; min-width: 0; height: 3.5rem; }
+.saved-new .button { min-height: 3.5rem; }
+#saved-list { margin-top: 1rem; }
+#saved-list li { display: flex; align-items: center; border-top: 1px solid var(--rule); }
+.saved-open { flex: 1; display: flex; align-items: center; gap: .875rem; min-width: 0; padding: .625rem 0; line-height: 1.35; text-align: left; }
+.saved-open :is(b, span) { overflow-wrap: anywhere; }
+.saved-name { min-width: 0; }
+.saved-name b { display: block; font-weight: 600; }
+.saved-delete { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 3rem; height: 3rem; margin-right: -.75rem; border-radius: .75rem; }
+:is(.saved-open, .saved-delete):focus-visible { outline-offset: -3px; }
+@media (hover: hover) { :is(.saved-open, .saved-delete):hover { background: var(--s2); } }
+.small-board { flex: none; width: 5.25rem; height: 5.25rem; margin: 2px; box-shadow: 0 0 0 1.5px var(--line); }
+.small-board piece { will-change: auto; }
+
+/* ---------- in a panel ---------- */
+dialog > #editor-saved { border: 0; border-radius: 0; box-shadow: none; background: none; }
+dialog > #editor-saved > .heading, dialog #castling-label { display: none; }
+dialog .editor-turn { margin-bottom: .75rem; }
+dialog .editor-reset { margin-top: .875rem; }
+
+/* ---------- A: taller than wide ---------- */
+@container editor (max-aspect-ratio: 1/1) {
+  .editor-page { --tray: 3rem; --edge: .5rem; --rest: 24.5rem; --raw: min(100cqw, 100cqh - var(--rest));
+    grid-template: "." var(--edge) "black" var(--tray) "." var(--edge) "board" var(--b) "." var(--edge) "white" var(--tray) "side" 1fr / 100%; justify-items: center; }
+  .tray { justify-self: start; margin-left: max(2px, calc((100% - max(var(--b), 7 * var(--cell))) / 2)); }
+  .editor-side { width: 100%; display: flex; flex-direction: column; padding-top: .875rem; }
+  .editor-setup, .editor-buttons { display: contents; }
+  .editor-setup .title, #editor .editor-page #editor-details, #editor #editor-saved { display: none; }
+  .editor-turn { display: flex; align-items: center; gap: .875rem; }
+  .editor-turn .label { margin: 0; font-size: 1rem; }
+  .editor-turn .segment { flex: 1; }
+  .editor-turn .segment > * { min-height: 2.5rem; }
+  .editor-turn, .editor-tools { width: max(var(--b) - 2.5rem, min(100cqw - 2.5rem, 26rem)); margin: 0 auto .875rem; }
+  .editor-foot { width: 100%; margin-top: auto; padding: .625rem 1.25rem; justify-content: center; background: var(--card); border-top: 1.5px solid var(--card-line); }
+  .editor-foot .button { min-height: 3.25rem; }
+  .editor-foot #btn-saved { flex: none; padding: 0 1rem; }
+  .editor-foot #btn-explore { max-width: 40rem; }
+  .editor-foot #btn-editor-flip { width: 3.25rem; }
+}
+@container editor (max-aspect-ratio: 1/1) and (min-height: 700px) { .editor-page { --cell: max(var(--b) / 8, min(3rem, (100cqw - 4px) / 7)); } }
+/* room for the side to move and the buttons on one line */
+@container editor (max-aspect-ratio: 1/1) and (min-width: 600px) {
+  .editor-page { --rest: 20.5rem; }
+  .editor-side { display: grid; grid-template: "turn tools" auto "foot foot" 1fr / 1fr auto; column-gap: .875rem; }
+  .editor-turn, .editor-tools { width: auto; }
+  .editor-turn { grid-area: turn; margin-left: max(.875rem, 50cqw - max(var(--b) / 2, 20rem)); }
+  .editor-tools { grid-area: tools; margin-right: max(.875rem, 50cqw - max(var(--b) / 2, 20rem)); }
+  .editor-foot { grid-area: foot; align-self: end; }
+}
+@container editor (max-aspect-ratio: 1/1) and (max-height: 699px) {
+  .editor-page { --tray: 2.25rem; --edge: .25rem; --rest: 17.75rem; }
+  .editor-side { padding-top: .375rem; }
+  .editor-turn .segment { padding: 1px; }
+  .editor-turn .segment > * { min-height: 2.25rem; }
+  .editor-turn, .editor-tools { margin-bottom: .375rem; }
+  .editor-tools .button { min-height: 2.5rem; }
+  .editor-foot { padding: .375rem .5rem; }
+  .editor-foot .button { min-height: 3rem; }
+}
+@container editor (max-aspect-ratio: 1/1) and (max-height: 699px) and (max-width: 599px) { .editor-turn, .editor-tools { width: max(var(--b) - 1rem, min(100cqw - 1rem, 26rem)); } }
+@container editor (max-aspect-ratio: 1/1) and (max-height: 599px) {
+  .editor-page { --rest: 14.875rem; }
+  #editor .editor-turn { display: none; }
+}
+/* the lowest: one line of buttons */
+@container editor (max-aspect-ratio: 1/1) and (max-height: 499px) {
+  .editor-page { --rest: 11.875rem; }
+  #editor .editor-reset { display: none; }
+  .editor-side { flex-flow: row; align-items: center; align-self: end; gap: .375rem; padding: .375rem .5rem; background: var(--card); border-top: 1.5px solid var(--card-line); }
+  .editor-tools, .editor-foot { display: contents; }
+  .editor-side .button { min-height: 2.75rem; padding: 0 .5rem; }
+  .editor-foot #btn-explore { flex: 1 1 auto; }
+}
+
+/* ---------- B: wider than tall. The rest is beside the board ---------- */
+@container editor (min-aspect-ratio: 1001/1000) {
+  .editor-page { --tray: 2.25rem; --edge: .25rem; --gap: .625rem; --col: clamp(7.5rem, 34cqw, 23.75rem);
+    --raw: min(100cqh - var(--bar) - 2 * var(--gap) - 2 * var(--tray) - 2 * var(--edge), 100cqw - var(--col) - 3 * var(--gap));
+    grid-template: "black side" var(--tray) "board side" var(--b) "white side" var(--tray) ". side" 1fr / var(--b) minmax(0, 1fr);
+    gap: var(--edge) var(--gap); padding: calc(var(--bar) + var(--gap)) var(--gap) var(--gap); }
+  .editor-side { display: flex; flex-direction: column; gap: .5rem; min-height: 0; }
+  .editor-setup, .editor-buttons { display: contents; }
+  .editor-setup .title, #editor .editor-page #editor-details, #editor #editor-saved, .editor-turn .label { display: none; }
+  .editor-tools { order: 1; flex-wrap: wrap; }
+  .editor-foot { order: 3; flex-wrap: wrap; margin-top: auto; }
+  .editor-turn .segment { padding: 1px; }
+  .editor-turn .segment > * { min-height: 2.25rem; }
+  :is(.editor-tools, .editor-foot) .button { min-height: 2.5rem; }
+  .editor-foot #btn-explore { min-height: 3rem; }
+}
+@container editor (min-aspect-ratio: 1001/1000) and (max-width: 559px) {
+  .editor-turn .dot { display: none; }
+  .editor-foot #btn-saved { flex: 1 0 100%; }
+}
+/* too low for the trays above and below the board */
+@container editor (min-aspect-ratio: 1001/1000) and (max-height: 429px), (min-aspect-ratio: 23/20) and (max-height: 519px) {
+  .editor-page { --raw: min(100cqh - var(--bar) - 2 * var(--gap), 100cqw - var(--col) - 3 * var(--gap));
+    grid-template: "board black" auto "board white" auto "board side" 1fr / var(--b) minmax(0, 1fr); gap: .5rem var(--gap); }
+  .tray { grid-auto-flow: row; grid-template-columns: repeat(auto-fill, minmax(max(2.25rem, 100% / 7 - 1px), 1fr)); justify-self: stretch; width: auto; height: auto; }
+  .tray button { width: auto; }
+  .tray button:not(:last-child) { border: 0; }
+  .tray .cg-wrap { width: var(--tray); }
+  .editor-side { gap: .375rem; }
+  :is(.editor-tools, .editor-foot) .button, .editor-foot #btn-explore { min-height: 2.25rem; }
+}
+@container editor (min-aspect-ratio: 1001/1000) and (max-height: 429px) and (max-width: 699px) { #editor .editor-turn { display: none; } }
+@container editor (min-aspect-ratio: 1001/1000) and (max-height: 379px) and (max-width: 699px) {
+  #editor .editor-reset { display: none; }
+  .editor-tools .button, .editor-foot .button { padding: 0; font-size: .875rem; }
+  .editor-foot #btn-saved { flex: 1 1 0; }
+}
+
+/* ---------- C: with the saved positions ---------- */
+@container editor (min-aspect-ratio: 1001/1000) and (min-width: 700px) and (min-height: 520px) {
+  .editor-page { --tray: 2.75rem; --edge: .5rem; --gap: 1rem; --col: clamp(18.125rem, 35cqw, 27.5rem); }
+  .editor-side { gap: .75rem; }
+  #editor #editor-saved { order: 2; display: block; flex: 1 1 0; min-height: 0; padding: .875rem; overflow-y: auto; scrollbar-width: thin; }
+  #editor #btn-saved { display: none; }
+  .editor-turn .segment { padding: 3px; }
+  .editor-turn .segment > * { min-height: 2.5rem; }
+  :is(.editor-tools, .editor-foot) .button, .editor-foot #btn-explore { min-height: 3rem; }
+  .small-board { width: 3.5rem; height: 3.5rem; }
+}
+/* ---------- D: with castling and FEN ---------- */
+@container editor (min-aspect-ratio: 1001/1000) and (min-width: 940px) and (min-height: 680px) {
+  .editor-setup { display: block; flex: none; padding: .875rem; }
+  #editor .editor-page #editor-details { display: block; }
+  #editor #btn-details { display: none; }
+  .editor-turn { display: flex; align-items: center; gap: .875rem; margin-bottom: .75rem; }
+  .editor-turn .label { display: block; margin: 0; }
+  .editor-turn .segment { flex: 1; }
+  .editor-buttons { order: 3; display: flex; gap: .5rem; }
+  .editor-foot { flex: 3 1 auto; margin: 0; }
+  .editor-reset .button { padding: 0 .75rem; }
+}
+/* ---------- E: three columns ---------- */
+@container editor (min-aspect-ratio: 1001/1000) and (min-width: 1400px) and (min-height: 820px) {
+  .editor-page { --tray: 3rem; --gap: 1.5rem; --lc: clamp(18.75rem, 22cqw, 27.5rem); --rc: clamp(20.625rem, 25cqw, 31.25rem);
+    --raw: min(100cqh - var(--bar) - 2 * var(--tray) - 8rem, 100cqw - var(--lc) - var(--rc) - 6 * var(--gap));
+    grid-template: ". . . . ." 1.25rem ". left black right ." var(--tray) ". left board right ." var(--b) ". left white right ." var(--tray) ". left . right ." .25rem ". left buttons right ." 3.5rem ". . . . ." 1fr / 1fr var(--lc) var(--b) var(--rc) 1fr;
+    gap: .5rem var(--gap); padding: var(--bar) 0 0; }
+  .editor-side { display: contents; }
+  .editor-setup { grid-area: left; align-self: start; padding: 1.375rem; }
+  .editor-setup .title { display: block; margin-bottom: 1.25rem; }
+  .editor-turn { display: block; margin-bottom: 1.25rem; }
+  .editor-turn .label { margin-bottom: .5rem; }
+  #castling + .label { margin-top: 1.25rem; }
+  .editor-buttons { grid-area: buttons; }
+  .editor-buttons .button.button { min-height: 3.5rem; }
+  .editor-reset { flex: none; }
+  .editor-reset .button { padding: 0 1rem; }
+  .editor-reset .long { display: inline; }
+  .editor-reset .short { display: none; }
+  .editor-foot #btn-editor-flip { width: 3.5rem; }
+  #editor #editor-saved { grid-area: right; padding: 1.375rem; }
+  #editor-saved > .heading { margin-bottom: 1.125rem; }
+  .small-board { width: 5.25rem; height: 5.25rem; }
+}
+
+/* ---------- exploring: the screen of the moves, with the saved positions where a game has its list ---------- */
+#moves #editor-saved, .free .moves-nav .ends { display: none; }
+.free .moves-nav { display: flex; }
+.free .moves-nav .button { flex: 1 1 0; }
+.free .moves-nav .amber { flex-grow: 3; }
+.free .moves-nav #btn-start { display: inline-flex; }
+@media (min-aspect-ratio: 1001/1000) {
+  .free .moves-nav { flex-wrap: wrap; }
+  .free .moves-nav .amber { order: -1; flex: 1 0 100%; }
+}
+@media (min-aspect-ratio: 1001/1000) and (min-width: 700px) and (min-height: 520px) {
+  .free .moves-nav { flex-wrap: nowrap; }
+  .free .moves-nav .amber { order: 0; flex: 3 1 0; }
+  #moves #editor-saved { display: block; flex: 1 1 0; min-height: 0; padding: .875rem; overflow-y: auto; scrollbar-width: thin; }
+  #moves .small-board { width: 3.5rem; height: 3.5rem; }
+}
+@media (min-aspect-ratio: 1001/1000) and (min-width: 1400px) and (min-height: 820px) {
+  .free .moves-nav .button:not(.amber) { flex: 0 0 3.5rem; }
+  #moves #editor-saved { grid-area: right; padding: 1.375rem; }
+  #moves #editor-saved > .heading { margin-bottom: 1.125rem; }
+  #moves .small-board { width: 5.25rem; height: 5.25rem; }
+}
+
+/* ---------- the narrowest window of Windows: its three buttons take the place of the one that turns the board ---------- */
+#btn-editor-flip { display: none; }
+@media (min-aspect-ratio: 1001/1000) and (min-width: 700px) and (min-height: 520px) { #btn-editor-flip { display: inline-flex; } }
+@media (max-width: 359px) {
+  .bar:has(.window-button):has([data-section=board][aria-current]) #btn-bar-flip { display: none; }
+  .bar:has(.window-button) ~ main :is(.editor-side .button, #btn-saved) { padding: 0 .25rem; font-size: .875rem; }
+  .bar:has(.window-button) ~ main :is(#btn-editor-flip, .free .moves-nav .flip) { display: inline-flex; }
+}

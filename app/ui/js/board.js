@@ -12,7 +12,10 @@ function followScale() {
 followScale();
 addEventListener("resize", setScale);  // the zoom, or a monitor with another scale: this may come first
 
-function createBoard(el, { orientation, onMove }) {
+/* With onChange it is a board to compose on: a piece goes to any square, or away when it is dropped off the board, and
+   onChange is told. What such a board holds is read and set through `ground`, Chessground itself. */
+function createBoard(el, { orientation, onMove, onChange }) {
+  const free = Boolean(onChange);
   let fen = NO_PIECES;
   let turn = "white";
   let moves = [];       // the legal ones, empty when nobody can move
@@ -26,10 +29,12 @@ function createBoard(el, { orientation, onMove }) {
   const ground = Chessground(el, {
     fen, orientation, ranksPosition: "left", addDimensionsCssVarsTo: el,
     highlight: { lastMove: false },  // one class for two colours: colourSquares() gives its own
-    movable: { free: false, events: { after: moved } },
+    autoCastle: !free, selectable: { enabled: !free }, draggable: { deleteOnDropOff: free }, animation: { enabled: false },
+    movable: { free, showDests: !free, events: { after: free ? undefined : moved } },
     premovable: { enabled: false },
     drawable: { enabled: false, visible: false },
     events: {
+      change: onChange,
       insert({ container, board }) {  // again at every flip: Chessground builds its elements anew
         container.append(overlay);
         // Chessground remembers where the board is, and misses a page that moves it without scrolling.
@@ -38,6 +43,7 @@ function createBoard(el, { orientation, onMove }) {
       },
     },
   });
+  el.classList.toggle("can-move", free);
   const resized = new ResizeObserver(drawMarks);
   resized.observe(el);
 
@@ -166,6 +172,7 @@ function createBoard(el, { orientation, onMove }) {
   }
 
   return {
+    ground,
     show(chess, { last: lastMove = null, canMove = false, animate = false } = {}) {
       closeChoice();
       ground.cancelMove();

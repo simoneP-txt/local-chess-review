@@ -26,7 +26,7 @@ function showScreen(id) {
 function showBar() {
   const { id } = document.querySelector(".screen:not([hidden])");
   if (id === "puzzles") return setBar({ section: "puzzles", title: t("menu.puzzles"), back: goBack });
-  const flip = id === "moves" ? flipBoard : null;
+  const flip = { moves: flipBoard, editor: flipEditor }[id];
   if (review.board) return setBar({ section: "board", title: t("menu.board"), back: goBack, flip });
   const bar = { section: "games", back: goBack, arrow: true };
   if (id === "waiting") {
