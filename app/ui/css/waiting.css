@@ -29,7 +29,7 @@
   #waiting[data-unsaved=true][data-state=done] .wait-state { grid-template: "end buttons" "note buttons" / minmax(0, 1fr) auto; }
   #waiting:not([data-state=running]) :is(#wait-meter, #wait-now, #wait-count), #waiting[data-state=error] #wait-end { display: none; }
   #waiting[data-state=error] .wait-state { grid-template: "note buttons" / minmax(0, 1fr) auto; }
-  #wait-end { grid-area: end; font-size: 1rem; font-weight: 600; white-space: nowrap; }
+  #wait-end { grid-area: end; font-size: 1rem; font-weight: 600; }
   #wait-note { grid-area: note; max-height: 4.2rem; line-height: 1.05rem; }
   .wait-buttons { grid-area: buttons; }
   .wait-buttons .button { padding: 0 .75rem; font-size: .9375rem; }

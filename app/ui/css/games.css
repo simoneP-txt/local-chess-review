@@ -44,9 +44,9 @@
 .game .icon { display: none; }
 .game:not(.analyzed) > .button { background: var(--card); }
 .out { grid-area: out; display: inline-flex; align-items: center; justify-content: center; width: 2.75rem; height: 2.75rem; border: 1.5px solid var(--line); border-radius: .625rem; font-size: 1.25rem; font-weight: 700; line-height: 1; }
-.out.win { background: var(--petrol); color: #FBF8F0; }
+.out.win { background: var(--tag-best); color: var(--on-tag); }
 .out.loss { background: var(--tag-blunder); color: #FFFFFF; }
-.out.draw { background: var(--track); }
+.out.draw { background: var(--tag-good); color: var(--on-tag); }
 
 .players { grid-area: players; display: grid; gap: .4375rem .75rem; }
 .player { display: flex; align-items: center; gap: .3125rem; min-width: 0; }
