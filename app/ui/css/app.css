@@ -1,0 +1,230 @@
+/* The look of the app: colours, type, components, and the bar with its panels. Lengths in rem, so all grows together. */
+
+@font-face { font-family: "Fraunces"; src: url("../vendor/fonts/fraunces-latin-opsz-normal.woff2"); font-weight: 100 900; font-display: block; }
+@font-face { font-family: "Instrument Sans"; src: url("../vendor/fonts/instrument-sans-latin-wght-normal.woff2"); font-weight: 400 700; font-display: block; }
+@font-face { font-family: "IBM Plex Mono"; src: url("../vendor/fonts/ibm-plex-mono-latin-500-normal.woff2"); font-weight: 500; font-display: block; }
+@font-face { font-family: "IBM Plex Mono"; src: url("../vendor/fonts/ibm-plex-mono-latin-600-normal.woff2"); font-weight: 600; font-display: block; }
+/* Only the chess pieces, and only the flags: the ranges keep the other symbols to the fonts of the system. */
+@font-face { font-family: "Figurines"; src: url("../vendor/fonts/noto-sans-symbols-2-symbols-400-normal.woff2"); unicode-range: U+2654-265F; font-display: block; }
+@font-face { font-family: "Flags"; src: url("../vendor/TwemojiCountryFlags.woff2"); unicode-range: U+1F1E6-1F1FF; font-display: block; }
+
+/* ---------- colours: the names are those of the drawings ---------- */
+:root, [data-theme=light] {
+  color-scheme: light;
+  --bg: #E9E1CE; --card: #FBF8F0; --s2: #F1EAD8; --input: #FFFFFF;
+  --text: #14262B; --text2: #44585C; --title: #0F4C57; --link: #0F4C57;
+  --petrol: #0F4C57; --petrol-hover: #155C68; --petrol-press: #0A3A43; --petrol-line: #0F4C57;
+  --on-petrol: #FBF8F0; --on-petrol2: #B9CFCF;
+  --amber: #E8A33D; --amber-hover: #F0B04F; --amber-press: #CF8C26; --amber-line: #14262B; --on-amber: #14262B;
+  --card-line: #8B7C5C; --ctrl: #708183; --line: #14262B; --rule: #E3DAC4;
+  --sel: #F7DCA6; --sel-line: #14262B; --track: #E6DCC4; --dis: #E3DAC4; --dis-text: #526164;
+  --ring: #14262B; --shadow: 0 1px 0 rgb(20 38 43 / .08);
+  --dot-b: #14262B; --ev-b: #14262B;
+  --ok: #5FA83B;
+  /* the same in the two themes: the board and the classes of the moves */
+  --square-light: #DCE8E6; --square-dark: #4A8590; --square-to: #E8A33D; --square-from: #F1C06E; --arrow: #5FA83B;
+  --tag-brilliant: #26C6DA; --tag-great: #5B95E6; --tag-best: #6CA165; --tag-excellent: #A5D69A;
+  --tag-good: #C6C8BC; --tag-book: #B7A18A; --tag-forced: #D8E4EB; --tag-inaccuracy: #F4D23C;
+  --tag-mistake: #E56519; --tag-miss: #D66A9A; --tag-blunder: #BF271C;
+  --on-tag: #14262B; --on-tag-blunder: #FFFFFF;
+}
+[data-theme=dark] {
+  color-scheme: dark;
+  --bg: #0B1E22; --card: #143339; --s2: #1B434B; --input: #1B434B;
+  --text: #F2EDE0; --text2: #B7C4C3; --title: #F2EDE0; --link: #F2EDE0;
+  --petrol-line: #5D8791; --on-petrol: #F2EDE0; --on-petrol2: #B7C4C3; --amber-line: #E8A33D;
+  --card-line: #3C707B; --ctrl: #5D8791; --line: #F2EDE0; --rule: #24525B;
+  --sel: #3A473A; --sel-line: #E8A33D; --track: #1B434B; --dis: #143339; --dis-text: #8FA4A5;
+  --ring: #F2EDE0; --shadow: none; --ev-b: #0B1E22;
+}
+
+/* ---------- the browser's own styles off, outside the screens still in the old layer ---------- */
+*:where(:not(.old, .old *)) { box-sizing: border-box; margin: 0; padding: 0; }
+:where(h1, h2, h3, h4, button, input, select, textarea, legend, summary, pre):where(:not(.old *)) { font: inherit; color: inherit; letter-spacing: inherit; }
+:where(button, dialog, fieldset, hr):where(:not(.old *)) { border: 0; background: none; }
+:where(button, select, summary):where(:not(.old *)) { cursor: pointer; }
+:where(button, select):where(:not(.old *)):disabled { cursor: default; }
+:where(a):where(:not(.old *)) { color: inherit; text-decoration: none; }
+:where(ul, ol):where(:not(.old *)) { list-style: none; }
+:where(svg, img):where(:not(.old *)) { vertical-align: middle; }
+:where(legend):where(:not(.old *)) { float: none; width: auto; }
+:where(hr):where(:not(.old *)) { opacity: 1; color: inherit; }
+:where(small):where(:not(.old *)) { font-size: inherit; }
+[hidden] { display: none !important; }
+:focus-visible:where(:not(.old *)) { outline: 3px solid var(--ring); outline-offset: 2px; }
+
+html { font-size: clamp(100%, 100% + (100vw - 1900px) * .006, 125%); scroll-padding-top: var(--bar); -webkit-text-size-adjust: 100%; }
+body { background: var(--bg); color: var(--text); font: 400 1rem/1.5 "Flags", "Instrument Sans", "Figurines", system-ui, sans-serif; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation: none !important; transition: none !important; }
+}
+
+/* A screen not redone yet keeps its dark ground, and the light controls that go with it. */
+.old { display: flow-root; min-height: calc(100dvh - var(--bar)); background: #212529; color: #f8f9fa; color-scheme: light; }
+
+/* ---------- type ---------- */
+.title { font: 500 2rem/1.15 "Fraunces", Georgia, serif; color: var(--title); }
+.title.big { font-size: 3rem; line-height: 1.1; padding-bottom: .5rem; border-bottom: .25rem solid var(--amber); width: fit-content; }
+.heading { font: 600 1.5rem/1.2 "Fraunces", Georgia, serif; color: var(--title); }
+@media (max-width: 599px) { .title { font-size: 1.625rem; } .title.big { font-size: 2rem; } .heading { font-size: 1.375rem; } }
+.mono { font-family: "IBM Plex Mono", "Figurines", monospace; font-weight: 600; }
+.muted { color: var(--text2); }
+.fine { font-size: .875rem; }
+.cut { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.grow { flex: 1 1 auto; min-width: 0; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.icon { flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.icon-more { stroke-width: 3.4; }
+
+/* ---------- components ---------- */
+.box { background: var(--card); border: 1.5px solid var(--card-line); border-radius: 1rem; box-shadow: var(--shadow); }
+.box.petrol { background: var(--petrol); color: var(--on-petrol); border-color: var(--petrol-line); --ring: var(--on-petrol); --ctrl: var(--on-petrol); --title: var(--on-petrol); }
+.box.amber { background: var(--amber); color: var(--on-amber); border-color: var(--amber-line); --ring: var(--on-amber); --title: var(--on-amber); }
+
+.button {
+  flex: none; display: inline-flex; align-items: center; justify-content: center; gap: .5rem;
+  min-height: 3rem; padding: 0 1.25rem; border: 1.5px solid var(--ctrl); border-radius: .75rem;
+  font-weight: 600; line-height: 1.1; white-space: nowrap;
+}
+.button.square { width: 3rem; padding: 0; }
+.button.quiet { border-color: var(--link); color: var(--link); }
+.button.petrol { background: var(--petrol); color: #FBF8F0; border-color: var(--petrol-line); }
+.button.amber { background: var(--amber); color: var(--on-amber); border-color: var(--amber-line); font-weight: 700; }
+.button:active { background: var(--s2); }
+.box.petrol .button:not(.amber):active, .button.petrol:active { background: var(--petrol-press); }
+.button.amber:active { background: var(--amber-press); }
+.button:disabled { background: var(--dis); color: var(--dis-text); border-color: var(--card-line); }
+
+.field, .select select { width: 100%; height: 3.5rem; padding: 0 1rem; border: 1.5px solid var(--ctrl); border-radius: .75rem; background: var(--input); color: var(--text); font-size: 1.125rem; }
+.field::placeholder { color: var(--text2); opacity: 1; }
+.label { display: block; margin-bottom: .5rem; font-size: .875rem; font-weight: 600; }
+/* A native list with our arrow: <span class="select"><select>...</select>arrow</span>. */
+.select { position: relative; display: inline-flex; align-items: center; flex: none; max-width: 100%; }
+.select select { appearance: none; padding-right: 2.5rem; }
+.select > .icon { position: absolute; right: .75rem; pointer-events: none; }
+.select.compact select { height: 3rem; padding-left: .75rem; font-size: 1rem; font-weight: 600; }
+.select select:disabled { background: var(--dis); color: var(--dis-text); opacity: 1; }
+
+/* One choice among a few: buttons with aria-pressed, or labels around a radio in .sr-only. */
+.segment { position: relative; display: inline-flex; gap: 2px; padding: 3px; border: 1.5px solid var(--ctrl); border-radius: .75rem; background: var(--input); }
+.segment > * { flex: 1 1 auto; display: inline-flex; align-items: center; justify-content: center; min-height: 2.875rem; padding: 0 1.25rem; border: 1.5px solid transparent; border-radius: .5625rem; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.segment > [aria-pressed=true], .segment > [aria-selected=true], .segment > :has(:checked) { background: var(--amber); color: var(--on-amber); border-color: var(--amber-line); }
+.segment > :has(:focus-visible) { outline: 3px solid var(--ring); outline-offset: 2px; }
+
+.chip { flex: none; display: inline-flex; align-items: center; gap: .375rem; min-height: 2.75rem; padding: 0 1.125rem; border: 1.5px solid var(--ctrl); border-radius: 99rem; background: var(--s2); font-weight: 500; white-space: nowrap; }
+.chip[aria-pressed=true], .chip.on { background: var(--amber); color: var(--on-amber); border-color: var(--amber-line); font-weight: 600; }
+
+.dot { flex: none; display: inline-block; width: 1rem; height: 1rem; border: 1.5px solid var(--ring); border-radius: 50%; vertical-align: -.125rem; }
+.dot.white { background: #FFFFFF; }
+.dot.black { background: var(--dot-b); }
+.avatar { flex: none; display: inline-flex; align-items: center; justify-content: center; width: var(--size, 2.75rem); height: var(--size, 2.75rem); border: 1.5px solid var(--card-line); border-radius: 50%; object-fit: cover; color: #14262B; font: 600 calc(var(--size, 2.75rem) * .42)/1 "Fraunces", Georgia, serif; }
+.tag { flex: none; display: inline-flex; align-items: center; justify-content: center; width: var(--size); height: var(--size); border: 1.5px solid var(--ring); border-radius: 50%; color: var(--on-tag); font: 700 calc(var(--size) * .5)/1 "Instrument Sans", sans-serif; }
+.tag svg { width: 56%; height: 56%; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.tag[data-cls=best] svg { fill: currentColor; }
+.tag[data-cls=blunder] { color: var(--on-tag-blunder); }
+.tag[data-cls=pending] { border-style: dashed; color: inherit; }
+
+/* ---------- the bar ---------- */
+/* Its height is --bar: every screen can count on it. The windows are the five of the plan, A to E. */
+:root { --bar: 3.5rem; }
+@media (max-aspect-ratio: 1/1) and (max-height: 699px),
+       (min-aspect-ratio: 1001/1000) and (max-width: 699px), (min-aspect-ratio: 1001/1000) and (max-height: 519px) {
+  :root { --bar: 2.75rem; }
+  .bar-title small { display: none; }
+}
+@media (min-aspect-ratio: 1001/1000) and (min-width: 1400px) and (min-height: 820px) { :root { --bar: 4rem; } .bar.bar { padding-left: 1.75rem; } }
+
+.bar { position: sticky; top: 0; z-index: 100; display: flex; align-items: center; gap: .25rem; height: var(--bar); padding-left: .375rem; overflow: hidden; background: var(--petrol); color: var(--on-petrol); border-bottom: 1.5px solid var(--petrol-line); --ring: var(--on-petrol); user-select: none; }
+.bar :focus-visible, .drawer :focus-visible { outline-offset: -3px; }
+.bar-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 3rem; height: min(3rem, 100%); border-radius: .75rem; }
+.bar-title { display: flex; flex-direction: column; }
+.bar-title b { font: 600 1.25rem/1.3 "Fraunces", Georgia, serif; }
+.bar-title small { line-height: 1.2; font-size: .875rem; color: var(--on-petrol2); }
+.logo { display: inline-flex; align-items: center; gap: .625rem; font: 600 1.25rem/1 "Fraunces", Georgia, serif; white-space: nowrap; }
+.bar-link { flex: none; display: inline-flex; align-items: center; height: 2.75rem; padding: 0 1.125rem; border: 1.5px solid transparent; border-radius: 99rem; font-weight: 500; }
+.bar-link[aria-current] { background: var(--amber); color: var(--on-amber); border-color: var(--amber-line); font-weight: 600; }
+.bar-state { flex: none; display: inline-flex; align-items: center; gap: .625rem; height: 2.75rem; margin-right: .25rem; padding: 0 .875rem; border: 1.5px solid var(--on-petrol2); border-radius: .75rem; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.bar-state:disabled { opacity: .6; }
+.window-button { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 2.875rem; height: 100%; }
+.window-button:hover, .window-button.is-hovered { background: var(--petrol-hover); }  /* .is-hovered: the native snap menu covers the mouse */
+#window-close:hover { background: var(--tag-blunder); color: #FFFFFF; }
+.bar-icon:active, .bar-link:not([aria-current]):active, .bar-state:active { background: var(--petrol-press); }
+@media (hover: hover) {
+  .button:not(:disabled, :active):hover { background: var(--s2); }
+  .box.petrol .button:not(:disabled, :active):hover, .button.petrol:not(:disabled, :active):hover { background: var(--petrol-hover); }
+  .button.amber.amber:not(:disabled, :active):hover { background: var(--amber-hover); }
+  .bar-icon:not(:active):hover, .bar-link:not([aria-current], :active):hover, .bar-state:not(:disabled, :active):hover { background: var(--petrol-hover); }
+}
+
+.bar-wide { display: none; }
+@media (min-aspect-ratio: 1001/1000) and (min-width: 700px) and (min-height: 520px) { #btn-bar-flip { display: none; } }
+/* On Windows the three buttons of the window take the room of the title. */
+@media (max-width: 479px) {
+  .bar:has(.window-button) { gap: 0; }
+  .bar:has(.window-button) .bar-icon, .window-button { width: 2.25rem; }
+}
+@media (min-aspect-ratio: 1001/1000) and (min-width: 940px) and (min-height: 680px) {
+  .bar { gap: .5rem; padding-left: 1.25rem; }
+  .bar-wide { display: inline-flex; }
+  .bar-narrow { display: none; }
+  .bar > .logo { margin-right: 1rem; }
+}
+@media (min-aspect-ratio: 1001/1000) and (min-width: 940px) and (max-width: 1099px) and (min-height: 680px) {
+  .bar { gap: .125rem; padding-left: .875rem; }
+  .bar > .logo { margin-right: .5rem; }
+  .bar-link { padding: 0 .75rem; }
+  .bar-state { padding: 0 .625rem; }
+  .bar-icon, .window-button { width: 2.5rem; }
+}
+
+/* ---------- the drawer and the panels ---------- */
+.led { flex: none; width: .75rem; height: .75rem; border: 1.5px solid var(--ring); border-radius: 50%; background: var(--ok); }
+[data-state=busy] .led { background: var(--amber); }
+[data-state=down] .led { background: var(--tag-blunder); }
+.engine-state { display: inline-flex; align-items: center; gap: .625rem; }
+
+dialog::backdrop { background: rgb(20 38 43 / .55); }
+.drawer { position: fixed; inset: 0 auto 0 0; width: min(19.75rem, 100vw - 3.5rem); max-width: none; height: 100dvh; max-height: none; padding: 1rem .875rem; overflow-y: auto; background: var(--petrol); color: var(--on-petrol); --ring: var(--on-petrol); }
+.drawer .logo { height: 3rem; padding-left: .875rem; margin-bottom: .375rem; }
+.drawer-item { display: flex; align-items: center; gap: .875rem; width: 100%; min-height: 3.375rem; padding: 0 .875rem; margin-bottom: .375rem; border: 1.5px solid transparent; border-radius: .75rem; font-size: 1.0625rem; font-weight: 600; text-align: left; }
+.drawer-item[aria-current] { background: var(--amber); color: var(--on-amber); border-color: var(--amber-line); }
+.drawer-item:not([aria-current], div):active { background: var(--petrol-press); }
+.drawer-note { flex: none; font-size: .9375rem; color: var(--on-petrol2); }
+.drawer-item[aria-current] .drawer-note { color: inherit; }
+.drawer hr { margin: .625rem 0 1rem; border-top: 1px solid rgb(251 248 240 / .35); }
+.drawer .segment { background: transparent; border-color: var(--on-petrol2); }
+.drawer .segment > * { min-height: 2.625rem; padding: 0 .875rem; }
+@media (max-width: 359px) { .drawer .segment > * { padding: 0 .5rem; } }
+.drawer-theme { flex-wrap: wrap; gap: .5rem .875rem; padding-block: .875rem .375rem; }
+.drawer-theme .segment { flex: 1 0 100%; }
+.drawer-theme .segment > * { padding: 0 .375rem; }
+
+/* From the bottom of the window; in the wide ones shell.js puts it under the button that opened it. */
+.sheet { position: fixed; inset: auto 0 0; width: 100%; max-width: 40rem; max-height: calc(100dvh - 1.5rem); margin: 0 auto; padding: 0 1.25rem 1.375rem; overflow-y: auto; overscroll-behavior: contain; background: var(--card); color: var(--text); border: 1.5px solid var(--card-line); border-bottom: 0; border-radius: 1.5rem 1.5rem 0 0; }
+.sheet-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: .75rem; min-height: 3.75rem; margin: 0 -.5rem .25rem 0; padding-top: 1.25rem; background: var(--card); }
+.sheet-head::before { content: ""; position: absolute; top: .5rem; left: calc(50% - 1.375rem); width: 2.75rem; height: .3125rem; border-radius: 1rem; background: var(--ctrl); }
+.sheet-close { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 3rem; height: 3rem; border-radius: .75rem; }
+.sheet-close:hover { background: var(--s2); }
+@media (min-aspect-ratio: 1001/1000) and (min-width: 940px) and (min-height: 680px) {
+  dialog.sheet::backdrop { background: transparent; }
+  .sheet { inset: auto; width: 26.875rem; max-height: calc(100dvh - 1rem); padding: 0 1.375rem 1rem; border-bottom: 1.5px solid var(--card-line); border-radius: 1rem; box-shadow: 0 12px 32px rgb(20 38 43 / .28); }
+  .sheet.narrow { width: 22.5rem; }
+  .sheet-head { padding-top: .5rem; }
+  .sheet-head::before { display: none; }
+}
+
+/* The rows of a panel: a name and its control. */
+.setting { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem .875rem; min-height: 3.75rem; padding: .375rem 0; border-top: 1px solid var(--rule); }
+.setting > :last-child { margin-left: auto; }
+.setting .fine { display: block; }
+#theme-dialog .segment { display: flex; }
+.setting .segment > * { min-height: 2.375rem; padding: 0 .875rem; }
+button.setting { width: 100%; border-width: 1px 0 0; font-weight: 600; text-align: left; }
+.setting > .icon:first-child + span { flex: 1; }
+
+#credits-dialog { overflow-wrap: anywhere; }
+#credits-dialog ul { margin: .625rem 0; padding-left: 1.25rem; list-style: disc; }
+#credits-dialog summary { display: flex; align-items: center; min-height: 3rem; border-top: 1px solid var(--rule); font-weight: 600; }
+#credits-dialog details[open] summary .icon { rotate: 180deg; }
+#credits-dialog pre { font: 500 .875rem/1.5 "IBM Plex Mono", monospace; white-space: pre-wrap; }

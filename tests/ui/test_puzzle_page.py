@@ -1,7 +1,7 @@
 """The puzzle card of app/ui/, on the loading screen and alone: the rules, the Elo and the first level, on the fake core."""
 import pytest
 
-from tests.ui.conftest import HOLD
+from tests.ui.conftest import HOLD, go_to
 from tests.ui.test_pages_offline import PUZZLE
 from tests.ui.test_review_page import asked, fail, open_review, resolve
 
@@ -222,16 +222,17 @@ def test_the_next_puzzle_waits_for_the_points(page, base_url, fake):
 
 
 def test_puzzles_open_from_the_list_without_an_analysis(page, base_url, fake):
-    fake.answers.update(recent_accounts=[], puzzle=PUZZLE, engine_limits=None)
+    fake.answers.update(recent_accounts=[], puzzle=PUZZLE)
     page.goto(f"{base_url}/index.html")
-    page.click("#btn-puzzles")
+    go_to(page, "puzzles")
     page.wait_for_url("**/review.html")
     page.wait_for_function("() => puzzleStep === 1")
     expect(page.locator(".puzzle-card h6")).to_have_text("Puzzle")
     expect(page.locator("#loading-progress-bar")).to_be_hidden()
     expect(page.locator("#loading h4")).to_be_hidden()
     assert asked(fake, "game") == [] and asked(fake, "analyze") == []
-    page.click("#btn-back-nav")
+    assert asked(fake, "cancel_analysis") == [{}, {}]  # by the list and by this page
+    go_to(page, "games")
     page.wait_for_url("**/index.html")
 
 

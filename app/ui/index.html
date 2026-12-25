@@ -2,34 +2,22 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Chess Review</title>
-  <!-- Bootstrap 5 (responsive, mobile-first) -->
-  <link
-    href="vendor/bootstrap.min.css"
-    rel="stylesheet"
-  />
-  <link rel="stylesheet" href="css/style.css" />
+  <script src="js/theme.js"></script>
+  <link rel="stylesheet" href="css/old.css" />
+  <link rel="stylesheet" href="css/app.css" />
+  <script defer src="js/i18n.js"></script>
+  <script defer src="js/core.js"></script>
+  <script defer src="js/icons.js"></script>
+  <script defer src="js/shell.js"></script>
+  <script defer src="js/index.js"></script>
 </head>
-<body class="list-page bg-dark text-light">
-  <nav class="navbar navbar-dark bg-black border-bottom border-secondary">
-    <div class="container-fluid">
-      <span class="navbar-brand mb-0 h1" data-i18n="dashboard.brand">Chess Review</span>
+<body>
+  <header class="bar" id="bar" data-tauri-drag-region="deep"></header>
 
-      <!-- Engine panel button (enabled by index.js once the core answers), then the
-           language toggle: IT default, EN optional. Stored in localStorage. -->
-      <div class="d-flex align-items-center gap-2">
-        <button id="btn-engine" type="button" class="btn btn-outline-light btn-sm" data-i18n="engine.btn" disabled>Motore</button>
-        <label class="text-light small mb-0" for="lang-select" data-i18n="dashboard.lang_label">Lingua</label>
-        <select id="lang-select" class="form-select form-select-sm" style="width: auto;">
-          <option value="it">Italiano</option>
-          <option value="en">English</option>
-        </select>
-      </div>
-    </div>
-  </nav>
-
-  <main class="container py-4">
+  <main class="old list-page">
+  <div class="container py-4">
     <div class="row justify-content-center">
       <div class="col-12 col-md-8 col-lg-6">
         <div class="card bg-secondary-subtle text-dark shadow">
@@ -39,7 +27,7 @@
               Inserisci uno username della piattaforma per scaricare le sue partite.
             </p>
             <form id="search-form" class="d-flex flex-wrap gap-2">
-              <div class="btn-group" role="group">
+              <div class="btn-group" role="group" data-i18n-label="dashboard.site">
                 <input type="radio" class="btn-check" name="site" id="site-chesscom" value="chesscom" checked />
                 <label class="btn btn-outline-primary" for="site-chesscom">Chess.com</label>
                 <input type="radio" class="btn-check" name="site" id="site-lichess" value="lichess" />
@@ -57,7 +45,7 @@
                   required
                 />
                 <datalist id="recent-usernames"></datalist>
-                <button type="submit" class="btn btn-primary" id="btn-search" data-i18n="common.search">
+                <button type="submit" class="btn btn-primary" id="btn-search" data-i18n="dashboard.search">
                   Cerca
                 </button>
               </div>
@@ -67,73 +55,19 @@
             <div id="recent-list" class="d-flex flex-wrap gap-2 mt-2"></div>
           </div>
         </div>
-        <div class="d-flex justify-content-center gap-2 mt-3">
-          <button type="button" id="btn-free-board" class="btn btn-outline-light" data-i18n="board.btn">Scacchiera libera</button>
-          <button type="button" id="btn-puzzles" class="btn btn-outline-light" data-i18n="puzzle.btn">Puzzle</button>
-        </div>
       </div>
     </div>
 
     <div id="month-nav" class="d-none d-flex justify-content-center align-items-center gap-2 mt-3">
-      <button type="button" id="month-prev" class="btn btn-outline-light">&lsaquo;</button>
+      <button type="button" id="month-prev" class="btn btn-outline-light" data-i18n-label="month.prev">&lsaquo;</button>
       <span id="month-label" class="month-label" aria-live="polite"></span>
-      <button type="button" id="month-next" class="btn btn-outline-light">&rsaquo;</button>
+      <button type="button" id="month-next" class="btn btn-outline-light" data-i18n-label="month.next">&rsaquo;</button>
     </div>
 
     <div id="status" class="text-center mt-3" aria-live="polite"></div>
 
     <div id="games-wrapper" class="row mt-4 g-3"></div>
-
-    <div class="text-center mt-4">
-      <button type="button" id="btn-credits" class="btn btn-link link-light" data-i18n="credits.title">Crediti e licenze</button>
-    </div>
+  </div>
   </main>
-
-  <!-- Engine settings. Native dialog: Esc and the close button (a form with
-       method="dialog") close it. The options are filled by index.js. -->
-  <dialog id="engine-dialog" aria-labelledby="engine-title"
-          class="bg-secondary-subtle text-dark rounded shadow border-0 p-4" style="width: min(92vw, 24rem);">
-    <h5 id="engine-title" class="mb-3" data-i18n="engine.title">Impostazioni del motore</h5>
-    <label for="engine-depth" class="form-label" data-i18n="engine.depth">Profondità</label>
-    <select id="engine-depth" class="form-select form-select-lg mb-3"></select>
-    <label for="engine-engines" class="form-label" data-i18n="engine.engines">Motori</label>
-    <select id="engine-engines" class="form-select form-select-lg mb-3"></select>
-    <label for="engine-cache" class="form-label" data-i18n="engine.cache">Spazio per le analisi</label>
-    <select id="engine-cache" class="form-select form-select-lg" aria-describedby="engine-used"></select>
-    <div id="engine-used" class="small mt-1 mb-3"></div>
-    <div id="engine-status" class="small mb-2" role="status"></div>
-    <form method="dialog">
-      <button id="btn-engine-close" class="btn btn-secondary btn-lg w-100" data-i18n="engine.close">Chiudi</button>
-    </form>
-  </dialog>
-
-  <!-- In English whatever the language of the app. The full texts are in licenses.txt, written by
-       scripts/licenses.py. -->
-  <dialog id="credits-dialog" aria-labelledby="credits-title"
-          class="bg-secondary-subtle text-dark rounded shadow border-0 px-4 pt-4 pb-0" style="width: min(92vw, 40rem);">
-    <h5 id="credits-title" class="mb-3" data-i18n="credits.title">Crediti e licenze</h5>
-    <div lang="en">
-      <p class="mb-2">Chess Review is free software under the GNU GPL 3, with no warranty. The code is at
-        github.com/simoneP-txt/local-chess-review.</p>
-      <ul class="small ps-3">
-        <li>Engine: Stockfish 19 (GNU GPL 3)</li>
-        <li>Accuracy: formula adapted from Lichess (GNU AGPL 3)</li>
-        <li>Opening names and puzzles: Lichess (CC0)</li>
-        <li>Lichess rating conversion: data by Théophile Wallez (CC BY 4.0)</li>
-        <li>Pieces: Colin M.L. Burnett (CC BY-SA 3.0)</li>
-      </ul>
-      <details id="credits-texts">
-        <summary class="py-2">License texts and libraries used</summary>
-        <pre class="mb-0"></pre>
-      </details>
-    </div>
-    <form method="dialog" class="sticky-bottom bg-secondary-subtle py-3">
-      <button id="btn-credits-close" class="btn btn-secondary btn-lg w-100" data-i18n="engine.close">Chiudi</button>
-    </form>
-  </dialog>
-
-  <script src="js/i18n.js"></script>
-  <script src="js/core.js"></script>
-  <script src="js/index.js"></script>
 </body>
 </html>

@@ -16,6 +16,13 @@ UI = ROOT / "app" / "ui"
 CSP = json.loads((ROOT / "app/src-tauri/tauri.conf.json").read_text(encoding="utf-8"))["app"]["security"]["csp"]
 PHONE, SIDEWAYS, DESKTOP = (390, 844), (844, 360), (1440, 900)
 AVATARS = "https://avatars.test/"  # the only remote address a page may ask for; it never answers
+WINDOWS = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/140.0.0.0 Safari/537.36"
+ANDROID = "Mozilla/5.0 (Linux; Android 16) AppleWebKit/537.36 Chrome/140.0.0.0 Mobile Safari/537.36"
+
+LIMITS = {"cores": 8, "engines": {"min": 1, "max": 8, "default": 6}, "depth": {"min": 10, "max": 22, "default": 15},
+          "version": "Stockfish 19", "error": None}
+SETTINGS = {"depth": 15, "explore_depth": 17, "engines": 6, "cache_limit_mb": None, "cache_used_bytes": 3 * 1024 * 1024}
+DEFAULTS = {"engine_limits": LIMITS, "settings": SETTINGS, "cancel_analysis": None}  # what the bar of every page asks
 
 
 class PageHandler(SimpleHTTPRequestHandler):
@@ -43,14 +50,15 @@ class CoreError(Exception):
 
 
 class FakeCore:
-    """`answers[command]` is HOLD, a value, or a function of the arguments that returns one or raises CoreError."""
+    """`answers[command]` is HOLD, a value, or a function of the arguments that returns one or raises CoreError.
+    The commands of DEFAULTS answer without being set."""
 
     def __init__(self):
         self.answers, self.calls = {}, []
 
     def invoke(self, _source, command, args):
         self.calls.append((command, args))
-        answer = self.answers[command]
+        answer = self.answers[command] if command in self.answers else DEFAULTS[command]
         try:
             value = answer(args) if callable(answer) else answer
             return {"hold": True} if value is HOLD else {"value": value}
@@ -87,7 +95,9 @@ def fake():
 @pytest.fixture
 def page(browser, base_url, fake, request):
     width, height, *touch = getattr(request, "param", PHONE)  # a third value: a touch screen
-    context = browser.new_context(viewport={"width": width, "height": height}, has_touch=bool(touch))
+    windows = width >= 1000 and not touch
+    context = browser.new_context(viewport={"width": width, "height": height}, has_touch=bool(touch),
+                                  user_agent=WINDOWS if windows else ANDROID)
     page = context.new_page()
     page.set_default_timeout(15_000)
     page.expose_binding("fakeInvoke", fake.invoke)
@@ -104,3 +114,47 @@ def page(browser, base_url, fake, request):
     yield page
     context.close()
     assert not problems, "\n".join(problems)
+
+
+def open_menu(page, wide):
+    """Opens where the choices of the app are: the panel of the button `wide` in the whole bar, else ☰, else ⋯."""
+    for button in (wide, "#btn-menu", "#btn-more"):
+        if page.is_visible(button):
+            page.click(button)
+            return page.locator("dialog[open]")
+    raise AssertionError("no menu in the bar")
+
+
+def close_menu(page):
+    page.keyboard.press("Escape")
+    page.wait_for_selector("dialog[open]", state="detached")
+
+
+def open_engine(page):
+    page.wait_for_selector("#btn-engine:enabled", state="attached")
+    if open_menu(page, "#btn-engine").get_attribute("id") != "engine-dialog":
+        page.locator("dialog[open] [data-panel=engine-dialog]").click()
+    page.wait_for_selector("#engine-dialog", state="visible")
+
+
+def open_credits(page):
+    open_menu(page, "#btn-gear").locator("[data-panel=credits-dialog]").click()
+
+
+def choose_lang(page, lang):
+    open_menu(page, "#btn-gear").locator(f"[data-lang-choice={lang}]").click()
+    close_menu(page)
+
+
+def choose_theme(page, theme):
+    open_menu(page, "#btn-theme").locator(f"[data-theme-choice={theme}]").click()
+    close_menu(page)
+
+
+def go_to(page, section):
+    """"games", "puzzles" or "board", from the bar or from the drawer."""
+    link = page.locator(f"#bar [data-section={section}]")
+    if not link.is_visible():
+        page.click("#btn-menu")
+        link = page.locator(f"#drawer [data-section={section}]")
+    link.click()

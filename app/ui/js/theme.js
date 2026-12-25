@@ -1,0 +1,50 @@
+/* Theme and text size. The only script that runs before the body: the page is right from the first paint. */
+
+/* localStorage, or the memory of the page when the browser refuses it. */
+const notStored = {};
+function readStored(key) {
+  if (key in notStored) return notStored[key];
+  try { return localStorage.getItem(key); }
+  catch { return null; }
+}
+function writeStored(key, value) {
+  try {
+    localStorage.setItem(key, value);
+    delete notStored[key];
+  } catch { notStored[key] = value; }
+}
+
+const darkSystem = matchMedia("(prefers-color-scheme: dark)");
+
+/* "light", "dark", or "system" for anything else. */
+function getTheme() {
+  const theme = readStored("chessreview.theme");
+  return theme === "light" || theme === "dark" ? theme : "system";
+}
+
+function setTheme(theme) {
+  writeStored("chessreview.theme", theme);
+  applyTheme();
+}
+
+function applyTheme() {
+  const theme = getTheme();
+  const dark = theme === "system" ? darkSystem.matches : theme === "dark";
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  window.android?.setTheme(theme);  // for the system bars: Android knows what its own theme is
+}
+
+/* Android's larger text: the whole page is laid out larger, down to 320 points of width. */
+function applyTextSize() {
+  const scale = Math.max(1, Math.min(window.android.fontScale(), outerWidth / 320));
+  document.querySelector("meta[name=viewport]").content =
+    scale === 1 ? "width=device-width, initial-scale=1" : `initial-scale=${scale.toFixed(3)}`;
+}
+
+darkSystem.addEventListener("change", applyTheme);
+applyTheme();
+if (window.android) {
+  addEventListener("resize", applyTextSize);
+  document.addEventListener("visibilitychange", applyTextSize);  // back from Android's settings
+  applyTextSize();
+}

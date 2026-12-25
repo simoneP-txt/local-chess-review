@@ -1,0 +1,4 @@
+/* The styles of the screens not redone yet, under those of app.css whatever their weight. */
+@import url("../vendor/bootstrap.min.css") layer(old);
+@import url("../vendor/chessboard-1.0.0.min.css") layer(old);
+@import url("style.css") layer(old);

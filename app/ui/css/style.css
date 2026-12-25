@@ -2,11 +2,6 @@
    Chess Review Local - global styles
    ========================================== */
 
-body {
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  min-height: 100vh;
-}
-
 /* ============================================================
    Dashboard (games list)
    ============================================================ */
@@ -27,14 +22,7 @@ body {
 .player-line .flag { font-size: 1.1rem; }
 .player-line .name { font-weight: 600; flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .player-line .elo  { color: #6c757d; font-size: 0.85rem; }
-.player-line .card-avatar {
-  width: 24px; height: 24px; flex-shrink: 0;
-  border-radius: 50%; object-fit: cover;
-  background: #e0e0e0; display: inline-flex;
-  align-items: center; justify-content: center;
-  font-size: 0.8rem; font-weight: 700; color: #495057;
-  border: 1px solid #ced4da;
-}
+.player-line .avatar { --size: 24px; }
 .vs-label {
   text-align: center; font-size: 0.75rem; color: #999;
   margin: 2px 0; text-transform: uppercase; letter-spacing: 1px;
@@ -46,8 +34,6 @@ body {
 .list-page .form-select { min-height: 2.75rem; }
 .list-page .btn { min-width: 2.75rem; }
 .list-page label.btn { display: flex; align-items: center; }
-#credits-dialog { overflow-wrap: anywhere; }
-#credits-texts pre { font-size: 0.75rem; white-space: pre-wrap; }
 .search-name { flex: 1 1 14rem; }
 .search-name .btn { flex-shrink: 0; }
 .month-label { min-width: 11rem; text-align: center; font-weight: 600; }
@@ -332,8 +318,6 @@ body {
 #loading-progress-bar { transition: none; }
 /* A saved review has nothing to wait for: only the status row, for an error. */
 #loading.reopening > :not(#loading-row) { display: none; }
-/* Puzzles from the list: no analysis to wait for. */
-#loading.only-puzzles > :not(.puzzle-card) { display: none; }
 .review-ready {
   display: inline-flex;
   align-items: center;
@@ -578,7 +562,7 @@ body {
    Free board: the editor, and the review screen without a game
    ============================================================ */
 /* As high as the window at most: 8 rows and the two trays. */
-#editor-board-wrapper { max-width: min(440px, (100vh - 1rem) * 0.8); margin: 0 auto; }
+#editor-board-wrapper { max-width: min(440px, (100vh - 1rem - var(--bar)) * 0.8); margin: 0 auto; }
 /* Here a finger draws, erases and drags from any square: no scrolling. */
 #editor-board { touch-action: none; }
 /* The trays in the colour of the light squares: black and white pieces both show. */
@@ -592,7 +576,7 @@ body {
 .castling-grid .form-check { min-height: 2rem; margin: 0; }
 .saved-open { flex: 1; min-width: 0; text-align: left; overflow-wrap: anywhere; }
 .free-board #player-top, .free-board #player-bottom, .free-board #moves-column, .free-board #btn-start,
-.free-board #btn-next, .free-board #btn-end, .free-board #btn-back-summary { display: none; }
+.free-board #btn-next, .free-board #btn-end { display: none; }
 .free-board #main > .row { justify-content: center; }
 .free-board #current-move-info { min-height: 0; margin-bottom: 8px; }  /* one line, so the explorer stays on the screen */
 

@@ -1,0 +1,514 @@
+"""What the two pages share: the bar, the drawer, the panels, the engine's state, theme, language and the window."""
+import json
+import re
+
+import pytest
+
+from tests.ui.conftest import DESKTOP, HOLD, LIMITS, PHONE, choose_lang, choose_theme, go_to, open_credits, open_engine, open_menu
+from tests.ui.layout import SIZES, check
+from tests.ui.test_free_board import ENDGAME, library, open_board, paste
+from tests.ui.test_list_page import asked, card, month_list, open_list, search
+from tests.ui.test_pages_offline import PUZZLE
+from tests.ui.test_review_page import (analysis, explored, fail, held, open_review, overlay, piece_on, play, progress, resolve,
+                                       start_review)
+
+sync_api = pytest.importorskip("playwright.sync_api")
+expect = sync_api.expect
+
+THEME = "document.documentElement.dataset.theme"
+DOWN = {**LIMITS, "error": {"key": "error.engine", "params": {"detail": "boom"}}}
+both_pages = pytest.mark.parametrize("page", [PHONE, DESKTOP], indirect=True, ids=["390x844", "1440x900"])
+
+
+def shown_state(page):
+    """The engine's state in the wide bar, or in the drawer."""
+    return page.locator("#btn-engine .engine-state" if page.is_visible("#btn-engine") else "#drawer .engine-state")
+
+
+# ---------- theme ----------
+
+def test_the_chosen_theme_holds_before_the_body_exists(page, base_url, fake):
+    page.add_init_script("""localStorage.setItem("chessreview.theme", "dark");
+        new MutationObserver((_, observer) => {
+            if (!document.body) return;
+            window.themeAtBody = document.documentElement.dataset.theme;
+            observer.disconnect();
+        }).observe(document, { childList: true, subtree: true });""")
+    open_list(page, base_url, fake)
+    assert page.evaluate("themeAtBody") == "dark"
+
+
+@pytest.mark.parametrize("stored", [None, "system", "{broken"], ids=["none", "system", "broken"])
+def test_the_theme_follows_the_system(page, base_url, fake, stored):
+    if stored:
+        page.add_init_script(f'localStorage.setItem("chessreview.theme", "{stored}");')
+    page.emulate_media(color_scheme="light")
+    open_list(page, base_url, fake)
+    assert page.evaluate(THEME) == "light"
+    assert page.evaluate("getTheme()") == "system"
+    page.emulate_media(color_scheme="dark")
+    page.wait_for_function(f"() => {THEME} === 'dark'")
+
+
+@both_pages
+def test_the_theme_is_chosen_from_the_menu_and_kept(page, base_url, fake):
+    page.emulate_media(color_scheme="light")
+    open_list(page, base_url, fake)
+    choose_theme(page, "dark")
+    assert page.evaluate(THEME) == "dark"
+    assert page.evaluate("getComputedStyle(document.body).backgroundColor") == "rgb(11, 30, 34)"
+    page.reload()
+    assert page.evaluate(THEME) == "dark"
+    pressed = open_menu(page, "#btn-theme").locator("[data-theme-choice][aria-pressed=true]")
+    expect(pressed).to_have_text("Scuro")
+
+
+def test_without_a_storage_the_choices_last_as_long_as_the_page(page, base_url, fake):
+    page.add_init_script("Object.defineProperty(window, 'localStorage', { get() { throw new Error('off'); } });")
+    page.emulate_media(color_scheme="light")
+    open_list(page, base_url, fake)
+    assert page.evaluate(THEME) == "light"
+    choose_theme(page, "dark")
+    assert page.evaluate(THEME) == "dark"
+    choose_lang(page, "en")
+    expect(page.locator("#drawer [data-section=games]")).to_have_text("Games", use_inner_text=False)
+
+
+# ---------- Android: the system bars and the larger text ----------
+
+ANDROID_SIDE = """window.fontScale = %s; window.themes = [];
+    window.android = { fontScale: () => fontScale, setTheme: (theme) => { themes.push(theme); } };"""
+
+
+def android_page(browser, base_url, fake, width, scale):
+    context = browser.new_context(viewport={"width": width, "height": 800}, is_mobile=True, has_touch=True)
+    page = context.new_page()
+    page.expose_binding("fakeInvoke", fake.invoke)
+    page.add_init_script(path="tests/ui/fake_core.js")
+    page.add_init_script(ANDROID_SIDE % scale)
+    fake.answers["recent_accounts"] = []
+    page.goto(f"{base_url}/index.html")
+    return page
+
+
+@pytest.mark.parametrize("width, scale, expected", [(390, 1, 390), (390, 0.85, 390), (416, 1.3, 320), (520, 1.3, 400),
+                                                    (360, 1.3, 320)])
+def test_a_larger_text_lays_the_page_out_narrower(browser, base_url, fake, width, scale, expected):
+    page = android_page(browser, base_url, fake, width, scale)
+    assert page.evaluate("innerWidth") == pytest.approx(expected, abs=1)
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.context.close()
+
+
+def test_the_text_size_is_read_again_when_the_page_comes_back(browser, base_url, fake):
+    page = android_page(browser, base_url, fake, 520, 1)
+    assert page.evaluate("innerWidth") == 520
+    page.evaluate("fontScale = 1.3; document.dispatchEvent(new Event('visibilitychange'))")
+    page.wait_for_function("() => innerWidth === 400")
+    page.evaluate("fontScale = 1; document.dispatchEvent(new Event('visibilitychange'))")
+    page.wait_for_function("() => innerWidth === 520")
+    page.context.close()
+
+
+def test_android_is_told_the_theme(browser, base_url, fake):
+    page = android_page(browser, base_url, fake, 390, 1)
+    assert page.evaluate("themes") == ["system"]
+    page.evaluate("setTheme('dark')")
+    assert page.evaluate("themes") == ["system", "dark"]
+    page.reload()
+    assert page.evaluate("themes") == ["dark"]
+    page.context.close()
+
+
+# ---------- language ----------
+
+@both_pages
+def test_the_language_changes_without_a_reload(page, base_url, fake):
+    fake.answers["games"] = month_list(games=[card(1, black_country=None, black_avatar=None, depths=[15])])
+    fake.answers["players"] = [{"name": "beta", "country": "FR", "avatar": ""}]
+    open_list(page, base_url, fake)
+    search(page)
+    page.wait_for_selector(".game-card >> text=🇫🇷")
+    origin = page.evaluate("performance.timeOrigin")
+    choose_lang(page, "en")
+    assert page.evaluate("performance.timeOrigin") == origin
+    assert page.evaluate("document.documentElement.lang") == "en"
+    assert page.inner_text("#month-label") == "December 2026"
+    assert "Found 1 games for alpha" in page.inner_text("#status")
+    assert "Win" in page.inner_text(".game-card") and "Analyzed" in page.inner_text(".game-card")
+    assert "🇫🇷" in page.inner_text(".game-card")  # what came after the list is still there
+    assert page.get_attribute("#month-prev", "aria-label") == "Previous month"
+    expect(page.locator("#recent-list")).to_have_text("No recent searches.")
+    assert page.locator("#drawer [data-section=games]").text_content().strip() == "Games"
+    assert len(asked(fake, "games")) == 1 and len(asked(fake, "players")) == 1
+    choose_lang(page, "it")
+    assert page.inner_text("#month-label") == "dicembre 2026"
+
+
+@pytest.mark.parametrize("page", [DESKTOP], indirect=True, ids=["1440x900"])
+def test_the_language_changes_during_an_analysis(page, base_url, fake):
+    fake.answers["analyze"] = HOLD
+    open_review(page, base_url, fake)
+    progress(page, step="searching", done=31, total=50)
+    page.wait_for_function("() => puzzleStep === 1")
+    play_puzzle = lambda name: page.click(f'#puzzle-board [data-square="{name}"]')
+    play_puzzle("e7"), play_puzzle("e5")
+    page.wait_for_function("() => puzzleStep === 3")
+    fen = page.evaluate("puzzleChess.fen()")
+    origin = page.evaluate("performance.timeOrigin")
+    choose_lang(page, "en")
+    expect(shown_state(page)).to_have_text("Analyzing · 62%")
+    expect(page.locator("#loading-status")).to_have_text("Stockfish: 31 of 50 positions")
+    expect(page.locator("#puzzle-status")).to_have_text("Continue: find the next move.")
+    expect(page.locator("#puzzle-rating")).to_have_text("Puzzle difficulty: 1500")
+    assert page.evaluate("puzzleChess.fen()") == fen
+    progress(page, step="searching", done=40, total=50)
+    expect(page.locator("#loading-status")).to_have_text("Stockfish: 40 of 50 positions")
+    resolve(page, "analyze", analysis())
+    expect(page.locator("#review-ready")).to_contain_text("Review ready")
+    assert page.evaluate("performance.timeOrigin") == origin
+    assert len(asked(fake, "analyze")) == 1 and not asked(fake, "cancel_analysis")
+
+
+def test_the_language_keeps_the_move_and_the_tried_ones(page, base_url, fake):
+    fake.answers["explore"] = explored("blunder")
+    start_review(page, base_url, fake)
+    page.click("#btn-next")
+    page.click("#btn-next")
+    play(page, "d2", "d4")
+    expect(overlay(page, "d4")).to_have_text("??")
+    choose_lang(page, "en")
+    expect(page.locator("#bar-title")).to_have_text("Review")
+    expect(page.locator("#bar-subtitle")).to_have_text("vs beta")
+    expect(page.locator(".move-row").first).to_contain_text(re.compile("Best|Excellent|Good|Book|Miss|Mistake|Blunder"))
+    expect(page.locator("#variation-moves .tried-move")).to_have_text(["d4??"])
+    expect(overlay(page, "d4")).to_have_attribute("title", "Blunder")
+    assert page.evaluate("currentPly") == 2
+    assert piece_on(page, "d4") == "wP"
+    assert len(asked(fake, "explore")) == 1
+    page.click("#btn-back-nav")
+    expect(page.locator("#summary-screen")).to_contain_text("Game phases")
+
+
+def test_the_language_keeps_the_composed_position(page, base_url, fake):
+    library(fake, [{"id": 1, "name": "alpha", "fen": ENDGAME, "black_view": False, "created_at": 0}])
+    open_board(page, base_url, fake)
+    paste(page, ENDGAME)
+    choose_lang(page, "en")
+    expect(page.locator("#fen")).to_have_value(ENDGAME)
+    expect(page.locator("#bar-title")).to_have_text("Free board")
+    expect(page.locator('#editor-board [data-square="e1"]')).to_have_attribute("aria-label", "e1, the king, white")
+    expect(page.get_by_role("button", name="Delete alpha")).to_be_visible()
+
+
+# ---------- bar, drawer and panels ----------
+
+@pytest.mark.parametrize("how", ["Escape", "outside", "back button"])
+def test_the_drawer_opens_and_closes(page, base_url, fake, how):
+    fake.answers["puzzle"] = PUZZLE
+    open_list(page, base_url, fake)
+    page.click("#btn-menu")
+    drawer = page.locator("#drawer")
+    expect(drawer).to_be_visible()
+    expect(page.locator("#drawer-elo")).to_have_text("Elo 1200")
+    expect(drawer.locator("[aria-current]")).to_have_text("Partite")
+    if how == "Escape":
+        page.keyboard.press("Escape")
+    elif how == "outside":
+        page.mouse.click(380, 700)
+    else:
+        page.evaluate("fakeBackButton()")
+    expect(drawer).to_be_hidden()
+    expect(page.locator("#btn-menu")).to_be_focused()
+    assert not asked(fake, "quit")
+
+
+@both_pages
+@pytest.mark.parametrize("how", ["Escape", "outside", "close button", "back button"])
+def test_a_panel_closes_and_gives_the_keyboard_back(page, base_url, fake, how):
+    open_list(page, base_url, fake)
+    open_engine(page)
+    panel = page.locator("#engine-dialog")
+    box = panel.bounding_box()
+    page.mouse.click(box["x"] + 30, box["y"] + 40)  # inside: it stays
+    expect(panel).to_be_visible()
+    if how == "Escape":
+        page.keyboard.press("Escape")
+    elif how == "outside":
+        page.mouse.click(5, 100)
+    elif how == "close button":
+        panel.locator(".sheet-close").click()
+    else:
+        page.evaluate("fakeBackButton()")
+    expect(panel).to_be_hidden()
+    expect(page.locator("#btn-engine" if page.is_visible("#btn-engine") else "#btn-menu")).to_be_focused()
+    assert not asked(fake, "quit")
+
+
+@both_pages
+def test_a_drag_that_ends_outside_keeps_the_panel(page, base_url, fake):
+    open_list(page, base_url, fake)
+    open_credits(page)
+    text = page.locator("#credits-dialog p").bounding_box()
+    page.mouse.move(text["x"] + 40, text["y"] + 10)
+    page.mouse.down()
+    page.mouse.move(5, 100)
+    page.mouse.up()
+    expect(page.locator("#credits-dialog")).to_be_visible()
+
+
+def test_the_panels_have_the_text_of_the_page(page, base_url, fake):
+    open_list(page, base_url, fake)
+    sizes = page.locator("dialog").evaluate_all("dialogs => dialogs.map((el) => getComputedStyle(el).fontSize)")
+    assert set(sizes) == {"16px"}
+
+
+def test_a_screen_makes_a_panel_of_its_own(page, base_url, fake):
+    open_list(page, base_url, fake)
+    page.evaluate("""() => {
+        document.body.insertAdjacentHTML("beforeend",
+            `<dialog class="sheet narrow" id="own" data-i18n-label="menu.puzzles">${sheetHead(heading("menu.puzzles"))}</dialog>`);
+        applyI18nToDom();
+        openPanel(byId("own"), byId("btn-menu"));
+    }""")
+    panel = page.get_by_role("dialog", name="Puzzle")
+    expect(panel.get_by_role("heading")).to_have_text("Puzzle")
+    panel.get_by_role("button", name="Chiudi").click()
+    expect(panel).to_be_hidden()
+
+
+def test_the_back_button_closes_only_the_panel(page, base_url, fake):
+    start_review(page, base_url, fake)
+    open_engine(page)
+    page.evaluate("fakeBackButton()")
+    expect(page.locator("#engine-dialog")).to_be_hidden()
+    expect(page.locator("#main")).to_be_visible()
+    page.evaluate("fakeBackButton()")
+    expect(page.locator("#summary-screen")).to_be_visible()
+
+
+@pytest.mark.parametrize("page", [DESKTOP], indirect=True, ids=["1440x900"])
+def test_a_panel_drops_from_its_button_and_follows_the_window(page, base_url, fake):
+    open_list(page, base_url, fake)
+    open_engine(page)
+    button, panel = (page.locator(at).bounding_box() for at in ("#btn-engine", "#engine-dialog"))
+    assert panel["y"] == pytest.approx(button["y"] + button["height"] + 8, abs=1)
+    assert panel["x"] + panel["width"] == pytest.approx(button["x"] + button["width"], abs=1)
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.wait_for_timeout(100)
+    panel = page.locator("#engine-dialog").bounding_box()
+    assert (panel["x"], panel["y"] + panel["height"]) == (0, 844)  # from the bottom
+
+
+@both_pages
+def test_the_menu_leads_everywhere(page, base_url, fake):
+    fake.answers["puzzle"] = PUZZLE
+    library(fake)
+    open_list(page, base_url, fake)
+    go_to(page, "puzzles")
+    page.wait_for_url("**/review.html")
+    expect(page.locator("#puzzles .puzzle-card")).to_be_visible()
+    assert page.locator("[aria-current]").evaluate_all("links => links.map((a) => a.dataset.section)") == ["puzzles", "puzzles"]
+    go_to(page, "board")
+    expect(page.locator("#editor")).to_be_visible()
+    go_to(page, "games")
+    page.wait_for_url("**/index.html")
+
+
+@pytest.mark.parametrize("page", [*SIZES, (940, 680), (2560, 1400)], indirect=True, ids=lambda size: "x".join(map(str, size)))
+@pytest.mark.parametrize("lang", ["it", "en"])
+@pytest.mark.parametrize("windows", [False, True], ids=["", "windows"])
+def test_the_bar_stays_on_one_line(page, base_url, fake, lang, windows):
+    page.add_init_script(f'localStorage.setItem("chessreview.lang", "{lang}");')
+    if windows:
+        page.add_init_script("Object.defineProperty(navigator, 'userAgent', { value: 'Windows' });")
+    touch = 36 if windows else 48  # a window with those buttons is used with a mouse
+    open_list(page, base_url, fake)
+    page.evaluate("""() => {
+        document.querySelector("main").hidden = true;  // only the bar
+        setAnalysis(100);
+    }""")
+    assert check(page, touch=touch) == []
+    page.evaluate("""name => setBar({ section: "games", title: t("moves.bar"), subtitle: name, back() {}, arrow: true, more: [],
+                                     flip() {} })""", "Abcdefghij" * 3)
+    assert check(page, touch=touch) == []
+    assert page.evaluate("""() => {
+        const bar = document.getElementById("bar").getBoundingClientRect();
+        return [...document.querySelectorAll("#bar > *, #bar nav > *")].filter((el) => el.getClientRects().length)
+            .every((el) => el.getBoundingClientRect().bottom <= bar.bottom);
+    }""")
+    assert page.evaluate("""() => ["summary.bar", "moves.bar"].filter((key) => {
+        const title = document.getElementById("bar-title");
+        title.textContent = t(key);
+        return title.scrollWidth > title.clientWidth;
+    })""") == []  # the whole title, not its dots
+
+
+@pytest.mark.parametrize("page", [*SIZES, (940, 680), (2560, 1400)], indirect=True, ids=lambda size: "x".join(map(str, size)))
+@pytest.mark.parametrize("lang", ["it", "en"])
+def test_the_drawer_and_the_panels_fit_every_window(page, base_url, fake, lang):
+    page.add_init_script(f'localStorage.setItem("chessreview.lang", "{lang}");')
+    fake.answers["puzzle"] = PUZZLE
+    fake.answers["engine_limits"] = DOWN
+    start_review(page, base_url, fake)
+    page.evaluate("""() => setBar({ section: "games", title: "x", back() {}, arrow: true,
+                                    more: [{ key: "board.save", icon: "copy", run() {} }] })""")
+    for dialog in page.locator("dialog").all():
+        page.evaluate("dialog => openPanel(dialog, document.querySelector('#bar button:not([hidden], [disabled])'))",
+                      dialog.element_handle())
+        assert check(page) == [], dialog.get_attribute("id")
+        page.keyboard.press("Escape")
+
+
+def test_the_more_menu_of_a_screen(page, base_url, fake):
+    open_list(page, base_url, fake)
+    page.evaluate("""() => {
+        window.ran = [];
+        setBar({ section: "games", title: "x", arrow: true, back: () => ran.push("back"), flip: () => ran.push("flip"), more: [
+            { key: "board.save", icon: "copy", run: () => ran.push("one") },
+            { key: "board.clear", icon: "copy", run: () => ran.push("two"), disabled: true }] });
+    }""")
+    page.click("#btn-more")
+    items = page.locator("#more-items button")
+    expect(items).to_have_text(["Salva", "Svuota"])
+    expect(items.nth(1)).to_be_disabled()
+    items.first.click()
+    expect(page.locator("#more-dialog")).to_be_hidden()
+    page.click("#btn-bar-flip")
+    page.click("#btn-back-nav")
+    assert page.evaluate("ran") == ["one", "flip", "back"]
+    expect(page.locator("#btn-menu")).to_be_hidden()
+
+
+# ---------- the state of the engine ----------
+
+@both_pages
+def test_an_engine_that_does_not_start_says_why(page, base_url, fake):
+    fake.answers["engine_limits"] = DOWN
+    fake.answers["explore"] = fail("error.engine", detail="boom")
+    start_review(page, base_url, fake)
+    expect(page.locator("#btn-engine .engine-state")).to_have_text("Non parte")
+    open_engine(page)
+    expect(page.locator("#engine-title")).to_have_text("Non parte")
+    expect(page.locator("#engine-error")).to_have_text("Stockfish si è fermato con un errore: boom")
+    page.keyboard.press("Escape")
+    fake.answers["engine_limits"] = LIMITS
+    fake.answers["explore"] = explored()
+    play(page, "d2", "d4")  # the engine starts: the page asks again by itself
+    expect(page.locator("#btn-engine .engine-state")).to_have_text("Pronto")
+    expect(page.locator("#engine-error")).to_have_text("")
+
+
+@pytest.mark.parametrize("page", [DESKTOP], indirect=True, ids=["1440x900"])
+def test_the_bar_follows_the_analysis(page, base_url, fake):
+    fake.answers["analyze"] = HOLD
+    open_review(page, base_url, fake)
+    expect(shown_state(page)).to_have_text("In analisi · 0%")
+    progress(page, step="searching", done=31, total=50)
+    expect(shown_state(page)).to_have_text("In analisi · 62%")
+    open_engine(page)
+    page.wait_for_function("() => document.getElementById('engine-used').textContent")
+    page.wait_for_timeout(100)
+    fields = page.locator("#engine-dialog select")
+    assert fields.count() == 4 and all(field.is_disabled() for field in fields.all())
+    states = len(asked(fake, "engine_limits"))
+    resolve(page, "analyze", analysis())
+    expect(shown_state(page)).to_have_text("Pronto")
+    assert all(field.is_enabled() for field in fields.all())
+    assert len(asked(fake, "engine_limits")) == states + 1
+    progress(page, step="searching", done=50, total=50)  # the channel may come after the answer
+    expect(shown_state(page)).to_have_text("Pronto")
+
+
+@pytest.mark.parametrize("page", [DESKTOP], indirect=True, ids=["1440x900"])
+def test_a_failed_analysis_frees_the_panel(page, base_url, fake):
+    fake.answers["analyze"] = fail("error.engine", detail="boom")
+    fake.answers["engine_limits"] = DOWN
+    open_review(page, base_url, fake)
+    expect(page.locator("#loading-status")).to_contain_text("boom")
+    expect(shown_state(page)).to_have_text("Non parte")
+    open_engine(page)
+    page.wait_for_selector("#engine-depth:enabled")
+
+
+@pytest.mark.parametrize("page", [DESKTOP], indirect=True, ids=["1440x900"])
+@pytest.mark.parametrize("section", ["puzzles", "board"])
+def test_leaving_an_analysis_from_the_menu_cancels_it(page, base_url, fake, section):
+    fake.answers["analyze"] = HOLD
+    library(fake)
+    open_review(page, base_url, fake)
+    held(page, "analyze")
+    assert not asked(fake, "cancel_analysis")
+    # the init script of open_review would open the game again
+    page.add_init_script(f"sessionStorage.review = {json.dumps(json.dumps({section: True}))};")
+    go_to(page, section)
+    page.wait_for_selector(f"#{ {'puzzles': 'puzzles', 'board': 'editor'}[section] }", state="visible")
+    assert asked(fake, "cancel_analysis") == [{}]
+
+
+def test_a_saved_review_cancels_what_was_running(page, base_url, fake):
+    open_review(page, base_url, fake, depth=None)
+    expect(page.locator("#summary-screen")).to_be_visible()
+    assert asked(fake, "cancel_analysis") == [{}]
+
+
+# ---------- the window of Windows ----------
+
+@pytest.mark.parametrize("page", [DESKTOP], indirect=True, ids=["1440x900"])
+def test_the_window_buttons_of_windows(page, base_url, fake):
+    open_list(page, base_url, fake)
+    for name in ("Riduci", "Ingrandisci", "Chiudi"):
+        page.locator("#bar").get_by_role("button", name=name, exact=True).click()
+    assert page.evaluate("fakeWindow.calls") == ["minimize", "toggleMaximize", "close"]
+    page.mouse.move(700, 500)
+    page.evaluate("document.getElementById('window-max').classList.add('is-hovered')")  # what the native side does
+    assert page.evaluate("getComputedStyle(document.getElementById('window-max')).backgroundColor") == "rgb(21, 92, 104)"
+    page.evaluate("fakeWindow.resize(true)")
+    expect(page.locator("#window-max")).to_have_attribute("aria-label", "Ripristina")
+    choose_lang(page, "en")
+    expect(page.locator("#window-max")).to_have_attribute("aria-label", "Restore")
+    page.evaluate("fakeWindow.resize(false)")
+    expect(page.locator("#window-max")).to_have_attribute("aria-label", "Maximize")
+
+
+@pytest.mark.parametrize("page", [DESKTOP], indirect=True, ids=["1440x900"])
+def test_the_window_buttons_work_with_a_panel_open(page, base_url, fake):
+    open_list(page, base_url, fake)
+    for name in ("min", "close"):
+        open_engine(page)
+        at = page.locator(f"#window-{name}").bounding_box()
+        page.mouse.click(at["x"] + 10, at["y"] + 10)
+        expect(page.locator("#engine-dialog")).to_be_hidden()
+    assert page.evaluate("fakeWindow.calls") == ["minimize", "close"]
+
+
+def test_a_phone_has_no_window_buttons(page, base_url, fake):
+    open_list(page, base_url, fake)
+    assert page.locator(".window-button").count() == 0
+
+
+# ---------- the texts all the screens share ----------
+
+def test_numbers_moves_and_flags(page, base_url, fake):
+    open_list(page, base_url, fake)
+    assert page.evaluate("[formatNumber(2.61, 1), formatNumber(-1240, 0)]") == ["2,6", "-1240"]
+    assert page.evaluate("sanHtml('Nxf3+')") == \
+        '<span aria-hidden="true">♞</span><span class="sr-only">cavallo </span>xf3+'
+    assert page.evaluate("sanHtml('O-O')") == "O-O"
+    assert page.evaluate("sanHtml('exd8=Q#')").startswith("exd8=<span")
+    assert 'aria-label="Italia"' in page.evaluate("flagHtml('IT')")
+    assert page.evaluate("['XE', 'XA', 'ZZ', '', null, '<b>', 'QQ'].map(flagHtml)") == [""] * 7
+    assert "🇽🇰" in page.evaluate("flagHtml('XK')")
+    choose_lang(page, "en")
+    assert page.evaluate("formatNumber(2.61, 1)") == "2.6"
+
+
+def test_every_class_has_its_tag(page, base_url, fake):
+    open_list(page, base_url, fake)
+    page.evaluate("document.body.insertAdjacentHTML('beforeend', CLASSES.map(({ cls }) => tagHtml(cls)).join('') + tagHtml('pending'))")
+    names = ["Brillante", "Ottima", "Migliore", "Eccellente", "Buona", "Teoria", "Forzata", "Imprecisione", "Errore",
+             "Occasione mancata", "Svista", "In calcolo"]
+    tags = page.locator(".tag")
+    assert [tag.get_attribute("aria-label") for tag in tags.all()] == names
+    assert all(tag.get_attribute("role") == "img" for tag in tags.all())
+    assert tags.nth(10).evaluate("el => getComputedStyle(el).backgroundColor") == "rgb(191, 39, 28)"

@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-from tests.ui.conftest import HOLD, PHONE, SIDEWAYS
+from tests.ui.conftest import HOLD, PHONE, SIDEWAYS, go_to
 from tests.ui.test_review_page import (SETTINGS, arrows, asked, explored, fail, held, overlay, play, reject, resolve,
                                        touch_drag)
 
@@ -102,7 +102,7 @@ def test_compose_by_dragging(page, base_url, fake):
     expect(fen(page)).to_have_value(ENDGAME)
     page.drag_and_drop(square("e2"), square("e3"))
     expect(fen(page)).to_have_value("4k3/8/8/8/8/4P3/8/4K3 w - - 0 1")
-    page.drag_and_drop(square("e3"), "#game-title")  # off the board
+    page.drag_and_drop(square("e3"), "#bar-title")  # off the board
     expect(fen(page)).to_have_value("4k3/8/8/8/8/8/8/4K3 w - - 0 1")
     page.drag_and_drop(tray("wP"), square("e3"))
     choose(page, "Muove il Nero")
@@ -175,7 +175,7 @@ def test_paste_a_fen(page, base_url, fake):
     page.click("#btn-explore")
     expect(page.locator("#main")).to_be_visible()
     assert asked(fake, "explore")[0]["startFen"] == "4k3/8/8/3Pp3/8/8/8/4K3 w - e6 0 2"
-    page.click("#btn-back-nav")
+    page.click("#btn-back-summary")
     page.click(square("a1"))  # another position: en passant and the counters are gone
     expect(fen(page)).to_have_value("4k3/8/8/3Pp3/8/8/8/N3K3 w - - 0 1")
 
@@ -270,7 +270,7 @@ def test_one_resize_listener_redraws_the_explorer(page, base_url, fake):
     open_board(page, base_url, fake)
     for _ in range(2):
         page.click("#btn-explore")
-        page.click("#btn-back-nav")
+        page.click("#btn-back-summary")
     page.click("#btn-explore")
     expect(page.locator("#main")).to_be_visible()
     page.wait_for_timeout(200)  # past the redraw that follows the opening
@@ -299,7 +299,7 @@ def test_castling_follows_king_and_rooks(page, base_url, fake):
     open_board(page, base_url, fake)
     every, none = (True, True), (False, False)
     assert boxes(page) == dict.fromkeys("KQkq", every)
-    page.drag_and_drop(square("e1"), "#game-title")
+    page.drag_and_drop(square("e1"), "#bar-title")
     assert boxes(page) == {"K": none, "Q": none, "k": every, "q": every}
     expect(fen(page)).to_have_value(re.compile(" w kq "))
     page.drag_and_drop(tray("wK"), square("e1"))  # home again: the rights come back
@@ -331,7 +331,7 @@ def test_black_view_and_black_to_move_reach_the_explorer(page, base_url, fake):
     assert first_square(page, "#board") == "h1"
     expect(page.locator("#current-move-info")).to_have_text("Muove il Nero")
 
-    page.click("#btn-back-nav")
+    page.click("#btn-back-summary")
     expect(page.get_by_role("radio", name="Vista del Nero")).to_be_checked()
     expect(page.get_by_role("radio", name="Muove il Nero")).to_be_checked()
     assert first_square(page, "#editor-board") == "h1"
@@ -386,13 +386,13 @@ def test_explored_moves_get_tags_from_a_free_position(page, base_url, fake):
     paste(page, ENDGAME)
     page.click("#btn-explore")
     expect(page.locator("#btn-prev")).to_be_focused()
-    expect(page.locator("#game-title")).to_have_text("Scacchiera libera")
+    expect(page.locator("#bar-title")).to_have_text("Scacchiera libera")
     box = page.locator("#current-move-info")
     expect(box).to_have_text("Muove il Bianco")
     expect(arrows(page)).to_have_count(1)  # the best move of the position itself
     expect(page.locator("#eval-bar-text")).to_have_text("+0.8")  # the position's own evaluation
     for hidden in ("#player-top", "#player-bottom", "#moves-column", "#btn-start", "#btn-next", "#btn-end",
-                   "#btn-back-summary", "#variation-banner"):
+                   "#variation-banner"):
         expect(page.locator(hidden)).to_be_hidden()
 
     fixed = page.evaluate(TOP)
@@ -424,18 +424,16 @@ def test_explored_moves_get_tags_from_a_free_position(page, base_url, fake):
     assert first_square(page, "#board") == "h1"
 
 
-@pytest.mark.parametrize("how", ["arrow", "back button"])
+@pytest.mark.parametrize("how", ["button", "back button"])
 def test_back_returns_to_the_position_and_then_to_the_list(page, base_url, fake, how):
-    fake.answers.update(recent_accounts=[], cancel_analysis=None, settings=SETTINGS, explore=explore(),
-                        engine_limits={"cores": 4, "engines": {"min": 1, "max": 4, "default": 4},
-                                       "depth": {"min": 10, "max": 22, "default": 15}})
+    fake.answers.update(recent_accounts=[], settings=SETTINGS, explore=explore())
     library(fake)
 
     def back():
-        page.click("#btn-back-nav") if how == "arrow" else page.evaluate("fakeBackButton()")
+        page.click("#btn-back-summary") if how == "button" else page.evaluate("fakeBackButton()")
 
     page.goto(f"{base_url}/index.html")
-    page.get_by_role("button", name="Scacchiera libera").click()
+    go_to(page, "board")
     page.wait_for_url("**/review.html")
     paste(page, ENDGAME)
     page.click("#btn-explore")
@@ -448,9 +446,9 @@ def test_back_returns_to_the_position_and_then_to_the_list(page, base_url, fake,
     expect(page.locator("#variation-banner")).to_be_hidden()
     expect(page.locator('#board [data-square="e2"] img')).to_have_count(1)
     back()
-    back()
+    page.evaluate("fakeBackButton()")
     page.wait_for_url("**/index.html")
-    page.get_by_role("button", name="Scacchiera libera").click()
+    go_to(page, "board")
     expect(fen(page)).to_have_value(ENDGAME)
 
 
@@ -459,7 +457,7 @@ def test_the_free_board_in_english(page, base_url, fake):
     open_board(page, base_url, fake)
     for name in ("Eraser", "Starting position", "Clear", "Explore", "Save"):
         expect(page.get_by_role("button", name=name, exact=True)).to_be_visible()
-    expect(page.locator("#game-title")).to_have_text("Free board")
+    expect(page.locator("#bar-title")).to_have_text("Free board")
     expect(page.locator(tray("bQ"))).to_have_attribute("aria-label", "the queen, black")
     page.click("#btn-explore")
     expect(page.get_by_role("button", name="Back to position")).to_be_hidden()
@@ -474,7 +472,8 @@ def test_board_and_trays_show_on_a_phone_held_sideways(page, base_url, fake):
     open_board(page, base_url, fake)
     boxes = [page.locator(where).bounding_box() for where in (tray("bK"), tray("wK"))]
     top, bottom = sorted(boxes, key=lambda box: box["y"])
-    assert 320 <= bottom["y"] + bottom["height"] - top["y"] <= 360
+    bar = page.locator("#bar").bounding_box()["height"]
+    assert 270 <= bottom["y"] + bottom["height"] - top["y"] <= 360 - bar
 
 
 @pytest.mark.parametrize("page", [(*PHONE, "touch")], indirect=True, ids=["390x844"])

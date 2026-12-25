@@ -1,5 +1,7 @@
 /* What the pages need to talk to the Rust core and to show what the sites write. */
 
+const byId = (id) => document.getElementById(id);
+
 const invoke = (cmd, args) => window.__TAURI__.core.invoke(cmd, args);
 
 /* The back button of the phone; Windows has none and refuses the listener. */
@@ -28,8 +30,77 @@ function flagEmoji(iso2) {
   return String.fromCodePoint(...codepoints);
 }
 
+/** The flag with the name of its country for the screen reader; nothing for a code that has no flag. */
+function flagHtml(iso2) {
+  // X codes other than Kosovo are free for anyone to use: Chess.com has XE for England, the browser names some of its own
+  if (!/^(?!X[^K]|ZZ)[A-Z]{2}$/i.test(iso2 ?? "")) return "";
+  const country = new Intl.DisplayNames([getCurrentLang()], { type: "region", fallback: "none" }).of(iso2.toUpperCase());
+  return country ? `<span class="flag" role="img" aria-label="${escapeHtml(country)}">${flagEmoji(iso2)}</span>` : "";
+}
+
 /* The name of the "white" or "black" player of a card. Plain text, not HTML. */
 function playerName(card, color) {
   const level = card[`${color}_ai`];
   return level == null ? card[color] || "?" : t("player.computer", { level });
+}
+
+const AVATAR_COLORS = ["#CFE3DF", "#F3D9A4", "#E8CFC0", "#D5DCEB", "#E3DAC4", "#D9E6CC", "#EAD3DE"];
+
+/** The avatar, or the initial of the name when there is no https address. */
+function avatarHtml(avatar, name) {
+  const initial = escapeHtml(name.charAt(0).toUpperCase());
+  const color = AVATAR_COLORS[[...name].reduce((sum, c) => sum + c.codePointAt(0), 0) % AVATAR_COLORS.length];
+  return avatar?.startsWith("https://")
+    ? `<img class="avatar" src="${escapeHtml(avatar)}" data-initial="${initial}" alt="" loading="lazy" style="background:${color}">`
+    : `<span class="avatar" aria-hidden="true" style="background:${color}">${initial}</span>`;
+}
+
+// The Content Security Policy blocks onerror="..." attributes, and "error" does not bubble.
+document.addEventListener("error", (e) => {
+  if (!e.target.matches("img.avatar")) return;
+  const initial = document.createElement("span");
+  initial.className = "avatar";
+  initial.ariaHidden = "true";
+  initial.style.cssText = e.target.style.cssText;
+  initial.textContent = e.target.dataset.initial;
+  e.target.replaceWith(initial);
+}, true);
+
+/**
+ * Format chess platform time_control string into a human readable cadence.
+ *   "60"        -> "1+0"
+ *   "180+2"     -> "3+2"
+ *   "300+0"     -> "5+0"
+ *   "30"        -> "30s+0"
+ *   "1/86400"   -> "Daily 1d"
+ */
+function formatTimeControl(tc) {
+  if (!tc) return "";
+  if (tc.startsWith("1/")) {
+    const secPerMove = parseInt(tc.slice(2), 10);
+    const days = Math.round(secPerMove / 86400) || 0;
+    return days > 0 ? t("time.daily_days", { days }) : t("time.daily");
+  }
+  const [base, inc] = tc.split("+");
+  const baseSec = parseInt(base, 10) || 0;
+  const incSec = parseInt(inc || "0", 10) || 0;
+  if (baseSec >= 60) {
+    const mins = baseSec / 60;
+    const baseDisplay = Number.isInteger(mins) ? `${mins}` : mins.toFixed(1);
+    return `${baseDisplay}+${incSec}`;
+  }
+  return `${baseSec}s+${incSec}`;
+}
+
+/** For a game without a time control: Lichess's unlimited ones are "correspondence". */
+function speedName(timeClass) {
+  return timeClass === "correspondence" ? t("time.daily") : timeClass || "?";
+}
+
+const FIGURINES = { K: "♚", Q: "♛", R: "♜", B: "♝", N: "♞" };
+
+/** A move with the drawing of the piece, whose name only the screen reader gets. */
+function sanHtml(san) {
+  return escapeHtml(san).replace(/[KQRBN]/g, (piece) =>
+    `<span aria-hidden="true">${FIGURINES[piece]}</span><span class="sr-only">${t(`san.${piece}`)} </span>`);
 }

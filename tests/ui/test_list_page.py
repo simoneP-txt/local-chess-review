@@ -3,11 +3,10 @@ import datetime
 
 import pytest
 
-from tests.ui.conftest import AVATARS, DESKTOP, PHONE, CoreError
+from tests.ui.conftest import (AVATARS, DESKTOP, PHONE, CoreError, choose_lang, choose_theme, close_menu, go_to, open_engine,
+                               open_menu)
 
 DECEMBER_24 = 1798113600  # 2026-12-24 12:00 UTC
-LIMITS = {"cores": 8, "engines": {"min": 1, "max": 8, "default": 6}, "depth": {"min": 10, "max": 22, "default": 15}}
-SETTINGS = {"depth": 15, "explore_depth": 17, "engines": 6, "cache_limit_mb": None, "cache_used_bytes": 3 * 1024 * 1024}
 
 
 def card(game_id=1, white="alpha", black="beta", **fields):
@@ -32,9 +31,7 @@ def answer_months(fake, **fields):
 
 
 def open_list(page, base_url, fake):
-    for command, answer in [("recent_accounts", []), ("cancel_analysis", None), ("engine_limits", LIMITS),
-                            ("settings", SETTINGS)]:
-        fake.answers.setdefault(command, answer)
+    fake.answers.setdefault("recent_accounts", [])
     page.goto(f"{base_url}/index.html")
 
 
@@ -103,7 +100,7 @@ def test_an_analyzed_game_offers_review_and_deeper_depths(page, base_url, fake):
     assert page.url.endswith("index.html")  # opening the choice is not a tap on the card
     assert first.locator("details button").all_inner_texts() == ["Profondità 20", "Profondità 21", "Profondità 22"]
     first.locator("summary").click()  # closed again
-    page.select_option("#lang-select", "en")
+    choose_lang(page, "en")
     page.wait_for_selector(".game-card >> text=Analyzed · depth 19")
     assert first.locator("summary").inner_text() == "Analyze deeper"
     assert first.locator("button:visible").all_inner_texts() == ["Review"]
@@ -190,22 +187,22 @@ def test_analyze_asks_the_default_depth_without_the_settings(page, base_url, fak
 def test_analyze_uses_the_depth_of_the_panel(page, base_url, fake):
     fake.answers["save_settings"] = lambda args: {**args["settings"], "cache_used_bytes": 0}
     show_games(page, base_url, fake, card(7))
-    page.click("#btn-engine")
+    open_engine(page)
     page.select_option("#engine-depth", "18")
-    page.click("#btn-engine-close")
+    close_menu(page)
     assert opened_review(page, "button:text-is('Analizza')") == {"id": 7, "account": "alpha", "depth": 18}
 
 
 def test_opening_the_list_cancels_the_analysis(page, base_url, fake):
     open_list(page, base_url, fake)
     page.wait_for_selector("#recent-list >> text=Nessuna ricerca recente")
-    assert fake.calls[0] == ("cancel_analysis", {})
+    assert asked(fake, "cancel_analysis") == [{}]
 
 
 def test_the_back_button_on_the_list_quits(page, base_url, fake):
     fake.answers["quit"] = None
     open_list(page, base_url, fake)
-    page.click("#btn-engine")
+    open_engine(page)
     page.evaluate("fakeBackButton()")
     page.wait_for_selector("#engine-dialog", state="hidden")
     assert not asked(fake, "quit")
@@ -294,9 +291,7 @@ def test_errors_speak_the_chosen_language(page, base_url, fake):
     search(page)
     page.wait_for_selector("#status >> text=Troppe richieste: riprova fra 42 secondi.")
     assert not page.is_visible("#month-prev")
-    with page.expect_navigation():  # the page reloads to translate itself
-        page.select_option("#lang-select", "en")
-    search(page)
+    choose_lang(page, "en")
     page.wait_for_selector("#status >> text=Too many requests: try again in 42 seconds.")
 
 
@@ -426,7 +421,7 @@ def test_correspondence_time_controls_are_translated(page, base_url, fake):
     page.wait_for_selector(".game-card >> nth=1")
     dates = page.locator(".game-card p >> text=24 dic").all_inner_texts()
     assert dates == ["24 dic · Corrispondenza 3 g", "24 dic · Corrispondenza"]
-    page.select_option("#lang-select", "en")
+    choose_lang(page, "en")
     page.wait_for_selector(".game-card >> text=Daily 3d")
     assert "Daily\n" in page.inner_text(".game-card >> nth=1")
 
@@ -493,7 +488,7 @@ def test_an_https_avatar_is_shown(page, base_url, fake):
     fake.answers["games"] = month_list(games=[card(white_country=None, white_avatar=None)])
     fake.answers["players"] = [{"name": "alpha", "country": "IT", "avatar": f"{AVATARS}a.png"}]
     page.add_init_script("""new MutationObserver(() => {
-        const img = document.querySelector("img.card-avatar");
+        const img = document.querySelector("img.avatar");
         if (img) window.seenAvatar = img.getAttribute("src");
     }).observe(document, { childList: true, subtree: true })""")
     open_list(page, base_url, fake)
@@ -519,9 +514,9 @@ def test_a_broken_avatar_leaves_the_initial(page, base_url, fake):
     fake.answers["games"] = month_list(games=[card(white_avatar=f"{AVATARS}a.png")])
     open_list(page, base_url, fake)
     search(page)
-    page.wait_for_selector(".game-card span.card-avatar-fallback >> nth=1")
+    page.wait_for_selector(".game-card span.avatar >> nth=1")
     assert page.locator(".game-card img").count() == 0
-    assert page.inner_text(".card-avatar >> nth=0").upper() == "A"
+    assert page.inner_text(".avatar >> nth=0").upper() == "A"
 
 
 def test_coming_back_restores_account_and_month(page, base_url, fake):
@@ -566,7 +561,7 @@ def test_the_page_fits_a_phone(page, base_url, fake):
     page.wait_for_selector(".game-card")
     page.wait_for_selector(".recent-chip")
     assert page.evaluate("document.documentElement.scrollWidth") <= 390
-    targets = page.evaluate("""() => [...document.querySelectorAll(".btn, #username, #lang-select")]
+    targets = page.evaluate("""() => [...document.querySelectorAll(".btn, #username, #bar button")]
         .filter((el) => el.offsetParent)
         .map((el) => [el.textContent.trim() || el.id, el.getBoundingClientRect()])
         .filter(([, box]) => box.width < 44 || box.height < 44)
@@ -592,6 +587,6 @@ def test_a_computer_opponent_has_a_translated_name(page, base_url, fake):
     search(page)
     page.wait_for_selector(".game-card")
     assert page.inner_text(".game-card .name >> nth=1") == "Stockfish livello 3"
-    page.select_option("#lang-select", "en")
+    choose_lang(page, "en")
     page.wait_for_selector(".game-card .name >> text=Stockfish level 3")
     assert not asked(fake, "players")

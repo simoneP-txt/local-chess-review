@@ -7,7 +7,7 @@ import pytest
 
 from analyzer import GameAnalyzer
 from tests.engine_replay import ScriptedEngine, patch_popen
-from tests.ui.conftest import DESKTOP, HOLD, PHONE, SIDEWAYS, CoreError
+from tests.ui.conftest import DESKTOP, HOLD, PHONE, SIDEWAYS, CoreError, close_menu, open_engine
 from tests.ui.test_list_page import asked, card
 from tests.ui.test_pages_offline import PUZZLE
 
@@ -16,6 +16,7 @@ expect = sync_api.expect
 
 ACTIVE = "document.activeElement.tagName + '#' + document.activeElement.id"
 SETTINGS = {"depth": 15, "explore_depth": 15, "engines": 4, "cache_limit_mb": None, "cache_used_bytes": 0}
+SETTINGS_SENT = {key: value for key, value in SETTINGS.items() if key != "cache_used_bytes"}
 
 
 def pgn(moves, fen=None):
@@ -185,7 +186,7 @@ def test_ready_notice_leaves_the_puzzle_alone(page, base_url, fake, dismiss_firs
     row = page.locator("#loading-row")
     expect(row).to_have_attribute("aria-live", "polite")
     expect(row.locator("#btn-open-review")).to_be_visible()
-    expect(page.get_by_role("button", name="Chiudi")).to_have_attribute("id", "btn-dismiss-ready")
+    expect(row.get_by_role("button", name="Chiudi")).to_have_attribute("id", "btn-dismiss-ready")
     assert "progress-bar-animated" not in page.get_attribute("#loading-progress-bar", "class")
 
     if dismiss_first:
@@ -363,7 +364,8 @@ def test_a_whole_board_shows_on_a_phone_held_sideways(page, base_url, fake):
     page.click("#btn-open-review")
     page.click("#btn-start-review")
     page.wait_for_selector("#board img")
-    assert 320 <= page.locator("#board").bounding_box()["height"] <= 360
+    bar = page.locator("#bar").bounding_box()["height"]
+    assert 270 <= page.locator("#board").bounding_box()["height"] <= 360 - bar
 
 
 def test_a_saved_review_opens_on_the_summary(page, base_url, fake):
@@ -372,7 +374,8 @@ def test_a_saved_review_opens_on_the_summary(page, base_url, fake):
     expect(page.locator("#loading")).to_be_hidden()
     expect(page.locator("#summary-white-name")).to_have_text("alpha")
     expect(page.locator("#summary-white-meta")).to_contain_text("Elo 1510")
-    expect(page.locator("#game-title")).to_have_text("alpha (B) vs beta (N) · 24/12/2026")
+    expect(page.locator("#bar-title")).to_have_text("Riepilogo")
+    expect(page.locator("#bar-subtitle")).to_have_text("contro beta")
     assert asked(fake, "saved_review") == [{"id": 1}]
     assert not asked(fake, "analyze") and not asked(fake, "puzzle")
 
@@ -436,8 +439,8 @@ def test_names_with_html_stay_text(page, base_url, fake):
     evil = '<img src=x onerror="alert(1)">'
     start_review(page, base_url, fake, white=evil, black="Stockfish", black_ai=3, black_rating=None,
                  white_avatar="javascript:alert(1)", white_country="<b>")
-    for name in ("#game-title", "#player-bottom .player-name"):
-        expect(page.locator(name)).to_contain_text(evil)
+    expect(page.locator("#player-bottom .player-name")).to_contain_text(evil)
+    expect(page.locator("#bar-subtitle")).to_have_text("contro Stockfish livello 3")
     expect(page.locator("#player-top .player-name")).to_contain_text("Stockfish livello 3")
     assert page.locator('#main img[src="x"], #main .player-avatar img, #main .player-name b').count() == 0
     page.click("#btn-back-summary")
@@ -478,7 +481,7 @@ def test_what_the_explorer_adds_is_readable(page, base_url, fake):
             holder.remove();
         }
         for (const text of ["#variation-banner strong", ".tried-move", "#variation-eval", "#variation-best",
-                            "#variation-banner label span", "#explore-depth", "#btn-variation-back"]) {
+                            "#btn-variation-back"]) {
             check(text, document.querySelector(text), 4.5);
         }
         return low;
@@ -706,20 +709,24 @@ def test_the_explorer_depth_is_saved_and_recomputes(page, base_url, fake):
     start_review(page, base_url, fake)
     play(page, "d2", "d4")
     resolve(page, "explore", explored(depth=18))
-    depth = page.locator("#explore-depth")
-    expect(depth).to_have_value("18")
-    assert depth.locator("option").all_inner_texts() == [str(n) for n in range(10, 23)]
-    expect(page.get_by_label("Profondità delle mosse provate")).to_have_id("explore-depth")
+    open_engine(page)
+    expect(page.locator("#engine-explore-depth")).to_have_value("18")
 
-    page.select_option("#explore-depth", "12")
-    expect(overlay(page, "d4")).to_have_text("?")  # the last move is asked again
-    held(page, "explore", 1)
-    assert asked(fake, "save_settings") == [{"settings": {**SETTINGS, "explore_depth": 12}}]
+    page.select_option("#engine-explore-depth", "12")
+    held(page, "explore", 1)  # the last move is asked again
+    expect(overlay(page, "d4")).to_have_text("?")
+    assert asked(fake, "save_settings") == [{"settings": {**SETTINGS_SENT, "explore_depth": 12}}]
     assert [(args["moves"], args["depth"]) for args in asked(fake, "explore")] == [(["d2d4"], 18), (["d2d4"], 12)]
 
-    depth.focus()
-    page.keyboard.press("ArrowLeft")  # in the list of depths the arrow is not ◀
+    page.focus("#engine-dialog .sheet-close")
+    page.keyboard.press("ArrowLeft")  # with a panel open the arrow is not ◀
     expect(page.locator("#variation-moves .tried-move")).to_have_count(1)
+    resolve(page, "explore", explored(depth=12), index=1)
+    page.wait_for_selector("#engine-depth:enabled")
+    page.select_option("#engine-depth", "20")  # the depth of the analysis asks nothing again
+    page.wait_for_selector("#engine-depth:enabled")
+    close_menu(page)
+    assert len(asked(fake, "explore")) == 2
 
 
 def test_back_takes_one_explored_move_away(page, base_url, fake):

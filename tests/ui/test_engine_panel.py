@@ -1,10 +1,10 @@
-"""The engine panel of the list: depth, engines and the space for the reviews, kept by the core."""
+"""The engine panel: the depths, the engines and the space for the reviews, kept by the core."""
 import pytest
 
-from tests.ui.conftest import DESKTOP, HOLD, PHONE, CoreError
-from tests.ui.test_list_page import LIMITS, SETTINGS, asked, open_list
+from tests.ui.conftest import DESKTOP, HOLD, LIMITS, PHONE, SETTINGS, CoreError, close_menu, open_engine
+from tests.ui.test_list_page import asked, open_list
 
-FIELDS = ("#engine-depth", "#engine-engines", "#engine-cache")
+FIELDS = ("#engine-depth", "#engine-explore-depth", "#engine-engines", "#engine-cache")
 
 
 def keeping(fake):
@@ -20,7 +20,7 @@ def keeping(fake):
 
 def open_panel(page, base_url, fake):
     open_list(page, base_url, fake)
-    page.click("#btn-engine")
+    open_engine(page)
     page.wait_for_selector("#engine-depth:enabled")
 
 
@@ -30,21 +30,14 @@ def values(page):
 
 @pytest.mark.parametrize("page", [PHONE, DESKTOP], indirect=True, ids=["390x844", "1440x900"])
 def test_engine_panel_opens_inside_the_viewport_and_suits_touch(page, base_url, fake):
-    open_list(page, base_url, fake)
-    page.wait_for_selector("#btn-engine:enabled")
-    assert page.inner_text("#btn-engine") == "Motore"
-    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")  # the navbar fits
-    button = page.locator("#btn-engine").bounding_box()
-    assert button["x"] + button["width"] <= page.locator("#lang-select").bounding_box()["x"]
-
-    page.click("#btn-engine")
-    page.wait_for_selector("#engine-depth:enabled")
-    for selector in ("#engine-dialog", *FIELDS, "#btn-engine-close"):
+    open_panel(page, base_url, fake)
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")  # the bar fits
+    for selector in ("#engine-dialog", *FIELDS, "#engine-dialog .sheet-close"):
         box = page.locator(selector).bounding_box()
         assert 0 <= box["x"] and 0 <= box["y"], selector
         assert box["x"] + box["width"] <= page.viewport_size["width"], selector
         assert box["y"] + box["height"] <= page.viewport_size["height"], selector
-    for selector in (*FIELDS, "#btn-engine-close"):
+    for selector in (*FIELDS, "#engine-dialog .sheet-close"):
         assert page.locator(selector).bounding_box()["height"] >= 44, selector
 
 
@@ -53,8 +46,8 @@ def test_engine_panel_closes_with_escape_and_with_the_close_button(page, base_ur
     page.evaluate("window.sameDocument = true")
     page.keyboard.press("Escape")
     page.wait_for_selector("#engine-dialog", state="hidden")
-    page.click("#btn-engine")
-    page.click("#btn-engine-close")
+    open_engine(page)
+    page.click("#engine-dialog .sheet-close")
     page.wait_for_selector("#engine-dialog", state="hidden")
     assert page.evaluate("window.sameDocument")  # closing did not reload the page
 
@@ -66,24 +59,24 @@ def test_engine_panel_offers_what_the_host_allows(page, base_url, fake, cores, e
     open_panel(page, base_url, fake)
     options = page.locator("#engine-engines option")
     assert options.count() == cores
-    assert options.last.inner_text() == f"{cores} (su {cores} core)"
+    assert options.last.inner_text() == f"{cores} su {cores} core"
     assert page.locator("#engine-depth option").count() == 13  # 10 to 22
-    assert values(page) == ("15", str(engines), "")
+    assert values(page) == ("15", "17", str(engines), "")
     assert page.locator("#engine-cache option").all_inner_texts() == ["Nessun limite", "1 GB", "500 MB"]
 
 
 @pytest.mark.parametrize("lang, texts", [
-    ("it", ["Motore", "Impostazioni del motore", "Profondità", "Motori", "Spazio per le analisi", "Chiudi",
-            "4 (su 8 core)", "Usati 3 MB"]),
-    ("en", ["Engine", "Engine settings", "Depth", "Engines", "Space for the reviews", "Close",
-            "4 (of 8 cores)", "3 MB used"]),
+    ("it", ["Pronto", "Stockfish 19", "Profondità dell'analisi", "Profondità delle mosse provate", "Motori insieme",
+            "Spazio per le analisi", "4 su 8 core", "Usati 3 MB"]),
+    ("en", ["Ready", "Stockfish 19", "Analysis depth", "Depth of the moves you try", "Engines at once",
+            "Space for the reviews", "4 of 8 cores", "3 MB used"]),
 ])
 def test_engine_panel_speaks_the_chosen_language(page, base_url, fake, lang, texts):
     page.add_init_script(f"localStorage.setItem('chessreview.lang', '{lang}')")
     open_panel(page, base_url, fake)
     assert [page.inner_text(selector) for selector in (
-        "#btn-engine", "#engine-title", "label[for=engine-depth]", "label[for=engine-engines]",
-        "label[for=engine-cache]", "#btn-engine-close", "#engine-engines option >> nth=3",
+        "#engine-title", "#engine-version", "label[for=engine-depth]", "label[for=engine-explore-depth]",
+        "label[for=engine-engines]", "label[for=engine-cache]", "#engine-engines option >> nth=3",
         "#engine-used")] == texts
 
 
@@ -91,11 +84,15 @@ def test_engine_choice_survives_a_reload(page, base_url, fake):
     keeping(fake)
     open_panel(page, base_url, fake)
     page.select_option("#engine-depth", "18")
-    page.select_option("#engine-engines", "3")
-    page.reload()
-    page.click("#btn-engine")
     page.wait_for_selector("#engine-depth:enabled")
-    assert values(page) == ("18", "3", "")
+    page.select_option("#engine-explore-depth", "12")
+    page.wait_for_selector("#engine-depth:enabled")
+    page.select_option("#engine-engines", "3")
+    page.wait_for_selector("#engine-depth:enabled")
+    page.reload()
+    open_engine(page)
+    page.wait_for_selector("#engine-depth:enabled")
+    assert values(page) == ("18", "12", "3", "")
 
 
 def test_the_space_limit_and_the_space_used(page, base_url, fake):
@@ -105,7 +102,6 @@ def test_the_space_limit_and_the_space_used(page, base_url, fake):
     fake.answers["save_settings"] = lambda args: {**args["settings"], "cache_used_bytes": 2 * 1024 * 1024}
     page.select_option("#engine-cache", "500")
     page.wait_for_selector("#engine-used >> text=Usati 2 MB")
-    # the depth of the explorer belongs to the review page: it goes back as it came
     sent = {"depth": 15, "explore_depth": 17, "engines": 6, "cache_limit_mb": 500}
     assert asked(fake, "save_settings") == [{"settings": sent}]
     page.select_option("#engine-cache", "")
@@ -115,9 +111,9 @@ def test_the_space_limit_and_the_space_used(page, base_url, fake):
 
 def test_the_panel_reads_the_settings_each_time_it_opens(page, base_url, fake):
     open_panel(page, base_url, fake)
-    page.click("#btn-engine-close")
+    close_menu(page)
     fake.answers["settings"] = {**SETTINGS, "cache_used_bytes": 9 * 1024 * 1024}
-    page.click("#btn-engine")
+    open_engine(page)
     page.wait_for_selector("#engine-used >> text=Usati 9 MB")
 
 
@@ -134,7 +130,7 @@ def test_the_panel_waits_while_the_limit_is_applied(page, base_url, fake):
     page.evaluate("answer => fakeHeld.save_settings[0].resolve(answer)",
                   {**SETTINGS, "depth": 22, "cache_limit_mb": 1024, "cache_used_bytes": 0})
     page.wait_for_selector("#engine-cache:enabled")
-    assert values(page) == ("22", "6", "1024")
+    assert values(page) == ("22", "17", "6", "1024")
     assert page.inner_text("#engine-status") == ""
     assert page.evaluate("document.activeElement.id") == "engine-cache"  # the keyboard stays where it was
 
@@ -145,8 +141,8 @@ def test_reopening_the_panel_does_not_end_the_wait(page, base_url, fake):
     page.select_option("#engine-cache", "500")
     page.wait_for_function("() => fakeHeld.save_settings?.length === 1")
     read = len(asked(fake, "settings"))
-    page.keyboard.press("Escape")
-    page.click("#btn-engine")
+    close_menu(page)
+    open_engine(page)
     page.wait_for_timeout(200)
     assert all(page.is_disabled(field) for field in FIELDS)
     assert page.inner_text("#engine-status") == "Salvataggio..."
@@ -160,7 +156,7 @@ def test_a_setting_that_is_not_saved_is_said(page, base_url, fake):
     open_panel(page, base_url, fake)
     page.select_option("#engine-depth", "18")
     page.wait_for_selector("#engine-status >> text=Errore nell'archivio dell'app: locked")
-    assert values(page) == ("15", "6", "")
+    assert values(page) == ("15", "17", "6", "")
     assert page.is_enabled("#engine-depth")
 
 
@@ -170,4 +166,5 @@ def test_engine_button_stays_disabled_without_the_limits(page, base_url, fake):
     fake.answers["engine_limits"] = fail
     open_list(page, base_url, fake)
     page.wait_for_selector("#recent-list >> text=Nessuna ricerca recente")
-    assert page.is_disabled("#btn-engine")
+    page.click("#btn-menu")
+    assert page.is_disabled("#drawer [data-panel=engine-dialog]")

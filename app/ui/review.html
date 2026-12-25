@@ -2,31 +2,33 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Chess Review</title>
-
-  <link
-    href="vendor/bootstrap.min.css"
-    rel="stylesheet"
-  />
-  <link
-    rel="stylesheet"
-    href="vendor/chessboard-1.0.0.min.css"
-  />
-  <link rel="stylesheet" href="css/style.css" />
+  <script src="js/theme.js"></script>
+  <link rel="stylesheet" href="css/old.css" />
+  <link rel="stylesheet" href="css/app.css" />
+  <script defer src="vendor/jquery.min.js"></script>
+  <script defer src="vendor/chess.js"></script>
+  <script defer src="vendor/chessboard-1.0.0.min.js"></script>
+  <script defer src="vendor/chart.umd.js"></script>
+  <script defer src="js/i18n.js"></script>
+  <script defer src="js/core.js"></script>
+  <script defer src="js/icons.js"></script>
+  <script defer src="js/shell.js"></script>
+  <script defer src="js/puzzle.js"></script>
+  <script defer src="js/summary.js"></script>
+  <script defer src="js/moves.js"></script>
+  <script defer src="js/editor.js"></script>
+  <script defer src="js/review.js"></script>
 </head>
-<body class="bg-dark text-light">
-  <nav class="navbar navbar-dark bg-black border-bottom border-secondary">
-    <div class="container-fluid">
-      <!-- Back navigation arrow: contextual behavior handled in review.js
-           - from the move-by-move review screen goes back to the SUMMARY
-           - from the SUMMARY goes back to the DASHBOARD (with the same profile's games preloaded) -->
-      <a class="navbar-brand" id="btn-back-nav" href="index.html" data-i18n="common.back">← Indietro</a>
-      <span id="game-title" class="text-light small"></span>
-    </div>
-  </nav>
+<body>
+  <header class="bar" id="bar" data-tauri-drag-region="deep"></header>
 
-  <!-- Loading: progress bar + Lichess mini-puzzle as a pastime. -->
+  <main>
+  <!-- ============================================================
+       WAITING: the progress of the analysis, and a puzzle meanwhile
+       ============================================================ -->
+  <section class="screen old" id="waiting" hidden>
   <div id="loading" class="container py-4">
     <h4 class="text-center mb-3" data-i18n="review.loading_title">Analisi in corso con Stockfish</h4>
 
@@ -76,7 +78,7 @@
 
       <div id="puzzle-play">
         <p id="puzzle-rating" class="text-center small mb-1"></p>
-        <div id="puzzle-board-wrapper" style="max-width: min(380px, 100vh - 1rem); margin: 0 auto;">
+        <div id="puzzle-board-wrapper" style="max-width: min(380px, 100vh - 1rem - var(--bar)); margin: 0 auto;">
           <div id="puzzle-board"></div>
         </div>
 
@@ -93,10 +95,18 @@
     </div>
   </div>
 
+  </section>
+
   <!-- ============================================================
-       SUMMARY SCREEN
+       PUZZLES: the card of the waiting screen, alone (review.js moves it here)
        ============================================================ -->
-  <section id="summary-screen" class="container py-3 d-none">
+  <section class="screen old" id="puzzles" hidden></section>
+
+  <!-- ============================================================
+       SUMMARY
+       ============================================================ -->
+  <section class="screen old" id="summary" hidden>
+  <div id="summary-screen" class="container py-3">
     <div class="summary-card">
       <h5 class="summary-title" data-i18n="summary.title">★ Revisione partita</h5>
 
@@ -163,69 +173,14 @@
         </button>
       </div>
     </div>
+  </div>
   </section>
 
   <!-- ============================================================
-       FREE BOARD: compose a position, then explore it on the review screen below
+       MOVES: the review move by move, and what is explored from the free board
        ============================================================ -->
-  <section id="editor" class="container py-3 d-none">
-    <div class="row g-3 justify-content-center">
-      <div class="col-12 col-md-6">
-        <!-- chessboard.js puts a tray of pieces above and below the board -->
-        <div id="editor-board-wrapper"><div id="editor-board"></div></div>
-      </div>
-      <div class="col-12 col-md-5">
-        <div class="d-flex flex-wrap gap-2">
-          <button type="button" id="btn-eraser" class="btn btn-outline-light" aria-pressed="false" data-i18n="board.eraser">Gomma</button>
-          <button type="button" id="btn-board-start" class="btn btn-outline-light" data-i18n="board.start">Posizione iniziale</button>
-          <button type="button" id="btn-board-clear" class="btn btn-outline-light" data-i18n="board.clear">Svuota</button>
-        </div>
-        <div class="d-flex flex-wrap gap-2 mt-3">
-          <div class="btn-group" role="group">
-            <input type="radio" class="btn-check" name="turn" id="turn-w" value="w" checked />
-            <label class="btn btn-outline-light" for="turn-w" data-i18n="board.white_moves">Muove il Bianco</label>
-            <input type="radio" class="btn-check" name="turn" id="turn-b" value="b" />
-            <label class="btn btn-outline-light" for="turn-b" data-i18n="board.black_moves">Muove il Nero</label>
-          </div>
-          <div class="btn-group" role="group">
-            <input type="radio" class="btn-check" name="view" id="view-white" value="white" checked />
-            <label class="btn btn-outline-light" for="view-white" data-i18n="board.white_view">Vista del Bianco</label>
-            <input type="radio" class="btn-check" name="view" id="view-black" value="black" />
-            <label class="btn btn-outline-light" for="view-black" data-i18n="board.black_view">Vista del Nero</label>
-          </div>
-        </div>
-        <fieldset id="castling" class="mt-3">
-          <legend class="fs-6 mb-1" data-i18n="board.castling">Arrocchi possibili</legend>
-          <div class="castling-grid">
-            <label class="form-check"><input type="checkbox" class="form-check-input" value="K" /> <span data-i18n="review.color_white">BIANCO</span> O-O</label>
-            <label class="form-check"><input type="checkbox" class="form-check-input" value="Q" /> <span data-i18n="review.color_white">BIANCO</span> O-O-O</label>
-            <label class="form-check"><input type="checkbox" class="form-check-input" value="k" /> <span data-i18n="review.color_black">NERO</span> O-O</label>
-            <label class="form-check"><input type="checkbox" class="form-check-input" value="q" /> <span data-i18n="review.color_black">NERO</span> O-O-O</label>
-          </div>
-        </fieldset>
-        <label for="fen" class="form-label mt-2 mb-1">FEN</label>
-        <input type="text" id="fen" class="form-control font-monospace" spellcheck="false" autocomplete="off"
-               autocapitalize="off" aria-describedby="editor-status" />
-        <div id="editor-status" class="small mt-2" role="status"></div>
-        <button type="button" id="btn-explore" class="btn btn-success btn-lg w-100 mt-2" data-i18n="board.explore">Esplora</button>
-
-        <label for="position-name" class="form-label mt-4 mb-1" data-i18n="board.name">Nome (facoltativo)</label>
-        <div class="d-flex gap-2">
-          <input type="text" id="position-name" class="form-control" autocomplete="off" />
-          <button type="button" id="btn-save" class="btn btn-outline-light" data-i18n="board.save">Salva</button>
-        </div>
-        <div id="saved" class="mt-3 d-none">
-          <h6 data-i18n="board.saved">Posizioni salvate</h6>
-          <ul id="saved-list" class="list-unstyled d-flex flex-column gap-2 mb-0"></ul>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- ============================================================
-       MOVE-BY-MOVE REVIEW SCREEN
-       ============================================================ -->
-  <main id="main" class="container-fluid py-3 d-none">
+  <section class="screen old" id="moves" hidden>
+  <div id="main" class="container-fluid py-3">
     <div class="row g-3">
       <!-- Eval bar -->
       <div class="col-1 d-flex justify-content-center">
@@ -239,7 +194,7 @@
       <div class="col-11 col-md-7">
         <div id="player-top" class="player-card mb-2"></div>
 
-        <div id="board-wrapper" class="position-relative" style="max-width: min(600px, 100vh - 1rem); margin: 0 auto;">
+        <div id="board-wrapper" class="position-relative" style="max-width: min(600px, 100vh - 1rem - var(--bar)); margin: 0 auto;">
           <div id="board" style="width: 100%;"></div>
           <svg id="arrow-layer" class="arrow-layer" viewBox="0 0 100 100" preserveAspectRatio="none">
             <defs>
@@ -292,10 +247,6 @@
           <div class="d-flex align-items-center flex-wrap gap-2">
             <span id="variation-eval" class="badge bg-secondary" aria-live="polite">—</span>
             <span id="variation-best" class="small"></span>
-            <label class="ms-auto small d-flex align-items-center gap-2">
-              <span data-i18n="variation.depth">Profondità delle mosse provate</span>
-              <select id="explore-depth" class="form-select form-select-sm w-auto"></select>
-            </label>
           </div>
         </div>
         <div class="card bg-secondary-subtle text-dark">
@@ -307,14 +258,67 @@
         </div>
       </div>
     </div>
-  </main>
+  </div>
+  </section>
 
-  <script src="vendor/jquery.min.js"></script>
-  <script src="vendor/chess.js"></script>
-  <script src="vendor/chessboard-1.0.0.min.js"></script>
-  <script src="vendor/chart.umd.js"></script>
-  <script src="js/i18n.js"></script>
-  <script src="js/core.js"></script>
-  <script src="js/review.js"></script>
+  <!-- ============================================================
+       EDITOR: the free board, a position composed here
+       ============================================================ -->
+  <section class="screen old" id="editor" hidden>
+  <div class="container py-3">
+    <div class="row g-3 justify-content-center">
+      <div class="col-12 col-md-6">
+        <!-- chessboard.js puts a tray of pieces above and below the board -->
+        <div id="editor-board-wrapper"><div id="editor-board"></div></div>
+      </div>
+      <div class="col-12 col-md-5">
+        <div class="d-flex flex-wrap gap-2">
+          <button type="button" id="btn-eraser" class="btn btn-outline-light" aria-pressed="false" data-i18n="board.eraser">Gomma</button>
+          <button type="button" id="btn-board-start" class="btn btn-outline-light" data-i18n="board.start">Posizione iniziale</button>
+          <button type="button" id="btn-board-clear" class="btn btn-outline-light" data-i18n="board.clear">Svuota</button>
+        </div>
+        <div class="d-flex flex-wrap gap-2 mt-3">
+          <div class="btn-group" role="group">
+            <input type="radio" class="btn-check" name="turn" id="turn-w" value="w" checked />
+            <label class="btn btn-outline-light" for="turn-w" data-i18n="board.white_moves">Muove il Bianco</label>
+            <input type="radio" class="btn-check" name="turn" id="turn-b" value="b" />
+            <label class="btn btn-outline-light" for="turn-b" data-i18n="board.black_moves">Muove il Nero</label>
+          </div>
+          <div class="btn-group" role="group">
+            <input type="radio" class="btn-check" name="view" id="view-white" value="white" checked />
+            <label class="btn btn-outline-light" for="view-white" data-i18n="board.white_view">Vista del Bianco</label>
+            <input type="radio" class="btn-check" name="view" id="view-black" value="black" />
+            <label class="btn btn-outline-light" for="view-black" data-i18n="board.black_view">Vista del Nero</label>
+          </div>
+        </div>
+        <fieldset id="castling" class="mt-3">
+          <legend class="fs-6 mb-1" data-i18n="board.castling">Arrocchi possibili</legend>
+          <div class="castling-grid">
+            <label class="form-check"><input type="checkbox" class="form-check-input" value="K" /> <span data-i18n="review.color_white">BIANCO</span> O-O</label>
+            <label class="form-check"><input type="checkbox" class="form-check-input" value="Q" /> <span data-i18n="review.color_white">BIANCO</span> O-O-O</label>
+            <label class="form-check"><input type="checkbox" class="form-check-input" value="k" /> <span data-i18n="review.color_black">NERO</span> O-O</label>
+            <label class="form-check"><input type="checkbox" class="form-check-input" value="q" /> <span data-i18n="review.color_black">NERO</span> O-O-O</label>
+          </div>
+        </fieldset>
+        <label for="fen" class="form-label mt-2 mb-1">FEN</label>
+        <input type="text" id="fen" class="form-control font-monospace" spellcheck="false" autocomplete="off"
+               autocapitalize="off" aria-describedby="editor-status" />
+        <div id="editor-status" class="small mt-2" role="status"></div>
+        <button type="button" id="btn-explore" class="btn btn-success btn-lg w-100 mt-2" data-i18n="board.explore">Esplora</button>
+
+        <label for="position-name" class="form-label mt-4 mb-1" data-i18n="board.name">Nome (facoltativo)</label>
+        <div class="d-flex gap-2">
+          <input type="text" id="position-name" class="form-control" autocomplete="off" />
+          <button type="button" id="btn-save" class="btn btn-outline-light" data-i18n="board.save">Salva</button>
+        </div>
+        <div id="saved" class="mt-3 d-none">
+          <h6 data-i18n="board.saved">Posizioni salvate</h6>
+          <ul id="saved-list" class="list-unstyled d-flex flex-column gap-2 mb-0"></ul>
+        </div>
+      </div>
+    </div>
+  </div>
+  </section>
+  </main>
 </body>
 </html>

@@ -20,8 +20,9 @@ def open_review(page, base_url, fake):
 def test_pages_load_offline(page, base_url, fake):
     page.goto(f"{base_url}/index.html")
     assert page.title() == "Chess Review"
-    assert page.inner_text(".navbar-brand") == "Chess Review"
-    assert page.evaluate("getComputedStyle(document.querySelector('.navbar')).display") == "flex"  # Bootstrap
+    assert page.inner_text("#bar-title") == "Chess Review"
+    assert page.evaluate("getComputedStyle(document.querySelector('.card')).display") == "flex"  # Bootstrap
+    page.wait_for_function("() => document.fonts.check('16px Fraunces') && document.fonts.check('16px \"Instrument Sans\"')")
 
     open_review(page, base_url, fake)
     assert page.title() == "Chess Review"

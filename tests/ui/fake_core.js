@@ -15,6 +15,16 @@
       },
     },
     app: { onBackButtonPress: async (handler) => { onBack = handler; } },
+    window: { getCurrentWindow: () => fakeWindow },
+  };
+  // The window of Windows: fakeWindow.calls has what the page asked, fakeWindow.resize(maximized) is Windows doing it.
+  let maximized = false, onResize = () => {};
+  const asked = (name) => async () => { fakeWindow.calls.push(name); };
+  window.fakeWindow = {
+    calls: [], minimize: asked("minimize"), toggleMaximize: asked("toggleMaximize"), close: asked("close"),
+    isMaximized: async () => maximized,
+    onResized: async (handler) => { onResize = handler; },
+    resize(now) { maximized = now; onResize(); },
   };
   window.fakeBackButton = () => onBack({ canGoBack: false });
 })();
