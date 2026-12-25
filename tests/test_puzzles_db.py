@@ -3,6 +3,7 @@
 Only the check of the real file needs engine/puzzles.db, and it opens the file read only.
 The tests of the scripts run on a temporary DB and on a fake download.
 """
+import io
 import sqlite3
 import sys
 from contextlib import closing
@@ -11,19 +12,18 @@ from unittest.mock import MagicMock
 import chess
 import pytest
 import requests
+import zstandard
 
 from scripts import download_puzzles, trim_puzzles
 
 HEADER = b"PuzzleId,FEN,Moves,Rating,RatingDeviation,Popularity,NbPlays,Themes,GameUrl,OpeningTags\n"
 
 
-def fake_download(monkeypatch, chunks):
-    """Replaces requests.get and the zstd decompressor: the decompressed stream yields chunks."""
-    decompressor = MagicMock()
-    reader = decompressor.return_value.stream_reader.return_value.__enter__.return_value
-    reader.read.side_effect = [*chunks, b""]
-    monkeypatch.setattr(download_puzzles.requests, "get", MagicMock())
-    monkeypatch.setattr(download_puzzles.zstd, "ZstdDecompressor", decompressor)
+def fake_download(monkeypatch, content):
+    """Replaces requests.get: the download gives content, compressed."""
+    get = MagicMock()
+    get.return_value.__enter__.return_value.raw = io.BytesIO(zstandard.compress(content))
+    monkeypatch.setattr(download_puzzles.requests, "get", get)
 
 
 @pytest.fixture
@@ -77,15 +77,23 @@ def test_trim_keeps_top_band(tmp_path):
         assert sorted(row[0] for row in conn.execute("SELECT rating FROM puzzles")) == [2799, 2800]
 
 
-# é is c3 a9 in UTF-8.
-@pytest.mark.parametrize("chunks, lines", [
-    ([b"PuzzleId\nabc\xc3", b"\xa9\n"], ["PuzzleId", "abcé"]),
-    ([b"PuzzleId\nabc\xc3", b"\xa9"], ["PuzzleId", "abcé"]),
-    ([b"PuzzleId\nabc\xc3"], ["PuzzleId", "abc\ufffd"]),
-], ids=["split-row", "split-last-row-without-newline", "stream-ends-inside-the-character"])
-def test_stream_csv_keeps_split_utf8(monkeypatch, chunks, lines):
-    fake_download(monkeypatch, chunks)
-    assert list(download_puzzles.stream_csv(keep_csv=False)) == lines
+# é is c3 a9 in UTF-8. The text is read 8 KiB at a time: here the first piece ends between the two bytes.
+@pytest.mark.parametrize("content, last", [
+    (b"a" * 8191 + b"\xc3\xa9\n", "a" * 8191 + "é\n"),
+    (b"a" * 8191 + b"\xc3\xa9", "a" * 8191 + "é"),
+    (b"abc\xc3", "abc\ufffd"),
+], ids=["split-character", "last-row-without-newline", "stream-ends-inside-the-character"])
+def test_stream_csv_keeps_split_utf8(monkeypatch, content, last):
+    fake_download(monkeypatch, content)
+    assert list(download_puzzles.stream_csv(keep_csv=False)) == [last]
+
+
+def test_keep_csv_writes_the_file_as_it_came(monkeypatch, tmp_path):
+    content = HEADER + 'é,"a, b",\n'.encode()
+    monkeypatch.setattr(download_puzzles, "CSV_PATH", tmp_path / "puzzles.csv")
+    fake_download(monkeypatch, content)
+    list(download_puzzles.stream_csv(keep_csv=True))
+    assert (tmp_path / "puzzles.csv").read_bytes() == content
 
 
 def test_download_error_keeps_the_old_db(monkeypatch, puzzle_ids):
@@ -96,7 +104,7 @@ def test_download_error_keeps_the_old_db(monkeypatch, puzzle_ids):
 
 
 def test_download_without_puzzles_keeps_the_old_db(monkeypatch, puzzle_ids):
-    fake_download(monkeypatch, [HEADER])
+    fake_download(monkeypatch, HEADER)
     with pytest.raises(SystemExit) as exit_info:
         download_puzzles.main()
     assert exit_info.value.code == 1
@@ -106,13 +114,13 @@ def test_download_without_puzzles_keeps_the_old_db(monkeypatch, puzzle_ids):
 def test_download_keeps_every_length_that_ends_with_a_move_of_the_player(monkeypatch, puzzle_ids):
     row = "{},4k3/8/8/8/8/8/4P3/4K3 w - - 0 1,{},1500,75,95,500,mate,url,{}"
     rows = [row.format(f"p{n}", " ".join(["e2e4"] * n), chr(10)) for n in (1, 2, 3, 4, 6, 10)]
-    fake_download(monkeypatch, [HEADER + "".join(rows).encode()])
+    fake_download(monkeypatch, HEADER + "".join(rows).encode())
     download_puzzles.main()
     assert set(puzzle_ids()) == {"p2", "p4", "p6", "p10"}
 
 
 def test_download_replaces_the_old_db(monkeypatch, puzzle_ids):
-    fake_download(monkeypatch, [HEADER + b"new,4k3/8/8/8/8/8/4P3/4K3 w - - 0 1,e2e4 e8d7,1500,75,95,500,mate,url,\n"])
+    fake_download(monkeypatch, HEADER + b"new,4k3/8/8/8/8/8/4P3/4K3 w - - 0 1,e2e4 e8d7,1500,75,95,500,mate,url,\n")
     download_puzzles.main()
     assert puzzle_ids() == ["new"]
     assert not download_puzzles.TMP_DB_PATH.exists()

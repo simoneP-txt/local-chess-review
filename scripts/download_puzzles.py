@@ -29,13 +29,13 @@ Works from Windows PowerShell. Estimated time: 5-15 min depending on connection.
 from __future__ import annotations
 
 import argparse
-import codecs
 import csv
 import io
 import os
 import sqlite3
 import sys
 import time
+from contextlib import nullcontext
 from pathlib import Path
 
 import requests
@@ -66,52 +66,24 @@ MAX_PER_RATING_BAND = 5000
 
 
 def stream_csv(keep_csv: bool):
-    """Generator yielding decompressed CSV rows on the fly."""
+    """Generator yielding the lines of the decompressed CSV on the fly."""
     print(f"[1/3] Downloading {LICHESS_URL} ...", flush=True)
     with requests.get(LICHESS_URL, stream=True, timeout=300) as resp:
         resp.raise_for_status()
 
-        dctx = zstd.ZstdDecompressor()
-        # Output buffer: write decompressed bytes to a file (if requested) and/or
-        # consume them directly.
-        out_file = open(CSV_PATH, "wb") if keep_csv else None
-        text_buffer = io.StringIO()
-        # Incremental: a multi-byte character can straddle two chunks.
-        decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
-
-        bytes_in = 0
         last_print = time.monotonic()
-        with dctx.stream_reader(resp.raw) as reader:
-            while True:
-                chunk = reader.read(2**20)  # 1 MiB
-                if not chunk:
-                    break
-                bytes_in += len(chunk)
+        with (io.TextIOWrapper(zstd.ZstdDecompressor().stream_reader(resp.raw),
+                               encoding="utf-8", errors="replace", newline="") as lines,
+              open(CSV_PATH, "w", encoding="utf-8", newline="") if keep_csv else nullcontext() as out_file):
+            for line in lines:
                 if out_file:
-                    out_file.write(chunk)
-
-                text = decoder.decode(chunk)
-                # Accumulate then split by line; keep the last partial.
-                text_buffer.write(text)
-                buf = text_buffer.getvalue()
-                lines = buf.split("\n")
-                text_buffer = io.StringIO()
-                text_buffer.write(lines[-1])  # partial
-                for line in lines[:-1]:
-                    yield line
+                    out_file.write(line)
+                yield line
 
                 now = time.monotonic()
                 if now - last_print > 2.0:
-                    print(f"      ...decompressed {bytes_in / 2**20:.1f} MiB", flush=True)
+                    print(f"      ...decompressed {lines.buffer.tell() / 2**20:.1f} MiB", flush=True)
                     last_print = now
-
-        # Possibly the trailing line.
-        text_buffer.write(decoder.decode(b"", final=True))
-        residue = text_buffer.getvalue().strip()
-        if residue:
-            yield residue
-        if out_file:
-            out_file.close()
 
 
 def init_db() -> sqlite3.Connection:
@@ -149,13 +121,11 @@ def main():
     # Per-rating-band counter to enforce MAX_PER_RATING_BAND.
     band_counter: dict[int, int] = {}
 
-    csv_iter = stream_csv(keep_csv=args.keep_csv)
-    # First line = header.
-    header_line = next(csv_iter, None)
-    if header_line is None:
+    rows = csv.reader(stream_csv(keep_csv=args.keep_csv))
+    header = next(rows, None)
+    if header is None:
         print("ERROR: empty stream.", file=sys.stderr)
         sys.exit(1)
-    header = next(csv.reader([header_line]))
     idx = {name: i for i, name in enumerate(header)}
 
     required = ["PuzzleId", "FEN", "Moves", "Rating", "Popularity", "NbPlays", "Themes"]
@@ -164,14 +134,8 @@ def main():
             print(f"ERROR: column {r} missing from header. Header={header}", file=sys.stderr)
             sys.exit(1)
 
-    for line in csv_iter:
-        if not line.strip():
-            continue
+    for row in rows:
         seen += 1
-        try:
-            row = next(csv.reader([line]))
-        except Exception:
-            continue
         if len(row) < len(header):
             continue
         try:
