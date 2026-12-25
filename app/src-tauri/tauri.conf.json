@@ -8,7 +8,18 @@
   "app": {
     "withGlobalTauri": true,
     "windows": [
-      { "create": false, "title": "Chess Review", "width": 1200, "height": 800, "minWidth": 800, "minHeight": 600 }
+      {
+        "create": false,
+        "title": "Chess Review",
+        "width": 1440,
+        "height": 900,
+        "minWidth": 320,
+        "minHeight": 400,
+        "center": true,
+        "preventOverflow": true,
+        "decorations": false,
+        "visible": false
+      }
     ],
     "security": {
       "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' ipc: http://ipc.localhost",

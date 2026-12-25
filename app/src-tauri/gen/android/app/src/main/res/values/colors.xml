@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The colours of the top bar and of the background in app/ui/css/app.css. -->
+    <color name="petrol">#0F4C57</color>
+    <color name="page_light">#E9E1CE</color>
+    <color name="page_dark">#0B1E22</color>
+</resources>

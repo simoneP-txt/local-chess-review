@@ -3,12 +3,24 @@ mod games;
 mod review;
 
 use std::sync::Arc;
+use std::time::Duration;
 
+use tauri::webview::PageLoadEvent;
 use tauri::{Manager, WebviewWindowBuilder};
+
+const SHOW_WHEN_DRAWN: &str = "requestAnimationFrame(() => requestAnimationFrame(() => window.__TAURI__.window.getCurrentWindow().show()))";
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // the page draws the window buttons: Windows shows its snap layouts over this one
+    #[cfg(windows)]
+    let builder = builder.plugin(
+        tauri_plugin_snap_layout::init()
+            .button_id("window-max")
+            .build(),
+    );
+    builder
         .setup(|app| {
             let dir = app.path().app_local_data_dir()?;
             std::fs::create_dir_all(&dir)?;
@@ -18,8 +30,21 @@ pub fn run() {
             app.manage(Arc::new(review::Reviews::new(library, cache, resources)));
             review::load_openings();
             // here and not from the configuration: a page must not call before the state is there
-            let window = &app.config().app.windows[0];
-            WebviewWindowBuilder::from_config(app.handle(), window)?.build()?;
+            let config = &app.config().app.windows[0];
+            // Hidden until the first page is drawn: before, the window is white in the dark theme too.
+            // The page asks to be shown, two frames after loading: "loaded" can come before "drawn".
+            let window = WebviewWindowBuilder::from_config(app.handle(), config)?
+                .on_page_load(|window, page| {
+                    if cfg!(windows) && page.event() == PageLoadEvent::Finished {
+                        let _ = window.eval(SHOW_WHEN_DRAWN);
+                    }
+                })
+                .build()?;
+            // a page that never loads must not leave an app nobody can see
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_secs(3));
+                let _ = window.show();
+            });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

@@ -1,0 +1,14 @@
+{
+  "identifier": "windows",
+  "description": "The window buttons and the title bar that the pages draw",
+  "platforms": ["windows"],
+  "windows": ["main"],
+  "permissions": [
+    "snap-layout:default",
+    "core:window:allow-show",
+    "core:window:allow-start-dragging",
+    "core:window:allow-minimize",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-close"
+  ]
+}
