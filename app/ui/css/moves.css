@@ -155,7 +155,7 @@
   .moves-nav .amber { grid-area: 1 / 1 / 2 / 3; }
   .moves-nav .list { display: inline-flex; }
 }
-@media (min-aspect-ratio: 1001/1000) and (min-width: 700px) and (max-height: 679px), (min-aspect-ratio: 1001/1000) and (min-width: 700px) and (max-width: 939px) {
+@media (min-aspect-ratio: 1001/1000) and (min-width: 700px) and (max-height: 659px), (min-aspect-ratio: 1001/1000) and (min-width: 700px) and (max-width: 939px) {
   .coach:has(#coach-tag:empty) { grid-template-areas: "title value" "note note" "press press"; }
   .coach:has(#coach-tag:empty) #coach-title { grid-column: auto; }
 }
@@ -184,14 +184,14 @@
   .moves-nav .list { display: none; }
 }
 /* ---------- D: the commands are in the comment ---------- */
-@media (min-aspect-ratio: 1001/1000) and (min-width: 940px) and (min-height: 680px) {
+@media (min-aspect-ratio: 1001/1000) and (min-width: 940px) and (min-height: 660px) {
   .moves-head { display: block; flex: none; padding: .5rem; }
   .moves-head h1, .moves-head p { display: none; }
   .moves-head .segment { display: flex; padding: 0; border: 0; background: none; }
   .coach { grid-template: "tag title value" auto "tried tried tried" auto "note note note" auto "commands commands commands" auto / auto 1fr auto; gap: 0 .75rem; }
   .coach > :is(ol, .commands), #coach-note { margin-top: .5rem; }
   .coach > .button { display: none; }
-  #tried-moves:not(:empty) { grid-area: tried; display: block; min-height: 0; max-height: 11.5rem; overflow-y: auto; scrollbar-width: thin; }
+  #tried-moves:not(:empty) { grid-area: tried; align-self: stretch; display: block; min-height: 0; max-height: 11.5rem; overflow-y: auto; scrollbar-width: thin; }
   #tried-moves li { display: grid; grid-template-columns: 1fr 8.5rem; align-items: center; min-height: 2.75rem; border-top: 1px solid rgb(251 248 240 / .3); }
   #tried-moves .summary-class { gap: .625rem; line-height: 1.15; }
   .coach .commands { grid-area: commands; display: flex; flex-flow: row wrap; gap: .5rem; }

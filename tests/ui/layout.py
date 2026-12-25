@@ -1,7 +1,7 @@
 """What a user would see broken in a page at its present size: cut, covered, out of the window, too small."""
 
 SIZES = [(320, 402), (320, 545), (344, 810), (360, 616), (390, 800), (480, 456), (673, 780), (800, 1230), (853, 1019),
-         (1000, 420), (1280, 752), (1440, 900)]  # twelve of the sizes the drawings were measured at
+         (1000, 420), (1280, 672), (1280, 752), (1440, 900)]  # sizes of the drawings, and a Full HD laptop at 150%
 
 SCRIPT = r"""async ({scrolls, touch}) => {
   await document.fonts.ready;

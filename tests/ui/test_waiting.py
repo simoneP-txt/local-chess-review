@@ -58,6 +58,7 @@ def test_the_end_leaves_the_puzzle_alone(page, base_url, fake):
     assert page.evaluate(ACTIVE) == focused
     page.click("#btn-open-review")
     expect(page.locator("#summary-screen")).to_be_visible()
+    assert page.evaluate("document.activeElement.tagName") == "MAIN"  # the keyboard follows the screen
     expect(page.locator("#waiting")).to_be_hidden()
 
 
@@ -273,6 +274,7 @@ def test_a_review_that_could_not_be_saved_says_so(page, base_url, fake, lang, te
     expect(note).to_have_text(text)
     expect(note).to_be_visible()
     expect(page.locator("#wait-status")).to_contain_text(text)
+    assert page.evaluate("JSON.parse(sessionStorage.review).depth") == 15  # a reload has to analyze again
 
 
 def test_the_end_is_heard_once_and_the_progress_never(page, base_url, fake):

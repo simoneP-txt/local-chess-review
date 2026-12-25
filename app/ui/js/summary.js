@@ -93,7 +93,7 @@ function renderFacts() {
 
   const date = (month, year) => new Date(meta.ended_at * 1000).toLocaleDateString(getCurrentLang(), { day: "numeric", month, year });
   const { moves } = analysis, count = moves.length ? moves.at(-1).move_number - moves[0].move_number + 1 : 0;
-  const time = formatTimeControl(meta.time_control) || (meta.time_class ? speedName(meta.time_class) : "");
+  const time = timeText(meta), score = scoreText(analysis.headers.Result);
   const facts = [
     meta.ended_at && ["summary-wide", date("long", "numeric")],
     meta.ended_at && ["summary-narrow", date("short")],
@@ -101,9 +101,7 @@ function renderFacts() {
     analysis.opening && ["", analysis.opening.name],
     ["summary-wide", t(count === 1 ? "summary.one_move" : "summary.moves", { count })],
   ].filter(Boolean).map(([cls, text]) => `<span class="${cls}">${escapeHtml(text)}\u00a0· </span>`);
-  const result = analysis.headers.Result;
-  const score = /^(1-0|0-1|1\/2-1\/2)$/.test(result) ? `<b class="mono">${result.replaceAll("1/2", "½")}</b>` : t("summary.unfinished");
-  byId("summary-facts").innerHTML = facts.join("") + score;
+  byId("summary-facts").innerHTML = facts.join("") + (score ? `<b class="mono">${score}</b>` : t("summary.unfinished"));
 }
 
 /* ---------- the two players ---------- */

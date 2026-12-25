@@ -702,7 +702,11 @@ def test_leaving_with_the_choice_of_the_promotion_open_frees_the_arrows(page, ba
     start_review(page, base_url, fake, UNDERPROMOTION_GAME, ply=8)
     play(page, "h7", "g8")
     expect(page.locator(".promotion")).to_be_visible()
-    page.evaluate("fakeBackButton()")
+    page.evaluate("fakeBackButton()")  # as a panel, the choice closes first
+    expect(page.locator(".promotion")).to_have_count(0)
+    expect(page.locator("#moves")).to_be_visible()
+    play(page, "h7", "g8")
+    page.evaluate("goBack()")
     expect(page.locator("#summary")).to_be_visible()
     assert page.evaluate("""document.body.dispatchEvent(
         new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }))""")  # false: somebody took it

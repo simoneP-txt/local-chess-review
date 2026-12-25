@@ -77,7 +77,8 @@ async function showRecent() {
       usernameInput.value = name;
       search(site, name);
     });
-    remove.addEventListener("click", async () => {
+    remove.addEventListener("click", async (e) => {
+      if (e.detail > 1) return;  // the next search is under the mouse now
       try { await invoke("forget_account", { site, name }); }
       catch (err) { showError(err); return; }
       showRecent();

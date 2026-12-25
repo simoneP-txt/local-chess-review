@@ -411,11 +411,12 @@ function bindEditor() {
   byId("fen").addEventListener("change", applyFenField);
   byId("btn-explore").addEventListener("click", explorePosition);
   byId("btn-editor-flip").addEventListener("click", flipEditor);
-  byId("btn-save").addEventListener("click", savePosition);
+  // a second click would save again, or delete the position that comes up under the mouse
+  byId("btn-save").addEventListener("click", (e) => { if (e.detail < 2) savePosition(); });
   byId("saved-list").addEventListener("click", (e) => {
     const row = e.target.closest("li"), saved = row && positionsShown.find(({ id }) => id === Number(row.dataset.id));
     if (e.target.closest(".saved-open")) openSaved(saved);
-    if (e.target.closest(".saved-delete")) deleteSaved(saved);
+    if (e.target.closest(".saved-delete") && e.detail < 2) deleteSaved(saved);
   });
   byId("btn-details").addEventListener("click", (e) => openDetails(e.currentTarget));
   byId("btn-saved").addEventListener("click", (e) => lend(byId("editor-saved"), byId("saved-dialog"), e.currentTarget));

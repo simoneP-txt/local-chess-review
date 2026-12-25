@@ -1,7 +1,7 @@
 /* What the two pages share: the bar, the drawer, the panels, the state of the engine, theme and language. */
 
 /* The windows with the whole bar (D and E of the design): there a panel drops from the button that opens it. */
-const fullBar = matchMedia("(min-aspect-ratio: 1001/1000) and (min-width: 940px) and (min-height: 680px)");
+const fullBar = matchMedia("(min-aspect-ratio: 1001/1000) and (min-width: 940px) and (min-height: 660px)");
 
 /* The top of a <dialog class="sheet">: the title and its ✕. HTML added after the page is ready needs applyI18nToDom(). */
 const sheetHead = (title) => `<div class="sheet-head">${title}
@@ -141,10 +141,11 @@ function setBar(options) {
 
 byId("btn-back-nav").addEventListener("click", () => barNow.back());
 byId("btn-bar-flip").addEventListener("click", () => barNow.flip());
-// Android only. A panel or the drawer closes first, whichever page opened it.
+// Android only. A panel, the drawer or the choice of a promotion closes first, whichever page opened it.
 onBackButton(() => {
   const open = [...document.querySelectorAll("dialog[open]")].pop();
   if (open) open.close();
+  else if (document.querySelector(".promotion")) document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
   else barNow.back();
 });
 
@@ -352,7 +353,5 @@ if (navigator.userAgent.includes("Windows")) {
   showMaximized();
   appWindow.onResized(showMaximized);
   // what scrolls is <main>: Space and Page down reach it only from inside
-  const main = document.querySelector("main");
-  main.tabIndex = -1;
-  if (document.activeElement === document.body) main.focus();
+  if (document.activeElement === document.body) document.querySelector("main").focus();
 }

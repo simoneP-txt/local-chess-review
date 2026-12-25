@@ -12,8 +12,8 @@ expect = sync_api.expect
 
 OPENING = "Queen's Gambit Declined: Orthodox Defense, Main Line"
 MOVE = {"step": "ply", "move_number": 104, "color": "black", "san": "Qa1xb2+", "classification": "miss", "eval_white_cp": -1230}
-# The twelve sizes, and those around the changes of layout.
-ALL = [*SIZES, (800, 440), (844, 360), (700, 520), (940, 680), (939, 690), (1920, 1080), (3440, 1360)]
+# The sizes of every screen, and those around the changes of layout.
+ALL = [*SIZES, (800, 440), (844, 360), (700, 520), (940, 660), (939, 690), (1920, 1080), (3440, 1360)]
 
 sizes = pytest.mark.parametrize("page", ALL, indirect=True, ids=lambda size: "x".join(map(str, size)))
 themes = pytest.mark.parametrize("theme, lang", [("light", "it"), ("dark", "en")])

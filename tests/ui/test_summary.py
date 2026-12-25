@@ -205,9 +205,9 @@ def test_a_deeper_analysis_starts_from_here(page, base_url, fake):
     page.select_option("#again-new", "20")
     page.click("#btn-again-start")
     page.wait_for_selector("#waiting", state="visible")
-    page.wait_for_function("analysis !== null")
+    page.wait_for_function("() => analysis !== null")
     assert [(args["id"], args["depth"]) for args in asked(fake, "analyze")] == [(1, 20)]
-    assert page.evaluate("JSON.parse(sessionStorage.review)") == {"id": 1, "account": "alpha", "depth": 20}
+    assert page.evaluate("JSON.parse(sessionStorage.review)") == {"id": 1, "account": "alpha"}  # done: a reload opens it
 
 
 @both_sizes

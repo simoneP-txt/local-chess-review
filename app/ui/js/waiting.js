@@ -39,9 +39,8 @@ function waitStepsHtml() {
 }
 
 function waitFacts() {
-  const time = formatTimeControl(meta.time_control) || (meta.time_class ? speedName(meta.time_class) : "");
   const date = new Date(meta.ended_at * 1000).toLocaleDateString(getCurrentLang(), { day: "numeric", month: "long", year: "numeric" });
-  return [meta.ended_at && date, time, waitOpening].filter(Boolean).join(" · ");
+  return [meta.ended_at && date, timeText(meta), waitOpening].filter(Boolean).join(" · ");
 }
 
 function waitLastHtml({ move_number, color, san, classification, eval_white_cp }) {
@@ -82,7 +81,10 @@ function showWaiting() {
 
 /* The last moves, and what was not saved, may come after the end: they add to the screen without bringing it back. */
 function followAnalysis({ step, ...message }) {
-  if (step === "unsaved") waitUnsaved = true;
+  if (step === "unsaved") {
+    waitUnsaved = true;
+    sessionStorage.setItem("review", JSON.stringify(review));  // nothing to open: a reload analyzes again
+  }
   else if (step === "ply") waitLast = message;
   else if (waitStep === "done") return;
   else {
@@ -117,6 +119,7 @@ async function runAnalysis() {
     analysis = await invoke("analyze", { id: review.id, depth: review.depth, onProgress });
     depth = review.depth;
     if (waitCount) waitCount = { ...waitCount, done: waitCount.total };
+    if (!waitUnsaved) sessionStorage.setItem("review", JSON.stringify({ ...review, depth: undefined }));  // a reload opens it, without a new analysis
     waitStep = "done";  // the screen stays: the player may be in the middle of a puzzle
   } catch (err) {
     onProgress.onmessage = () => {};  // a late message must not replace the error

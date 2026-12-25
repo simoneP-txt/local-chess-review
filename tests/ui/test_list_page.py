@@ -193,7 +193,7 @@ def test_removing_a_recent_account(page, base_url, fake):
     fake.answers["recent_accounts"] = lambda args: list(accounts)
     fake.answers["forget_account"] = lambda args: accounts.remove(args)
     open_list(page, base_url, fake)
-    page.click("button[aria-label='Rimuovi alpha']")
+    page.dblclick("button[aria-label='Rimuovi alpha']")  # the second click finds the next search under it
     page.wait_for_selector("#recent-list >> text=alpha", state="detached")
     assert asked(fake, "forget_account") == [{"site": "chesscom", "name": "alpha"}]
     assert page.locator(".recent-chip").count() == 1
@@ -956,7 +956,7 @@ def test_time_controls_in_words(page, base_url, fake, time_control, text):
     assert page.inner_text(".about") == f"24 dic · {text}"
 
 
-@pytest.mark.parametrize("page", [DESKTOP], indirect=True, ids=["1440x900"])
+@pytest.mark.parametrize("page", [DESKTOP, (1920, 1080)], indirect=True, ids=["1440x900", "1920x1080"])
 def test_on_windows_the_page_scrolls_under_the_bar(page, base_url, fake):
     fake.answers["games"] = month_list(games=[card(number) for number in range(1, 21)])
     open_list(page, base_url, fake)
@@ -965,7 +965,12 @@ def test_on_windows_the_page_scrolls_under_the_bar(page, base_url, fake):
     assert page.evaluate("document.scrollingElement.scrollHeight - innerHeight") == 0  # no scroll bar beside the X
     page.locator("#found-title").click()
     page.keyboard.press("PageDown")
-    page.wait_for_function("() => document.querySelector('main').scrollTop > 300")
+    page.wait_for_function("() => document.querySelector('main').scrollTop > 200")
+    page.keyboard.press("Home")
+    page.wait_for_function("() => document.querySelector('main').scrollTop === 0")
+    page.mouse.move(20, 500)  # beside the list: the whole window scrolls
+    page.mouse.wheel(0, 300)
+    page.wait_for_function("() => document.querySelector('main').scrollTop > 200")
     page.reload()
     page.wait_for_selector("#recents", state="attached")
     assert page.evaluate("document.activeElement.tagName") == "MAIN"  # the keys scroll it without a click

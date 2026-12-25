@@ -316,7 +316,7 @@ def test_the_menu_leads_everywhere(page, base_url, fake):
     page.wait_for_url("**/index.html")
 
 
-@pytest.mark.parametrize("page", [*SIZES, (940, 680), (2560, 1400)], indirect=True, ids=lambda size: "x".join(map(str, size)))
+@pytest.mark.parametrize("page", [*SIZES, (940, 660), (2560, 1400)], indirect=True, ids=lambda size: "x".join(map(str, size)))
 @pytest.mark.parametrize("lang", ["it", "en"])
 @pytest.mark.parametrize("windows", [False, True], ids=["", "windows"])
 def test_the_bar_stays_on_one_line(page, base_url, fake, lang, windows):
@@ -345,7 +345,7 @@ def test_the_bar_stays_on_one_line(page, base_url, fake, lang, windows):
     })""") == []  # the whole title, not its dots
 
 
-@pytest.mark.parametrize("page", [*SIZES, (940, 680), (2560, 1400)], indirect=True, ids=lambda size: "x".join(map(str, size)))
+@pytest.mark.parametrize("page", [*SIZES, (940, 660), (2560, 1400)], indirect=True, ids=lambda size: "x".join(map(str, size)))
 @pytest.mark.parametrize("lang", ["it", "en"])
 def test_the_drawer_and_the_panels_fit_every_window(page, base_url, fake, lang):
     page.add_init_script(f'localStorage.setItem("chessreview.lang", "{lang}");')

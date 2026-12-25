@@ -510,7 +510,7 @@ def test_the_keyboard_goes_from_one_puzzle_to_the_next(page, base_url, fake):
 
 def test_the_first_puzzle_takes_no_focus(page, base_url, fake):
     start_puzzle(page, base_url, fake, PUZZLE["fen"], PUZZLE["moves"])
-    assert page.evaluate("document.activeElement === document.body")
+    assert page.evaluate("document.activeElement.tagName") == "MAIN"
 
 
 # The two or three longest of the database together.

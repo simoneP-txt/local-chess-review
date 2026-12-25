@@ -328,8 +328,8 @@ def test_a_small_window_opens_the_panel_with_the_reason(page, base_url, fake):
     page.evaluate("fakeBackButton()")
     expect(page.locator("#details-dialog")).to_be_hidden()
     expect(page.locator("#btn-explore")).to_be_focused()
-    order = page.evaluate("""[...document.querySelectorAll('.editor-setup > *, .editor-tools > *')].map((el) => el.id || el.className)""")
-    assert order == ["title", "editor-turn", "editor-details", "editor-reset", "btn-details"]
+    page.wait_for_function("""() => [...document.querySelectorAll('.editor-setup > *, .editor-tools > *')]
+        .map((el) => el.id || el.className).join() === 'title,editor-turn,editor-details,editor-reset,btn-details'""")
 
 
 @WIDE
@@ -554,6 +554,18 @@ def test_save_open_and_delete_a_position(page, base_url, fake):
     expect(page.locator("#btn-save")).to_be_focused()
 
 
+@WIDE
+def test_a_double_click_saves_or_deletes_one_position(page, base_url, fake):
+    library(fake, [{"id": i, "name": name, "fen": START, "black_view": False, "created_at": NOON}
+                   for i, name in enumerate(["alpha", "beta", "gamma"])])
+    open_board(page, base_url, fake)
+    page.locator(".saved-delete").first.dblclick()
+    expect(page.locator("#saved-list li")).to_have_count(2)
+    page.dblclick("#btn-save")
+    expect(page.locator("#saved-list li")).to_have_count(3)
+    assert (len(asked(fake, "delete_position")), len(asked(fake, "save_position"))) == (1, 1)
+
+
 @pytest.mark.parametrize("page", [PHONE, DESKTOP], indirect=True, ids=["390x844", "1440x900"])
 def test_the_saved_positions_from_a_phone_and_while_exploring(page, base_url, fake):
     library(fake, [{"id": 7, "name": "finale alpha", "fen": ENDGAME, "black_view": True, "created_at": NOON}])
@@ -672,7 +684,7 @@ def test_leaving_the_explorer_with_the_choice_of_the_promotion_open(page, base_u
     boards.tap(page, "g7", "#board")
     boards.tap(page, "g8", "#board")
     expect(page.locator(".promotion")).to_be_visible()
-    page.evaluate("fakeBackButton()")
+    page.evaluate("goBack()")
     expect(page.locator("#editor")).to_be_visible()
     assert page.evaluate("""document.body.dispatchEvent(
         new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }))""")  # false: somebody took it

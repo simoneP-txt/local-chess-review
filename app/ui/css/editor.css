@@ -177,7 +177,7 @@ dialog .editor-reset { margin-top: .875rem; }
   .small-board { width: 3.5rem; height: 3.5rem; }
 }
 /* ---------- D: with castling and FEN ---------- */
-@container editor (min-aspect-ratio: 1001/1000) and (min-width: 940px) and (min-height: 680px) {
+@container editor (min-aspect-ratio: 1001/1000) and (min-width: 940px) and (min-height: 660px) {
   .editor-setup { display: block; flex: none; padding: .875rem; }
   #editor .editor-page #editor-details { display: block; }
   #editor #btn-details { display: none; }

@@ -1,6 +1,6 @@
 /* The page of the games: the search, the list and the last review. */
 
-#games { display: flex; flex-direction: column; gap: 2rem; max-width: 90rem; margin: 0 auto; padding: 3.25rem clamp(1.5rem, 4.4vw, 4rem) 3rem; }
+#games { display: flex; flex-direction: column; gap: 2rem; padding: 3.25rem calc(max(0px, (100% - 90rem) / 2) + clamp(1.5rem, 4.4vw, 4rem)) 3rem; }  /* 90rem at most: what scrolls is as wide as the window */
 
 /* ---------- the search ---------- */
 #search-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 1.25rem 1.5rem; padding: 2rem; }

@@ -1,4 +1,4 @@
-"""The page of the games at twelve sizes, in the two themes: nothing cut, covered or too small to touch."""
+"""The page of the games at every size, in the two themes: nothing cut, covered or too small to touch."""
 import json
 
 import pytest

@@ -1,5 +1,5 @@
 /* ==========================================
-   review.html: what it opens, the waiting screen, and the way from one screen to another.
+   review.html: what it opens, and the way from one screen to another.
    Each other screen has its own file.
    ========================================== */
 
@@ -20,6 +20,8 @@ let orientation = "white";
 function showScreen(id) {
   for (const screen of document.querySelectorAll(".screen")) screen.hidden = screen.id !== id;
   showBar();
+  // the button pressed is gone with its screen: the keyboard and the screen reader go on from the new one
+  if (!document.activeElement.closest("#bar, .screen:not([hidden])")) document.querySelector("main").focus();
 }
 
 /* The bar of the screen shown. Asked again when the language changes. */

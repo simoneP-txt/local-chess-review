@@ -293,8 +293,7 @@ function renderHead() {
     meta.ended_at && new Date(meta.ended_at * 1000).toLocaleDateString(getCurrentLang(), { day: "numeric", month: "short" }),
     analysis.opening?.name.split(":")[0],
   ].filter(Boolean).map((text) => `${escapeHtml(text)} · `).join("");
-  const result = analysis.headers.Result;
-  const score = /^(1-0|0-1|1\/2-1\/2)$/.test(result) ? result.replaceAll("1/2", "½") : "";
+  const score = scoreText(analysis.headers.Result);
   put(byId("moves-title"), escapeHtml(t("game.versus", { white: playerName(meta, "white"), black: playerName(meta, "black") })));
   put(byId("moves-facts"), score ? `${facts}<b class="mono">${score}</b>` : facts.replace(/ · $/, ""));
 }

@@ -65,7 +65,7 @@ def test_the_review_fits_every_window(page, base_url, fake, state, theme):
     open_drawn(page, base_url, fake, **({"white": "a" * 30, "black": "W" * 30} if state == "long names" else {}))
     STATES[state](page, fake)
     problems = {}
-    for width, height in [*SIZES, (1000, 700)]:  # the lowest window with the commands beside the board
+    for width, height in [*SIZES, (940, 660), (1000, 700)]:  # the lowest windows with the commands beside the board
         page.set_viewport_size({"width": width, "height": height})
         page.evaluate("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))")
         for opener in PANELS.get(state, []):

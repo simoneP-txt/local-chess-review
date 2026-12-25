@@ -23,7 +23,6 @@ function escapeHtml(text) {
  * Works because 🇮 = U+1F1EE and each capital letter is offset 'A' = U+1F1E6.
  */
 function flagEmoji(iso2) {
-  if (!iso2 || iso2.length !== 2) return "🏳";
   const A = 0x1F1E6;
   const a = "A".charCodeAt(0);
   const codepoints = [...iso2.toUpperCase()].map((c) => A + (c.charCodeAt(0) - a));
@@ -93,6 +92,15 @@ function formatTimeControl(tc) {
 /** For a game without a time control: Lichess's unlimited ones are "correspondence". */
 function speedName(timeClass) {
   return timeClass === "correspondence" ? t("time.daily") : timeClass || "?";
+}
+
+function timeText(game) {
+  return formatTimeControl(game.time_control) || (game.time_class ? speedName(game.time_class) : "");
+}
+
+/** The result of a finished game, else nothing. */
+function scoreText(result) {
+  return /^(1-0|0-1|1\/2-1\/2)$/.test(result) ? result.replaceAll("1/2", "½") : "";
 }
 
 const FIGURINES = { K: "♚", Q: "♛", R: "♜", B: "♝", N: "♞" };
