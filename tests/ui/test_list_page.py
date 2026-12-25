@@ -954,3 +954,18 @@ def test_a_list_that_waits_for_the_recents_gives_way_to_a_newer_search(page, bas
 def test_time_controls_in_words(page, base_url, fake, time_control, text):
     show_games(page, base_url, fake, card(1, time_control=time_control))
     assert page.inner_text(".about") == f"24 dic · {text}"
+
+
+@pytest.mark.parametrize("page", [DESKTOP], indirect=True, ids=["1440x900"])
+def test_on_windows_the_page_scrolls_under_the_bar(page, base_url, fake):
+    fake.answers["games"] = month_list(games=[card(number) for number in range(1, 21)])
+    open_list(page, base_url, fake)
+    search(page)
+    page.wait_for_selector(".game >> nth=19")
+    assert page.evaluate("document.scrollingElement.scrollHeight - innerHeight") == 0  # no scroll bar beside the X
+    page.locator("#found-title").click()
+    page.keyboard.press("PageDown")
+    page.wait_for_function("() => document.querySelector('main').scrollTop > 300")
+    page.reload()
+    page.wait_for_selector("#recents", state="attached")
+    assert page.evaluate("document.activeElement.tagName") == "MAIN"  # the keys scroll it without a click

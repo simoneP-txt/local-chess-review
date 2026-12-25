@@ -9,13 +9,13 @@ downloaded.
 
 ![The app on a PC: a move tried on the board, with its tag](docs/media/app-pc.png)
 
-*Paul Morphy won this game at the Paris Opera in 1858. He took the pawn on b5;
-here the bishop goes to e2 instead, and the app tags the move as a miss.*
+*In this made-up game White threw the win away with a bishop move. Here the queen
+goes to e3 instead, and the app tags the move as great.*
 
 ## Download
 
-Get 2.0.0-alpha.5 from [Releases](../../releases). It is a test version: reviews
-work, the look will change. Updates keep your games and reviews.
+Get 2.0.0-alpha.5 from [Releases](../../releases). It is a test version and still has
+the old look; the pictures here show the next one. Updates keep your games and reviews.
 
 - **Windows 10 or 11:** run the `.exe` file. If SmartScreen stops it, choose
   **More info**, then **Run anyway**: the program is not code-signed.
@@ -39,16 +39,16 @@ there but no longer developed.
 - Keeps games and reviews on the device: a finished review opens again at once.
 - Gives you puzzles near your level, while the analysis runs or whenever you like,
   with an Elo that follows your results.
-- Speaks Italian and English.
+- Speaks Italian and English, in a light or a dark theme.
 
-On the phone, the summary and two of the moves:
+On the phone, the summary of the same game and two of its moves:
 
-<img alt="The app on a phone: the summary, a mistake with its explanation and a brilliant move" src="docs/media/app-phone.png" width="720">
+<img alt="The app on a phone: the summary, a blunder with the better move, and a brilliant move" src="docs/media/app-phone.png" width="720">
 
 ## What comes next
 
-A new design, then a website to download the app from. This is a mockup of both, so
-its buttons, versions and file sizes are examples.
+A website to download the app from. This is a mockup, so its buttons, versions and
+file sizes are examples.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/site-dark.png">

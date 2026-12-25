@@ -51,7 +51,7 @@
 [hidden] { display: none !important; }
 :focus-visible { outline: 3px solid var(--ring); outline-offset: 2px; }
 
-html { font-size: clamp(100%, 100% + (100vw - 1900px) * .006, 125%); scroll-padding-top: var(--bar); -webkit-text-size-adjust: 100%; }
+html { font-size: clamp(100%, 100% + (100vw - 1900px) * .006, 125%); scroll-padding-top: var(--bar); scrollbar-color: var(--ctrl) transparent; -webkit-text-size-adjust: 100%; }
 body { background: var(--bg); color: var(--text); font: 400 1rem/1.5 "Flags", "Instrument Sans", "Figurines", system-ui, sans-serif; }
 body:has(.screen) { -webkit-tap-highlight-color: transparent; }  /* review.html: no flash over the board when tapped */
 
@@ -155,7 +155,10 @@ body:has(.screen) { -webkit-tap-highlight-color: transparent; }  /* review.html:
 
 .bar-wide { display: none; }
 @media (min-aspect-ratio: 1001/1000) and (min-width: 700px) and (min-height: 520px) { #btn-bar-flip { display: none; } }
-/* On Windows the three buttons of the window take the room of the title. */
+/* On Windows the page scrolls under the bar: a scroll bar beside it would push the X out of the corner of the window. */
+body:has(.window-button) { overflow: hidden; }
+body:has(.window-button) > main { position: relative; height: calc(100dvh - var(--bar)); overflow-y: auto; outline: none; }
+/* There the three buttons of the window take the room of the title. */
 @media (max-width: 479px) {
   .bar:has(.window-button) { gap: 0; }
   .bar:has(.window-button) .bar-icon, .window-button { width: 2.25rem; }

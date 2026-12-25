@@ -351,4 +351,8 @@ if (navigator.userAgent.includes("Windows")) {
   };
   showMaximized();
   appWindow.onResized(showMaximized);
+  // what scrolls is <main>: Space and Page down reach it only from inside
+  const main = document.querySelector("main");
+  main.tabIndex = -1;
+  if (document.activeElement === document.body) main.focus();
 }
