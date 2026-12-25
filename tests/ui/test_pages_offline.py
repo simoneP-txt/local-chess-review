@@ -1,6 +1,7 @@
 """The pages of app/ui/ open with nothing but their own files."""
 import hashlib
 import re
+from xml.etree import ElementTree
 
 from tests.ui.conftest import AVATARS, HOLD, UI
 
@@ -48,8 +49,20 @@ def test_vendor_files_match_their_hashes():
                              (vendor / "VENDOR.md").read_text(encoding="utf-8"), re.M))
     found = {path.relative_to(vendor).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
              for path in vendor.rglob("*") if path.is_file() and path.name != "VENDOR.md"}
-    assert len(found) == 18
+    assert len(found) == 25
     assert listed == found
+
+
+def test_the_pieces_are_plain_drawings():
+    pieces = sorted((UI / "img" / "pieces").glob("*"))
+    assert [path.name for path in pieces] == sorted(f"{color}{piece}.svg" for color in "wb" for piece in "KQRBNP")
+    for path in pieces:
+        root = ElementTree.parse(path).getroot()
+        assert root.tag == "{http://www.w3.org/2000/svg}svg" and root.get("viewBox") == "0 0 45 45", path.name
+        for element in root.iter():
+            assert element.tag.rsplit("}", 1)[1] != "script", path.name
+            assert element.tag.rsplit("}", 1)[1] != "style" and "style" not in element.attrib, path.name
+            assert not any(name.endswith("href") for name in element.attrib), path.name
 
 
 def test_no_remote_url_in_the_pages():

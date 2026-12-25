@@ -24,3 +24,10 @@ version, so the table has the download date.
 | `pieces/bB.png` | https://chessboardjs.com/img/chesspieces/wikipedia/bB.png | 2026-12-24 | CC BY-SA 3.0 | `670d669100cf7cfd08c2729d9bebb01b5a4e42dc376e6cb502afe4f05fb4a600` |
 | `pieces/bN.png` | https://chessboardjs.com/img/chesspieces/wikipedia/bN.png | 2026-12-24 | CC BY-SA 3.0 | `bd7f71976cd28a7bc0479b551031cde53ede5b5e454d612222c2a184779dfd9a` |
 | `pieces/bP.png` | https://chessboardjs.com/img/chesspieces/wikipedia/bP.png | 2026-12-24 | CC BY-SA 3.0 | `a375ca340e6c5ad22245a9da1d2ba99e6d27013c6af06423ee1480fb92f17c49` |
+| `chessground.min.js` | npm `chessground`, `dist/chessground.min.js` | 9.2.1 | GPL-3.0-or-later | `915457e1a6b84abd9778d3ea5317a9fccaf59f4caa78196efbd92f586c0f0e9b` |
+| `fonts/fraunces-latin-opsz-normal.woff2` | npm `@fontsource-variable/fraunces`, `files/fraunces-latin-opsz-normal.woff2` | 5.3.2 | OFL-1.1 | `460720442a1e802a99354e83b86bb39c1aef13bf3ccf421affa5cfcd34a302ae` |
+| `fonts/instrument-sans-latin-wght-normal.woff2` | npm `@fontsource-variable/instrument-sans`, `files/instrument-sans-latin-wght-normal.woff2` | 5.3.1 | OFL-1.1 | `2ee17598a98d8a59e4df8152d015bec9ab8e4d5672cc0ab42bef806b568e3971` |
+| `fonts/ibm-plex-mono-latin-500-normal.woff2` | npm `@fontsource/ibm-plex-mono`, `files/ibm-plex-mono-latin-500-normal.woff2` | 5.3.2 | OFL-1.1 | `6e618344335cc436ffd25deba4f4cb5a60ca6c3a4832e67f236ca43922f74eea` |
+| `fonts/ibm-plex-mono-latin-600-normal.woff2` | npm `@fontsource/ibm-plex-mono`, `files/ibm-plex-mono-latin-600-normal.woff2` | 5.3.2 | OFL-1.1 | `cecb8f0bc58b996a828bc0a23e2814e4acec33f0f531adf565c0248e242061e1` |
+| `fonts/noto-sans-symbols-2-symbols-400-normal.woff2` | npm `@fontsource/noto-sans-symbols-2`, `files/noto-sans-symbols-2-symbols-400-normal.woff2` | 5.3.1 | OFL-1.1 | `9c07d511848c274b5430c75bf98d1f2582680ef5f967947bfbdd06b75ca177c2` |
+| `TwemojiCountryFlags.woff2` | npm `country-flag-emoji-polyfill`, `dist/TwemojiCountryFlags.woff2` | 0.1.10 | CC BY 4.0 (drawings), MIT (package) | `9f04f14429bb6a9f415c7a4dd902a918d7e81a4f7526c415496fdb063954e3b8` |
