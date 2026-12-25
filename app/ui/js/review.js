@@ -38,7 +38,7 @@ function showBar() {
   setBar({ ...bar, title: t(`${id}.bar`), subtitle: id === "moves" ? t("game.against", { name: opponent }) : "", more: gameActions(), flip });
 }
 
-/* ---------- bootstrap ---------- */
+/* ---------- start ---------- */
 async function init() {
   if (!review) {
     window.location.href = "index.html";

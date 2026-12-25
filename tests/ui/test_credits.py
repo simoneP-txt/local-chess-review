@@ -36,7 +36,7 @@ def test_the_credits_are_in_english_under_a_translated_title(page, base_url, fak
     assert page.inner_text("#credits-title") == title
     shown = page.inner_text("#credits-dialog")
     for words in ("free software under the GNU GPL 3", "github.com/simoneP-txt/local-chess-review", "Stockfish 19",
-                  "Colin M.L. Burnett", "Lichess", "Théophile Wallez", "Fraunces", "Twemoji", "Chessground"):
+                  "our own drawings", "Lichess", "Théophile Wallez", "Fraunces", "Twemoji", "Chessground"):
         assert words in shown, words
 
 

@@ -79,7 +79,6 @@ Chess Review is free software under the [GNU GPL 3](LICENSE), or any later versi
 - Lichess ratings are converted with the data of
   [Théophile Wallez](https://github.com/theophile-wallez/lichess-chesscom-ratings)
   (CC BY 4.0).
-- The chess pieces are by Colin M.L. Burnett (CC BY-SA 3.0).
 
 The app lists the other libraries, with every license text, under **Credits and
 licenses**; the same text is in [licenses.txt](app/ui/licenses.txt).

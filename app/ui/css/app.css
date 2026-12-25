@@ -38,30 +38,26 @@
   --ring: #F2EDE0; --shadow: none; --ev-b: #0B1E22;
 }
 
-/* ---------- the browser's own styles off, outside the screens still in the old layer ---------- */
-*:where(:not(.old, .old *)) { box-sizing: border-box; margin: 0; padding: 0; }
-:where(h1, h2, h3, h4, button, input, select, textarea, legend, summary, pre):where(:not(.old *)) { font: inherit; color: inherit; letter-spacing: inherit; }
-:where(button, dialog, fieldset, hr):where(:not(.old *)) { border: 0; background: none; }
-:where(button, select, summary):where(:not(.old *)) { cursor: pointer; }
-:where(button, select):where(:not(.old *)):disabled { cursor: default; }
-:where(a):where(:not(.old *)) { color: inherit; text-decoration: none; }
-:where(ul, ol):where(:not(.old *)) { list-style: none; }
-:where(svg, img):where(:not(.old *)) { vertical-align: middle; }
-:where(legend):where(:not(.old *)) { float: none; width: auto; }
-:where(hr):where(:not(.old *)) { opacity: 1; color: inherit; }
-:where(small):where(:not(.old *)) { font-size: inherit; }
+/* ---------- the browser's own styles off ---------- */
+* { margin: 0; padding: 0; }
+*, ::before, ::after { box-sizing: border-box; }
+:where(h1, h2, h3, h4, button, input, select, textarea, summary, pre) { font: inherit; color: inherit; letter-spacing: inherit; }
+:where(button, dialog, hr) { border: 0; background: none; }
+:where(button, select, summary) { cursor: pointer; }
+:where(button, select):disabled { cursor: default; }
+:where(a) { color: inherit; text-decoration: none; }
+:where(ul, ol) { list-style: none; }
+:where(svg, img) { vertical-align: middle; }
 [hidden] { display: none !important; }
-:focus-visible:where(:not(.old *)) { outline: 3px solid var(--ring); outline-offset: 2px; }
+:focus-visible { outline: 3px solid var(--ring); outline-offset: 2px; }
 
 html { font-size: clamp(100%, 100% + (100vw - 1900px) * .006, 125%); scroll-padding-top: var(--bar); -webkit-text-size-adjust: 100%; }
 body { background: var(--bg); color: var(--text); font: 400 1rem/1.5 "Flags", "Instrument Sans", "Figurines", system-ui, sans-serif; }
+body:has(.screen) { -webkit-tap-highlight-color: transparent; }  /* review.html: no flash over the board when tapped */
 
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { animation: none !important; transition: none !important; }
 }
-
-/* A screen not redone yet keeps its dark ground, and the light controls that go with it. */
-.old { display: flow-root; min-height: calc(100dvh - var(--bar)); background: #212529; color: #f8f9fa; color-scheme: light; }
 
 /* ---------- type ---------- */
 .title { font: 500 2rem/1.15 "Fraunces", Georgia, serif; color: var(--title); }

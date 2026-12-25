@@ -97,7 +97,7 @@ document.body.insertAdjacentHTML("beforeend", `
         <li>Opening names and puzzles: Lichess (CC0)</li>
         <li>Lichess rating conversion: data by Théophile Wallez (CC BY 4.0)</li>
         <li>Board: Chessground (GNU GPL 3)</li>
-        <li>Pieces: Colin M.L. Burnett (CC BY-SA 3.0)</li>
+        <li>Pieces: our own drawings (GNU GPL 3)</li>
         <li>Fonts: Fraunces, Instrument Sans, IBM Plex Mono, Noto (OFL)</li>
         <li>Flags: Twemoji (CC BY 4.0)</li>
       </ul>

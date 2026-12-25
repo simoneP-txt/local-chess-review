@@ -28,7 +28,7 @@ byId("editor").innerHTML = `
   <div class="editor-page">
     ${tray("black")}
     <div class="board"><div id="editor-board"></div><div id="editor-squares" role="group" data-i18n-label="menu.board_short">${squares}</div></div>
-    ${tray("white", `<button type="button" id="btn-eraser" data-tool="erase" data-i18n-label="board.eraser">${icon("erase", 24)}</button>`)}
+    ${tray("white", `<button type="button" data-tool="erase" data-i18n-label="board.eraser">${icon("erase", 24)}</button>`)}
     <div class="editor-side">
       <div class="box editor-setup">
         <h1 class="title" data-i18n="menu.board"></h1>

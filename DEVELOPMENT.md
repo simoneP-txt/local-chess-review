@@ -218,16 +218,25 @@ app/
 ├── package.json, package-lock.json  # the Tauri command line (npm ci)
 ├── notices.txt             # the credits written by hand, first part of ui/licenses.txt
 ├── ui/                     # the pages, served as they are
-│   ├── index.html          # list: account, months, games, engine panel, free board and puzzles buttons, credits
+│   ├── index.html          # the games: account, months, list, last review
+│   ├── review.html         # waiting, puzzles, summary, move by move, free board
 │   ├── licenses.txt        # written by scripts/licenses.py
-│   ├── review.html         # loading, puzzles, summary, move by move, explorer, free board
-│   ├── css/style.css
+│   ├── css/
+│   │   ├── app.css         # colours of the two themes, type, components, bar and panels
+│   │   └── ...             # one file for the games and for each part of review.html
 │   ├── js/
-│   │   ├── core.js         # invoke(), error texts, back button, names and flags
-│   │   ├── i18n.js         # IT/EN dictionaries + t() helper
-│   │   ├── index.js
-│   │   └── review.js
-│   └── vendor/             # Bootstrap, jQuery, chess.js, chessboard.js, Chart.js, pieces: VENDOR.md has source, licence, hash
+│   │   ├── theme.js        # theme and Android's text size, before the page is drawn
+│   │   ├── i18n.js         # IT/EN texts, t(), setLang()
+│   │   ├── core.js         # invoke(), error texts, back button, names, flags, avatars
+│   │   ├── icons.js        # icons and the tags of the classes
+│   │   ├── shell.js        # bar, drawer, panels, engine, credits, window buttons
+│   │   ├── index.js        # the games
+│   │   ├── review.js       # what review.html opens, and the way from one screen to another
+│   │   ├── board.js        # the board one plays on
+│   │   ├── chessground.js  # makes the Chessground module a global
+│   │   └── puzzle.js, waiting.js, summary.js, trend.js, moves.js, editor.js
+│   ├── img/                # our own pieces and the squares of the board, in SVG
+│   └── vendor/             # chess.js, Chessground, fonts, flags: VENDOR.md has source, licence, hash
 └── src-tauri/
     ├── src/
     │   ├── lib.rs          # setup, list of the commands, quit
@@ -250,22 +259,71 @@ app/
   network. `core/src/sites/` holds one module per game site: one request at a time, a minute of rest after a 429, no
   key or login. The list shows the rating of the site; for a Lichess game the analysis converts it to the scale it was
   calibrated on (`sites/lichess.rs`).
-- `analyze(id, depth, onProgress)` runs `live::analyze_game` on the pool of engines and reports the positions done on
-  a channel. Every answer goes to the cache at once, so a cancelled analysis starts again from there.
-  `saved_review(id)` rebuilds the deepest review from the cache without an engine. A new analysis, or opening the
-  list, cancels the running one. If the cache fails the review still ends, and the page says it was not saved.
+- `game_details(ids)` gives the opening and the accuracy of games of the list, asked after it, ten at a time: the
+  opening from the PGN, the accuracy from the deepest saved review, `null` without one. An unknown id is left out, and
+  this reading does not count as use for the limit of the cache.
+- `engine_limits()` gives what the engine panel offers: cores, range and default of the engines and of the depth, the
+  Stockfish version, and the error of the last start that failed, or `null`.
+- `analyze(id, depth, onProgress)` runs `live::analyze_game` on the pool of engines. The channel says the step, the
+  positions done, and in a `ply` step each move as soon as its class is final, in game order: `move_number`, `color`,
+  `san`, `classification`, `eval_white_cp`. Every answer goes to the cache at once, so a cancelled analysis starts
+  again from there.
+  `saved_review(id)` rebuilds the deepest review from the cache without an engine. A new analysis, or opening
+  another screen, cancels the running one. If the cache fails the review still ends, and the page says it was not
+  saved.
 - `explore(startFen, moves, ratings, depth)` gives the last tried move the class it would have in the game. The
-  explorer has its own depth (`explore_depth`). The free board is the same page with a composed position and no game.
+  moves tried have their own depth (`explore_depth`). Exploring the free board is the screen of the moves, with a
+  composed position and no game.
 - `puzzle()` gives a puzzle never seen, rated from 200 points below the player's puzzle Elo to 100 above, or nothing until
   `start_puzzles(elo)` sets the first level. `save_puzzle(id, result)` moves the Elo (`core/src/puzzle_elo.rs`): Glicko-1
   against the rating of the puzzle, with up to double the points for speed, a share of the loss given back for the moves
   that were right, and at most 40 points a puzzle. The page calls it once per puzzle, at the first of: solved, a wrong
-  move, a hint. The same card is on the loading screen and, alone, behind the "Puzzles" button of the list.
-- Windows never shows the phone layout (`minWidth` in `tauri.conf.json`); a phone stays upright, a tablet can turn
-  (`MainActivity.kt`). While the engines search, the loading screen must not animate: on a phone the drawing takes
-  cores from them.
+  move, a hint. The same card is on the waiting screen and, alone, behind "Puzzles" in the menu.
+- While the engines search, nothing on the waiting screen moves but the board of the puzzle: on a phone the drawing
+  takes cores from them.
 - The engines start with the first search and stay on until the app closes. On Windows they are `stockfish.exe`
   processes, on Android they are linked in. By default they are 80% of the cores on a PC and half on a phone.
+
+### The pages
+
+`index.html` is the list of games. `review.html` is everything else, one `<section class="screen">` per screen
+(waiting, puzzles, summary, moves, free board), and `showScreen()` shows one. The scripts are classic `defer` scripts
+that share their globals; each screen has a script of its own.
+
+- **Board.** `createBoard()` (`board.js`) wraps [Chessground](https://github.com/lichess-org/chessground), an ES
+  module, and adds the arrow, the tag of the class, the hint of a puzzle and the choice of the promotion. chess.js
+  knows the rules. The free board composes through Chessground itself (`ground`) and lays a button on each square for
+  the keyboard and the screen reader.
+- **Themes.** The colours are variables of `app.css`, a set for light and one for dark; the board and the classes are
+  the same in both. `theme.js` writes `data-theme` on `<html>` before the first paint; the choice is System, the
+  default, Light or Dark.
+- **Sizes.** The window decides the layout, on any device. Lengths are in `rem`, and above 1900 px of width the text
+  grows. The CSS files share these media queries:
+
+  | Window | Query | Board screens |
+  | --- | --- | --- |
+  | A | `(max-aspect-ratio: 1/1)` | one column |
+  | B | `(min-aspect-ratio: 1001/1000)` | board at the left |
+  | C | B, at least 700 × 520 | also the evaluation bar, the players and the list of moves |
+  | D | B, at least 940 × 680 | also the whole bar and the commands in the comment |
+  | E | B, at least 1400 × 820 | three columns |
+
+  The list and the summary scroll down, and put their parts side by side from 1040 px of width. The waiting screen,
+  the moves and the free board do not scroll.
+- **Bar.** `shell.js` builds it on both pages. It is whole in D and E; elsewhere it has ☰, which opens a drawer, or
+  in a game the back arrow, and the summary and the moves add ⋯.
+- **Windows.** The window has no frame: the page draws minimize, maximize and close,
+  `tauri-plugin-snap-layout` gives the maximize button the snap layouts of Windows 11, and the empty parts of the bar
+  move the window. It starts at 1440 × 900, or as large as the screen allows, shrinks to 320 × 400 and stays hidden
+  until the first page is drawn.
+- **Android.** `MainActivity.kt` gives the pages `window.android`: `setTheme()` paints the system bars and keeps the
+  choice for the next start, and `fontScale()` is the system's text size, by which `theme.js` enlarges the whole page,
+  down to 320 points of width. A phone stays upright; 600 dp or more on the short side turns, also when a foldable
+  opens.
+- **Language.** `setLang()` translates the page where it is and sends `langchange`, so the move, the tried moves, the
+  puzzle and the analysis stay. Moves are written with figurines, and the screen reader gets the name of the piece.
+- **Memory.** `localStorage` keeps language, theme, the best arrow on or off and the last review; `sessionStorage`
+  what `review.html` opens (game, puzzles or free board), the list to come back to and the position of the free board.
 
 ### Where the data is
 
@@ -333,8 +391,16 @@ cargo test --manifest-path app/src-tauri/Cargo.toml          # the commands; one
 
 `tests/ui/` serves `app/ui/` with Playwright and puts `fake_core.js` in the place of `window.__TAURI__`. A test sets
 the answers in `fake.answers[command]`: a value, a function of the arguments that returns one or raises `CoreError`,
-or `HOLD` for an answer the test gives later. `test_pages_offline.py` fails if a page asks for something outside the
-package, avatars excepted, or if a file of `vendor/` changes.
+or `HOLD` for an answer the test gives later.
+
+- `layout.py`: `check(page)` lists what is broken at the present size: something cut, covered or out of the window,
+  text under 14 px (12 for coordinates), a target under 48 px (36 in the low and narrow windows). `SIZES` has twelve
+  windows from 320 × 402 to 1440 × 900, and `test_sizes_*.py` check the screens at them.
+- `test_contrast.py`: the colours of both themes, 4.5:1 for text and 3:1 for the other elements, with the accepted
+  exceptions listed.
+- `test_texts.py`: the two languages have the same keys, and each one is used. It needs no browser.
+- `test_pages_offline.py`: a page that asks for something outside the package, avatars excepted, fails, and so does a
+  change to a file of `vendor/`.
 
 ---
 
@@ -534,9 +600,8 @@ that says what it leaves out and when to redo it:
 
 - **Shell**: [Tauri 2](https://v2.tauri.app/), Rust, SQLite.
 - **Engine**: [Stockfish](https://stockfishchess.org/) 19.
-- **Pages**: Bootstrap 5, jQuery, [chessboard.js](https://chessboardjs.com/),
-  [chess.js](https://github.com/jhlywa/chess.js), [Chart.js](https://www.chartjs.org/),
-  all included in `app/ui/vendor/`.
+- **Pages**: HTML, CSS and JavaScript, [Chessground](https://github.com/lichess-org/chessground) and
+  [chess.js](https://github.com/jhlywa/chess.js), included in `app/ui/vendor/` with the fonts and the flags.
 - **Tools and tests**: Python 3, [python-chess](https://python-chess.readthedocs.io/),
   pytest, Playwright.
 
@@ -649,8 +714,8 @@ local-chess-review/
 - **Newer opening data**: download `a.tsv` ... `e.tsv` from a later commit
   of `lichess-org/chess-openings` into `data/chess-openings/` and write that
   commit in the folder's `README.md`.
-- **A third language**: add a dictionary in `app/ui/js/i18n.js` and the matching
-  `<option>` to the language selector of `app/ui/index.html`.
+- **A third language**: add a dictionary in `app/ui/js/i18n.js`, accept its code in `getCurrentLang()` and
+  `setLang()` there, and add it to `langChoice` in `app/ui/js/shell.js`.
 
 ---
 

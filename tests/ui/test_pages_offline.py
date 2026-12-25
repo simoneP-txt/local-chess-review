@@ -18,6 +18,8 @@ def open_review(page, base_url, fake):
 
 
 def test_pages_load_offline(page, base_url, fake):
+    missing = []  # a file a page asks for and the package does not have
+    page.on("response", lambda response: response.status >= 400 and missing.append(response.url))
     page.goto(f"{base_url}/index.html")
     assert page.title() == "Chess Review"
     assert page.inner_text("#bar-title") == "Chess Review"
@@ -29,7 +31,7 @@ def test_pages_load_offline(page, base_url, fake):
     page.wait_for_load_state("networkidle")
     asked = page.evaluate("performance.getEntriesByType('resource').map((file) => file.name.split('/').pop())")
     assert {f"{color}{piece}.svg" for color in "wb" for piece in "KQRBNP"} <= set(asked)
-    assert page.evaluate("typeof Chart") == "undefined"
+    assert not missing
 
 
 def test_broken_avatars_leave_the_initial(page, base_url, fake):
@@ -49,7 +51,7 @@ def test_vendor_files_match_their_hashes():
                              (vendor / "VENDOR.md").read_text(encoding="utf-8"), re.M))
     found = {path.relative_to(vendor).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
              for path in vendor.rglob("*") if path.is_file() and path.name != "VENDOR.md"}
-    assert len(found) == 25
+    assert len(found) == 8
     assert listed == found
 
 

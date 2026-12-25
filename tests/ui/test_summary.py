@@ -259,7 +259,7 @@ def test_the_old_way_to_copy_leaves_the_page_where_it_is(page, base_url, fake):
     page.focus("#btn-more")  # where the menu leaves the keyboard
     page.evaluate("""() => {
         navigator.clipboard.writeText = async () => { throw new Error("no"); };
-        scrollTo({ top: 500, behavior: 'instant' });  // Bootstrap makes it smooth
+        scrollTo(0, 500);
         return copyPgn();
     }""")
     expect(page.locator("#btn-more")).to_be_focused()
