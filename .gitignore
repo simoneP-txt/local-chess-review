@@ -71,8 +71,10 @@ docs/phase-2/
 docs/phase-3/
 docs/phase-4/
 docs/phase-5/
+docs/phase-6/
 docs/measurements/
 .superpowers/
+.taste-skill/
 
 # --- Stockfish sources and net for the Android build (scripts/fetch_stockfish.py) ---
 core/vendor/
