@@ -32,7 +32,7 @@ let lastReview = null;    // {id, account, ply}, and the `game` and `accuracy` o
 let newVersion = null;    // newer than this one, and not hidden
 let formInUse = false;    // somebody is writing in the form since the last request: its answer does not fold it
 
-setBar({ section: "games", title: "Chess Review", back: () => invoke("quit") });
+setBar({ section: "games", title: "Chess Review", back: () => window.android.leave() });
 if (window.android) usernameInput.removeAttribute("list");  // it covers the keyboard, and the same names are below
 
 byId("btn-change").insertAdjacentHTML("afterbegin", icon("search", 18));

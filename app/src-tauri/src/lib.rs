@@ -79,7 +79,6 @@ pub fn run() {
             review::puzzle,
             review::start_puzzles,
             review::save_puzzle,
-            quit,
         ])
         .build(tauri::generate_context!())
         .expect("error while running the app")
@@ -88,10 +87,4 @@ pub fn run() {
                 crash::forget(&dir.join(CRASH_FILE));
             }
         });
-}
-
-/// The Android back button on the list.
-#[tauri::command]
-fn quit(app: tauri::AppHandle) {
-    app.exit(0);
 }

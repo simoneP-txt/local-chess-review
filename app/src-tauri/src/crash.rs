@@ -18,8 +18,9 @@ pub struct LastCrash(Mutex<Option<String>>);
 
 /// Takes what the last run left in `file` and writes there the panics of this one. Read once, at the
 /// start: a panic that the app survives must not look like a crash when the page opens again.
-// shortcut: a panic survived and then no normal end (Task Manager, a second copy of the app open) still looks
-// like a crash, and a second copy that ends well hides the crash of the first; a file per process if it happens
+// shortcut: a panic survived and then no normal end (Task Manager, a second copy of the app open, Android
+// before 11) still looks like a crash, and a second copy that ends well hides the crash of the first; a file
+// per process if it happens
 pub fn watch(file: PathBuf) -> LastCrash {
     let left = fs::read_to_string(&file).ok();
     let _ = fs::remove_file(&file);

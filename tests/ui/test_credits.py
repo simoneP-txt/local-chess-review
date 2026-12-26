@@ -2,7 +2,7 @@
 import pytest
 
 from tests.ui.conftest import DESKTOP, PHONE, open_credits, open_menu
-from tests.ui.test_list_page import asked, open_list
+from tests.ui.test_list_page import open_list
 
 
 @pytest.mark.parametrize("page", [PHONE, (320, 568), DESKTOP], indirect=True, ids=["390x844", "320x568", "1440x900"])
@@ -41,9 +41,7 @@ def test_the_credits_are_in_english_under_a_translated_title(page, base_url, fak
 
 
 def test_the_back_button_closes_the_credits(page, base_url, fake):
-    fake.answers["quit"] = None
     open_list(page, base_url, fake)
     open_credits(page)
     page.evaluate("fakeBackButton()")
     page.wait_for_selector("#credits-dialog", state="hidden")
-    assert not asked(fake, "quit")

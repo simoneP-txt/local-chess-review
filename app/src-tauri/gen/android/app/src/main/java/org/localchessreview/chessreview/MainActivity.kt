@@ -102,6 +102,10 @@ class MainActivity : TauriActivity() {
     @JavascriptInterface
     fun fontScale(): Float = resources.configuration.fontScale
 
+    /** The back button on the list: like Home. Quitting takes two seconds, and an app opened again meanwhile dies too. */
+    @JavascriptInterface
+    fun leave() = runOnUiThread { moveTaskToBack(true) }
+
     /** "Android 16, Google Pixel 7a" */
     @JavascriptInterface
     fun system(): String = "Android ${Build.VERSION.RELEASE}, ${Build.MANUFACTURER} ${Build.MODEL}"

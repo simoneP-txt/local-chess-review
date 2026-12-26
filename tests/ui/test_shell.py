@@ -225,7 +225,6 @@ def test_the_drawer_opens_and_closes(page, base_url, fake, how):
         page.evaluate("fakeBackButton()")
     expect(drawer).to_be_hidden()
     expect(page.locator("#btn-menu")).to_be_focused()
-    assert not asked(fake, "quit")
 
 
 @both_pages
@@ -247,7 +246,6 @@ def test_a_panel_closes_and_gives_the_keyboard_back(page, base_url, fake, how):
         page.evaluate("fakeBackButton()")
     expect(panel).to_be_hidden()
     expect(page.locator("#btn-engine" if page.is_visible("#btn-engine") else "#btn-menu")).to_be_focused()
-    assert not asked(fake, "quit")
 
 
 @both_pages

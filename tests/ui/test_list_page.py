@@ -178,16 +178,15 @@ def test_opening_the_list_cancels_the_analysis(page, base_url, fake):
     assert asked(fake, "cancel_analysis") == [{}]
 
 
-def test_the_back_button_on_the_list_quits(page, base_url, fake):
-    fake.answers["quit"] = None
+def test_the_back_button_on_the_list_leaves_the_app(page, base_url, fake):
+    page.add_init_script("window.android = { fontScale: () => 1, setTheme() {}, left: 0, leave() { this.left += 1; } };")
     open_list(page, base_url, fake)
     open_engine(page)
     page.evaluate("fakeBackButton()")
     page.wait_for_selector("#engine-dialog", state="hidden")
-    assert not asked(fake, "quit")
+    assert page.evaluate("android.left") == 0
     page.evaluate("fakeBackButton()")
-    page.wait_for_timeout(100)
-    assert asked(fake, "quit") == [{}]
+    assert page.evaluate("android.left") == 1
 
 
 def test_month_arrows_stop_at_the_first_and_the_running_month(page, base_url, fake):

@@ -239,7 +239,7 @@ app/
 │   └── vendor/             # chess.js, Chessground, fonts, flags: VENDOR.md has source, licence, hash
 └── src-tauri/
     ├── src/
-    │   ├── lib.rs          # setup, list of the commands, quit
+    │   ├── lib.rs          # setup, list of the commands
     │   ├── games.rs        # accounts, months, players, one game, saved positions
     │   ├── review.rs       # settings, analyze, saved reviews, explore, puzzles
     │   └── error.rs        # AppError: {key, params}, translated by the page
