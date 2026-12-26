@@ -25,6 +25,7 @@
 
 /* ---------- the list, the last review next to it when there is room ---------- */
 #columns { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2rem; align-items: start; }
+#status { scroll-margin: 1rem; }
 .notice { display: flex; align-items: center; gap: .75rem; margin-bottom: 1rem; padding: 1rem 1.25rem; background: var(--card); border: 1.5px solid var(--card-line); border-radius: 1rem; overflow-wrap: anywhere; }
 #found { container-type: inline-size; padding: 2rem 2rem 1.25rem; background: var(--card); border: 1.5px solid var(--card-line); border-radius: 1rem; box-shadow: var(--shadow); }
 #filters { display: flex; gap: .5rem; margin: 1.125rem 0 .75rem; }

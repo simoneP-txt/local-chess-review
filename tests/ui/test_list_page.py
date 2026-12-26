@@ -974,3 +974,43 @@ def test_on_windows_the_page_scrolls_under_the_bar(page, base_url, fake):
     page.reload()
     page.wait_for_selector("#recents", state="attached")
     assert page.evaluate("document.activeElement.tagName") == "MAIN"  # the keys scroll it without a click
+
+
+@pytest.mark.parametrize("page", [PHONE], indirect=True, ids=["390x844"])
+def test_a_new_name_takes_the_place_of_the_old_one(page, base_url, fake):
+    answer_months(fake)
+    open_list(page, base_url, fake)
+    search(page)
+    page.click("#btn-change")
+    page.keyboard.type("gamma")
+    page.keyboard.press("Enter")
+    page.wait_for_selector("#btn-change")
+    assert [args["username"] for args in asked(fake, "games")] == ["alpha", "gamma"]
+
+
+@pytest.mark.parametrize("page", [PHONE], indirect=True, ids=["390x844"])
+def test_on_a_phone_the_error_comes_into_view(page, base_url, fake):
+    def games(args):
+        raise CoreError("error.user_not_found")
+    fake.answers["games"] = games
+    fake.answers["recent_accounts"] = [{"site": "chesscom", "name": f"alpha{number}"} for number in range(6)]
+    open_list(page, base_url, fake)
+    page.wait_for_selector(".recent-open >> nth=5")
+    search(page, "nobody")
+    page.wait_for_selector("#status >> text=Utente non trovato.")
+    top, height = page.evaluate("(({ top, bottom }) => [top, innerHeight - bottom])(byId('status').getBoundingClientRect())")
+    assert top > 0 and height > 0
+
+
+@pytest.mark.parametrize("android", [True, False])
+def test_on_android_nothing_covers_the_keyboard_or_the_answer(page, base_url, fake, android):
+    if android:
+        page.add_init_script("window.android = { fontScale: () => 1, setTheme() {} };")
+    fake.answers["recent_accounts"] = [{"site": "chesscom", "name": "alpha"}]
+    fake.answers["games"] = HOLD
+    open_list(page, base_url, fake)
+    page.wait_for_selector(".recent-open")
+    assert page.evaluate("byId('username').list?.options.length") == (None if android else 1)
+    page.fill("#username", "gamma")
+    page.keyboard.press("Enter")
+    assert page.evaluate("document.activeElement.id") == ("" if android else "username")  # without focus the keyboard goes

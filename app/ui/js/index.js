@@ -32,6 +32,7 @@ let lastReview = null;    // {id, account, ply}, and the `game` and `accuracy` o
 let formInUse = false;    // somebody is writing in the form since the last request: its answer does not fold it
 
 setBar({ section: "games", title: "Chess Review", back: () => invoke("quit") });
+if (window.android) usernameInput.removeAttribute("list");  // it covers the keyboard, and the same names are below
 
 byId("btn-change").insertAdjacentHTML("afterbegin", icon("search", 18));
 byId("btn-search").insertAdjacentHTML("afterbegin", icon("search", 18));
@@ -140,6 +141,7 @@ function setStatus(html) {
 
 function showError(err) {
   setStatus(() => noticeHtml(escapeHtml(errorText(err)), true));
+  statusEl.scrollIntoView({ block: "nearest" });  // on a phone it comes after the recent searches
 }
 
 const noticeHtml = (html, mark) => `<p class="notice">${mark ? icon("info", 22) : ""}<span>${html}</span></p>`;
@@ -395,6 +397,7 @@ function search(site, username) {
 
 form.addEventListener("submit", (e) => {
   e.preventDefault();
+  if (window.android) usernameInput.blur();  // the keyboard goes: it would cover the answer
   const username = usernameInput.value.trim();
   if (username) search(form.elements.site.value, username);
 });
@@ -402,6 +405,7 @@ form.addEventListener("submit", (e) => {
 byId("btn-change").addEventListener("click", () => {
   page.classList.remove("folded");
   usernameInput.focus();
+  usernameInput.select();  // a new name takes its place
 });
 for (const type of ["focusin", "input"]) {
   form.addEventListener(type, (e) => { if (e.target.matches("input")) formInUse = true; });

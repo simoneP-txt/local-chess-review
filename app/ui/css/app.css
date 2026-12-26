@@ -50,6 +50,7 @@
 :where(svg, img) { vertical-align: middle; }
 [hidden] { display: none !important; }
 :focus-visible { outline: 3px solid var(--ring); outline-offset: 2px; }
+::selection { background: var(--amber); color: var(--on-amber); }
 main:focus-visible { outline: none; }  /* it only holds the place of the keyboard when the screen changes */
 
 html { font-size: clamp(100%, 100% + (100vw - 1900px) * .006, 125%); scroll-padding-top: var(--bar); scrollbar-color: var(--ctrl) transparent; -webkit-text-size-adjust: 100%; }
