@@ -52,6 +52,18 @@ def test_the_page_is_whole_without_scripts(visit, path):
         expect(section).to_have_css("opacity", "1")
 
 
+@both_pages
+def test_the_privacy_part_says_what_the_gdpr_asks(visit, path):
+    """Art. 13: who, how to write to them, why, on what grounds, who else, for how long, the rights and the complaint."""
+    privacy = visit(path).locator("#privacy")
+    english = path == "en/"
+    for words in ("Simone Paoletti", "GitHub", "Tally", "Microsoft", "6(1)(f)" if english else "6.1.f",
+                  "within a year" if english else "entro un anno", "90"):
+        expect(privacy).to_contain_text(words)
+    for link in ("mailto:localchessreview@gmail.com", "https://www.garanteprivacy.it/"):
+        expect(privacy.locator(f'a[href="{link}"]')).to_have_count(1)
+
+
 def test_both_languages_have_the_same_page(visit):
     outline = "[...document.body.querySelectorAll('*')].map((el) => `${el.localName}#${el.id}.${el.className}`)"
     italian, english = (visit(path, java_script_enabled=False).evaluate(outline) for path in PAGES)
@@ -74,7 +86,7 @@ def test_every_file_of_the_page_is_there(path):
     asked += [("css/", link) for link in re.findall(r'url\("([^"]+)"\)', (SITE / "css/site.css").read_text(encoding="utf-8"))]
     assert len(asked) > 20
     for base, link in asked:
-        if link.startswith(("https:", "#")):
+        if link.startswith(("https:", "mailto:", "#")):
             continue
         assert not link.startswith("/"), f"{link}: the website lives in {FOLDER}"
         file = SITE / urljoin(f"/{base}", link).lstrip("/").split("#")[0]

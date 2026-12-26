@@ -1067,11 +1067,11 @@ def test_a_new_version_is_told_above_the_list(page, base_url, fake):
     news = page.locator("#news")
     expect(news).to_contain_text("È uscita la versione 2.1.0.")
     news.get_by_role("button", name="Scarica").click()
-    assert asked(fake, "open_site") == [{"lang": "it"}]
+    assert asked(fake, "open_site") == [{"lang": "it", "privacy": False}]
     choose_lang(page, "en")
     expect(news).to_contain_text("Version 2.1.0 is out.")
     news.get_by_role("button", name="Download").click()
-    assert asked(fake, "open_site")[1:] == [{"lang": "en"}]
+    assert asked(fake, "open_site")[1:] == [{"lang": "en", "privacy": False}]
 
     news.get_by_role("button", name="Hide this notice").click()
     expect(news).to_be_hidden()
@@ -1141,10 +1141,13 @@ def once(value):
 
 @pytest.mark.parametrize("page", [PHONE, DESKTOP], indirect=True, ids=["390x844", "1440x900"])
 def test_a_crash_can_be_reported(page, base_url, fake):
-    fake.answers.update(last_crash=once("moves.rs:12: no board"), report_crash=None)
+    fake.answers.update(last_crash=once("moves.rs:12: no board"), report_crash=None, open_site=None)
     panel = crash_panel(page, base_url, fake)
     expect(panel).to_contain_text("L'app si era chiusa all'improvviso")
-    expect(panel).to_contain_text("Vuoi segnalarlo? Vedi tutto prima di inviare.")
+    expect(panel).to_contain_text("Si apre un modulo di Tally, che riceve subito versione, dispositivo ed errore.")
+    panel.get_by_role("button", name="Privacy").click()  # before Tally gets anything
+    assert asked(fake, "open_site") == [{"lang": "it", "privacy": True}]
+    expect(panel).to_be_visible()
     panel.get_by_role("button", name="Segnala").click()
     expect(panel).to_be_hidden()
     page.wait_for_timeout(200)

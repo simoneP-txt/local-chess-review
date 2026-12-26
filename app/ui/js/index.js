@@ -108,7 +108,7 @@ function showNews() {
     <button type="button" class="button quiet">${t("news.download")}</button>
     <button type="button" class="button square" aria-label="${escapeHtml(t("news.hide"))}">${icon("close", 22)}</button>`;
   const [download, hide] = news.querySelectorAll("button");
-  download.addEventListener("click", () => invoke("open_site", { lang: getCurrentLang() }).catch(showError));
+  download.addEventListener("click", () => openSite(false));
   hide.addEventListener("click", () => {
     writeStored("chessreview.hidden-version", newVersion);
     news.hidden = true;
@@ -464,6 +464,10 @@ function welcome() {
   return true;
 }
 
+function openSite(privacy) {
+  invoke("open_site", { lang: getCurrentLang(), privacy }).catch(showError);
+}
+
 /* After a crash, once: a form to report it, that the person sees before sending. */
 async function askAboutCrash() {
   // "": Android knows that nothing went wrong. Nothing at all, where the system does not say: the core may know.
@@ -478,10 +482,12 @@ async function askAboutCrash() {
       <form method="dialog">
         <button class="button" data-i18n="crash.no"></button>
         <button class="button petrol" value="report" data-i18n="crash.report"></button>
+        <button class="button quiet" type="button" data-i18n="crash.privacy"></button>
       </form>
     </dialog>`);
   applyI18nToDom();
   const panel = byId("crash-dialog");
+  panel.querySelector(".quiet").addEventListener("click", () => openSite(true));
   panel.addEventListener("close", async () => {
     if (panel.returnValue !== "report") return;
     try { await invoke("report_crash", { system: await systemName(), error }); }

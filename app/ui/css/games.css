@@ -28,8 +28,9 @@
 .question .sheet-head { padding-bottom: .375rem; }  /* a title may take two lines */
 .question p { margin-bottom: .875rem; }
 .question b { display: block; font-weight: 600; }
-.question form { display: flex; gap: .5rem; margin-top: 1.25rem; }
+.question form { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1.25rem; }
 .question .button { flex: 1; padding: 0 .75rem; }
+.question .button.quiet { flex-basis: 100%; }
 
 /* ---------- the list, the last review next to it when there is room ---------- */
 #columns { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2rem; align-items: start; }

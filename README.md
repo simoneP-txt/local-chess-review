@@ -32,7 +32,8 @@ What the app needs:
 | Free space | 140 MB, plus your games | 140 MB, plus your games |
 
 On a PC each engine takes about 170 MB of memory. If your device is short of it, lower
-the number of engines in the **Engine** panel. You only need the internet to download games.
+the number of engines in the **Engine** panel. The app needs the internet only to
+download games and to check for a new version.
 
 [Version 1.0.0](../../releases/tag/v1.0.0), which opens in the browser, is still
 there but no longer developed.
@@ -70,6 +71,9 @@ file sizes are examples.
 
 [DEVELOPMENT.md](DEVELOPMENT.md) covers the setup, how the analysis works, the
 tests and the builds.
+
+Code, texts and drawings were made with the help of AI, directed and checked by
+the developer.
 
 ## Disclaimer
 

@@ -76,11 +76,12 @@ pub async fn new_version(
     .await
 }
 
-/// Opens the website in the browser, in the language of the app.
+/// Opens the website in the browser, in the language of the app, on its "Privacy" part if asked.
 #[tauri::command]
-pub fn open_site(app: AppHandle, lang: String) -> Result<(), AppError> {
+pub fn open_site(app: AppHandle, lang: String, privacy: bool) -> Result<(), AppError> {
     let page = if lang == "en" { "en/" } else { "" };
-    open(&app, &format!("{SITE}{page}"))
+    let part = if privacy { "#privacy" } else { "" };
+    open(&app, &format!("{SITE}{page}{part}"))
 }
 
 /// The only way to the browser: the pages cannot choose an address.
