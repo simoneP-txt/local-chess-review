@@ -17,12 +17,24 @@ let orientation = "white";
 /* =============================================================
    SCREENS: one <section class="screen"> at a time
    ============================================================= */
+let screenIsNew = false;         // until a click of its own
+
 function showScreen(id) {
+  screenIsNew = true;
   for (const screen of document.querySelectorAll(".screen")) screen.hidden = screen.id !== id;
   showBar();
   // the button pressed is gone with its screen: the keyboard and the screen reader go on from the new one
   if (!document.activeElement.closest("#bar, .screen:not([hidden])")) document.querySelector("main").focus();
 }
+
+/* The second tap of a double tap must not press what the new screen has under the finger. */
+document.addEventListener("click", (e) => {
+  if (e.detail < 2) screenIsNew = false;
+  else if (screenIsNew) {
+    e.stopPropagation();
+    e.preventDefault();
+  }
+}, true);
 
 /* The bar of the screen shown. Asked again when the language changes. */
 function showBar() {

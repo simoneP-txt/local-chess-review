@@ -3,6 +3,7 @@ import copy
 
 import pytest
 
+from tests.ui.boards import click_last_move
 from tests.ui.conftest import DESKTOP, PHONE, CoreError, choose_lang
 from tests.ui.test_list_page import asked
 from tests.ui.test_review_page import analysis, open_review, pgn
@@ -141,11 +142,7 @@ def test_the_way_into_the_moves(page, base_url, fake):
     assert moments.count() == 5
     moments.nth(1).click()
     back(37)
-    page.evaluate("new Promise((done) => requestAnimationFrame(() => setTimeout(done)))")  # the chart shown again is drawn again
-    plot = page.locator(".trend-plot")
-    plot.scroll_into_view_if_needed()
-    width, height = (plot.bounding_box()[side] for side in ("width", "height"))
-    plot.click(position={"x": width - 6, "y": height / 2})
+    click_last_move(page, "#summary-trend .trend-plot")
     back(76)
 
 

@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from tests.ui.boards import center, drag, pieces, settle, squares, tap, turned
+from tests.ui.boards import center, click_last_move, drag, pieces, settle, squares, tap, turned
 from tests.ui.conftest import (DESKTOP, HOLD, PHONE, SIDEWAYS, choose_lang, close_menu, open_engine)
 from tests.ui.test_list_page import asked
 from tests.ui.test_review_page import (GAME, SETTINGS, SETTINGS_SENT, analysis, box, explored, fail, held, open_review, pgn,
@@ -470,10 +470,8 @@ def test_the_list_and_the_chart_lead_to_a_move(page, base_url, fake):
     expect(row).to_have_count(1)
     page.click("#btn-tab-trend")
     expect(page.locator("#moves-list")).to_be_hidden()
-    plot = page.locator("#moves-trend .trend-plot")
     before = page.locator("#moves-trend .trend-cursor").get_attribute("d")
-    width, height = (plot.bounding_box()[side] for side in ("width", "height"))
-    plot.click(position={"x": width - 6, "y": height / 2})
+    click_last_move(page, "#moves-trend .trend-plot")
     assert ply(page) == 38
     assert page.locator("#moves-trend .trend-cursor").get_attribute("d") != before
     page.click("#btn-tab-list")
@@ -988,3 +986,12 @@ def test_a_converted_rating_reaches_only_the_explorer(page, base_url, fake):
     play(page, "d2", "d4")
     assert tagged(page) == ("d4", "good")
     assert asked(fake, "explore")[0]["ratings"]["white"] == 1510
+
+
+@pytest.mark.parametrize("page", [PHONE], indirect=True, ids=["390x844"])
+def test_a_double_tap_opens_the_review_at_its_start(page, base_url, fake):
+    open_review(page, base_url, fake, depth=None)
+    page.dblclick("#btn-start-review")  # Avanti comes up under the finger
+    assert page.evaluate("now.ply") == 0
+    page.dblclick("#btn-next")
+    assert page.evaluate("now.ply") == 2

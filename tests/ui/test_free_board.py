@@ -862,3 +862,15 @@ def test_the_free_board_is_readable(page, base_url, fake, theme):
     assert low == []
     ground = page.evaluate("getComputedStyle(document.querySelector('.tray.black')).backgroundColor")
     assert ratio("#14262B", ground) >= 3
+
+
+@pytest.mark.parametrize("page", [PHONE], indirect=True, ids=["390x844"])
+def test_a_double_tap_changes_screen_once(page, base_url, fake):
+    fake.answers["explore"] = explore()
+    open_board(page, base_url, fake)
+    page.click("#btn-explore")
+    expect(page.locator("#moves")).to_be_visible()
+    page.dblclick("#btn-next")  # Modifica posizione: Esplora comes up under the finger
+    expect(page.locator("#editor")).to_be_visible()
+    expect(page.locator("#btn-explore")).to_have_text("Esplora")
+    assert len(asked(fake, "explore")) == 1

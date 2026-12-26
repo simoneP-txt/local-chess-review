@@ -55,3 +55,14 @@ def pieces(page, board=BOARD):
     found = drawn(page, "piece", board)
     assert len({square for _, square in found}) == len(found), f"two pieces on a square: {found}"
     return {square: name for name, square in found}
+
+
+def click_last_move(page, plot):
+    """At the right edge of a chart. The chart is drawn again when it shows, and a locator would lose it."""
+    x, y = page.evaluate("""plot => {
+        const el = document.querySelector(plot);
+        el.scrollIntoView({ block: "center" });
+        const { right, top, height } = el.getBoundingClientRect();
+        return [right - 6 + el.clientLeft, top + height / 2];
+    }""", plot)
+    page.mouse.click(x, y)
