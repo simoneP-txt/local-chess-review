@@ -199,9 +199,9 @@ def test_a_phone_does_not_ask_for_the_screens_of_the_pc(visit):
 # ---------- version.json ----------
 
 @pytest.mark.parametrize("path, windows, android, count", [
-    ("", "Gratis, 84 MB. Per Windows 10 o 11. Versione 2.0.0. Come si installa", "Gratis, 139 MB. Da Android 7 in su. Versione 2.0.0. Come si installa",
+    ("", "Gratis, 84 MB. Per Windows 10 o 11 a 64 bit. Versione 2.0.0. Come si installa", "Gratis, 139 MB. Da Android 7 in su, ARM a 64 bit. Versione 2.0.0. Come si installa",
      "Scaricata 1057 volte: 1040 su Windows, 17 su Android."),
-    ("en/", "Free, 84 MB. For Windows 10 or 11. Version 2.0.0. How to install it", "Free, 139 MB. For Android 7 or later. Version 2.0.0. How to install it",
+    ("en/", "Free, 84 MB. For 64-bit Windows 10 or 11. Version 2.0.0. How to install it", "Free, 139 MB. For Android 7 or later, 64-bit ARM. Version 2.0.0. How to install it",
      "Downloaded 1,057 times: 1,040 on Windows, 17 on Android."),
 ], ids=["it", "en"])
 def test_the_version_fills_the_page(visit, path, windows, android, count):
@@ -222,7 +222,7 @@ def test_the_version_fills_the_page(visit, path, windows, android, count):
 def test_without_a_good_version_the_page_stays_whole(visit, body):
     page = visit(before=answer(body), user_agent=WINDOWS)
     page.wait_for_load_state("networkidle")
-    expect(page.locator("#get p.windows")).to_have_text("Gratis. Per Windows 10 o 11. Come si installa")
+    expect(page.locator("#get p.windows")).to_have_text("Gratis. Per Windows 10 o 11 a 64 bit. Come si installa")
     expect(page.locator("#hashes")).to_be_hidden()
     assert not re.search("undefined|NaN|null", page.inner_text("body"))
     assert page.locator("#get > a").evaluate_all("(all) => all.map((el) => el.href.split('/').pop())") == [

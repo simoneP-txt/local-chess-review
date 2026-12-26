@@ -20,8 +20,19 @@ the old look; the pictures here show the next one. Updates keep your games and r
 - **Windows 10 or 11:** run the `.exe` file. If SmartScreen stops it, choose
   **More info**, then **Run anyway**: the program is not code-signed.
 - **Android 7 or later:** open the `.apk` file on the phone, and let your browser
-  install apps when Android asks. Some older phones have a processor that cannot
-  run the analysis; the app tells you.
+  install apps when Android asks.
+
+What the app needs:
+
+| | Windows | Android |
+| --- | --- | --- |
+| System | 10 or 11, 64-bit | 7 or later, 64-bit |
+| Processor | any 64-bit Intel or AMD | ARM; some older ones cannot run the analysis, and the app tells you |
+| Memory | 4 GB (estimate) | 4 GB (estimate) |
+| Free space | 140 MB, plus your games | 140 MB, plus your games |
+
+On a PC each engine takes about 170 MB of memory. If your device is short of it, lower
+the number of engines in the **Engine** panel. You only need the internet to download games.
 
 [Version 1.0.0](../../releases/tag/v1.0.0), which opens in the browser, is still
 there but no longer developed.
