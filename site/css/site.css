@@ -1,0 +1,204 @@
+/* The website: the colours and the fonts of the app (app/ui/css/app.css).
+   No light-dark() and no nested rules: Android 7 stops at Chrome 119. */
+
+@font-face { font-family: "Fraunces"; src: url("../fonts/fraunces-latin-opsz-normal.woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Instrument Sans"; src: url("../fonts/instrument-sans-latin-wght-normal.woff2"); font-weight: 400 700; font-display: swap; }
+@font-face { font-family: "IBM Plex Mono"; src: url("../fonts/ibm-plex-mono-latin-500-normal.woff2"); font-weight: 500; font-display: swap; }
+
+/* ---------- colours ---------- */
+:root {
+  color-scheme: light;
+  --bg: #E9E1CE; --card: #FBF8F0; --s2: #F1EAD8; --text: #14262B; --text2: #44585C; --title: #0F4C57;
+  --petrol: #0F4C57; --on-petrol: #FBF8F0; --on-petrol2: #B9CFCF;
+  --amber: #E8A33D; --amber-hover: #F0B04F; --amber-line: #14262B; --on-amber: #14262B;
+  --card-line: #8B7C5C; --ctrl: #708183; --ring: #14262B; --bezel: #14262B;
+  /* the same in the two themes */
+  --tag-brilliant: #26C6DA; --tag-great: #5B95E6; --tag-best: #6CA165; --tag-excellent: #A5D69A; --tag-good: #C6C8BC; --tag-book: #B7A18A;
+  --tag-forced: #D8E4EB; --tag-inaccuracy: #F4D23C; --tag-mistake: #E56519; --tag-miss: #D66A9A; --tag-blunder: #BF271C;
+  --on-tag: #14262B; --on-tag-blunder: #FFFFFF;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme=light]) {
+    color-scheme: dark;
+    --bg: #0B1E22; --card: #143339; --s2: #1B434B; --text: #F2EDE0; --text2: #B7C4C3; --title: #F2EDE0;
+    --on-petrol: #F2EDE0; --on-petrol2: #B7C4C3; --amber-line: #E8A33D; --card-line: #3C707B; --ctrl: #5D8791; --ring: #F2EDE0; --bezel: #5D8791;
+  }
+}
+:root[data-theme=dark] {
+  color-scheme: dark;
+  --bg: #0B1E22; --card: #143339; --s2: #1B434B; --text: #F2EDE0; --text2: #B7C4C3; --title: #F2EDE0;
+  --on-petrol: #F2EDE0; --on-petrol2: #B7C4C3; --amber-line: #E8A33D; --card-line: #3C707B; --ctrl: #5D8791; --ring: #F2EDE0; --bezel: #5D8791;
+}
+
+/* ---------- the page ---------- */
+* { margin: 0; padding: 0; }
+*, ::before, ::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { background: var(--bg); color: var(--text); font: 400 1.0625rem/1.55 "Instrument Sans", system-ui, sans-serif; }
+[hidden] { display: none !important; }
+img { display: block; max-width: 100%; height: auto; }
+a { color: inherit; text-underline-offset: .2em; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+:focus-visible { outline: 3px solid var(--ring); outline-offset: 3px; border-radius: .5rem; }
+::selection { background: var(--amber); color: var(--on-amber); }
+
+.wrap { max-width: 82rem; margin-inline: auto; padding-inline: clamp(1.25rem, 4vw, 3rem); }
+section { padding-block: clamp(4rem, 3rem + 4vw, 7rem); }
+h1, h2, h3 { font-family: "Fraunces", Georgia, serif; color: var(--title); }
+h1 { width: fit-content; padding-bottom: .6rem; border-bottom: .3rem solid var(--amber); font-size: clamp(2.75rem, 1.6rem + 4.6vw, 5.5rem); font-weight: 500; line-height: 1.05; letter-spacing: -.02em; }
+h2 { font-size: clamp(2rem, 1.5rem + 1.8vw, 3.25rem); font-weight: 500; line-height: 1.12; letter-spacing: -.01em; text-wrap: balance; }
+h3 { font-size: 1.5rem; font-weight: 600; line-height: 1.25; }
+p { max-width: 34rem; text-wrap: pretty; }
+.lead { font: italic 400 clamp(1.3rem, 1.1rem + .8vw, 1.75rem)/1.35 "Fraunces", Georgia, serif; }
+.muted { color: var(--text2); }
+.fine { font-size: .9375rem; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.icon { flex: none; width: 1.375rem; height: 1.375rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---------- the bar ---------- */
+header { background: var(--petrol); color: var(--on-petrol); --ring: var(--on-petrol); }
+header .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; min-height: 4rem; }
+.logo { display: flex; align-items: center; gap: .6rem; min-height: 2.75rem; margin-right: auto; font: 600 1.35rem "Fraunces", Georgia, serif; text-decoration: none; }
+header nav { flex: none; display: flex; border: 1.5px solid var(--on-petrol2); border-radius: .75rem; overflow: hidden; font-weight: 600; font-size: .875rem; text-align: center; }
+header nav > * { min-width: 2.75rem; line-height: 2.75rem; text-decoration: none; }
+header nav > [aria-current] { background: var(--on-petrol); color: var(--petrol); }
+header nav a:focus-visible { outline-offset: -5px; }
+header nav [aria-current] { --ring: var(--petrol); }
+#theme { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; }
+
+/* ---------- the opening ---------- */
+.hero { display: grid; gap: 0 clamp(2rem, 6vw, 5rem); padding-block: clamp(2rem, 4vw, 4.5rem); }
+.say p { margin-top: 1rem; }
+.say .lead { margin-top: 1.5rem; }
+#get { display: grid; gap: .75rem; justify-items: start; align-content: start; margin-top: 1.75rem; }
+#get .fine a { white-space: nowrap; }
+.button { display: inline-flex; align-items: center; justify-content: center; gap: .6rem; min-height: 3.5rem; padding: 0 1.6rem; border: 1.5px solid var(--ctrl); border-radius: .75rem; font-weight: 600; text-decoration: none; transition: background .15s, translate .15s; }
+.button:hover { background: var(--s2); }
+.button:active { translate: 0 1px; }
+
+/* The device decides: its button in amber and the other a link, or two plain buttons. */
+:root:not([data-device=other]) .only, [data-device=other] #get .fine, [data-device=windows] #get .fine.android, [data-device=android] #get .fine.windows { display: none; }
+[data-device=android] :is(#get, #install) > .android { order: -1; }  /* until site.js puts it first for good */
+[data-device=windows] #get a.windows, [data-device=android] #get a.android { background: var(--amber); color: var(--on-amber); border-color: var(--amber-line); font-size: 1.125rem; }
+[data-device=windows] #get a.windows:hover, [data-device=android] #get a.android:hover { background: var(--amber-hover); }
+[data-device=windows] #get a.android, [data-device=android] #get a.windows { justify-self: start; min-height: 2.75rem; padding: 0; border: 0; background: none; font-size: .9375rem; font-weight: 400; text-decoration: underline; }
+[data-device=windows] #get a.android .icon, [data-device=android] #get a.windows .icon { display: none; }
+
+/* ---------- the screens of the app ---------- */
+.pc { position: relative; border: 1.5px solid var(--bezel); border-radius: .75rem; overflow: hidden; }
+.phone { position: relative; border: .55rem solid var(--bezel); border-radius: 2.4rem; overflow: hidden; background: var(--bezel); }
+.phone img { width: 100%; border-radius: 1.8rem; }
+#stage { margin-top: 2.5rem; }
+#stage .pc { display: none; }
+#stage .phone { width: min(100%, 21.5rem); margin-inline: auto; }
+.try { margin: .75rem auto 0; text-align: center; }
+/* where scripts/site_shots.py says that the app has its two buttons; as large as a finger; on the phone as tall as the bar they are in */
+#stage button { position: absolute; touch-action: manipulation; }  /* two quick presses are two moves, not a zoom */
+#stage button:focus-visible { outline-offset: -3px; }
+.pc button { top: 85.1%; height: 6.2%; min-height: 2.75rem; border-radius: .5rem; }
+.pc .back { left: 38%; width: 5.9%; }
+.pc .next { left: 44.5%; width: 14.2%; }
+.phone button { top: 90%; height: 10%; border-radius: .75rem; }
+.phone .back { left: 16.8%; width: 19.7%; }
+.phone .next { left: 36.6%; width: 43.3%; }
+
+/* ---------- the sections ---------- */
+.petrol { background: var(--petrol); color: var(--on-petrol); --title: var(--on-petrol); --ring: var(--on-petrol); }
+.card-ground { background: var(--card); }
+.two { display: grid; gap: 2.5rem clamp(2rem, 6vw, 5rem); align-items: center; }
+.two p { margin-top: 1rem; }
+.tags ul { display: flex; flex-wrap: wrap; gap: 1rem 1.75rem; list-style: none; font-size: 1.125rem; font-weight: 600; }
+.tags li { display: flex; align-items: center; gap: .65rem; }
+.tag { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 2.125rem; height: 2.125rem; border: 1.5px solid #14262B; border-radius: 50%; color: var(--on-tag); font-size: 1.0625rem; font-weight: 700; line-height: 1; }
+.tag svg { width: 56%; height: 56%; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.tag.best svg { fill: currentColor; }
+.brilliant { background: var(--tag-brilliant); }
+.great { background: var(--tag-great); }
+.best { background: var(--tag-best); }
+.excellent { background: var(--tag-excellent); }
+.good { background: var(--tag-good); }
+.book { background: var(--tag-book); }
+.forced { background: var(--tag-forced); }
+.inaccuracy { background: var(--tag-inaccuracy); }
+.mistake { background: var(--tag-mistake); }
+.miss { background: var(--tag-miss); }
+.blunder { background: var(--tag-blunder); color: var(--on-tag-blunder); }
+.sum .phone, .puzzles .phone { width: min(100%, 19rem); justify-self: center; aspect-ratio: 390 / 640; }  /* the bottom of the screen is cut */
+.sum .pc { display: none; }
+
+#install { display: grid; gap: 1.5rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); margin-top: 2.5rem; }
+.box { padding: clamp(1.25rem, 1rem + 1vw, 2rem); background: var(--card); border: 1.5px solid var(--card-line); border-radius: 1rem; }
+.box ol { display: grid; gap: .6rem; margin: 1rem 0 1.25rem 1.2rem; }
+.box li::marker { font-weight: 700; color: var(--title); }
+.why { max-width: none; padding: .9rem 1.1rem; background: var(--s2); border-radius: .75rem; }
+details { margin-top: 1rem; padding: 0 clamp(1.25rem, 1rem + 1vw, 2rem); background: var(--card); border: 1.5px solid var(--card-line); border-radius: 1rem; }
+#file { margin-top: 1.5rem; }
+summary { padding-block: 1rem; font-weight: 600; cursor: pointer; }
+details > :last-child { margin-bottom: 1.5rem; }
+details p, details dl { margin-bottom: .75rem; }
+details p { max-width: 44rem; }
+code { font: 500 .9375rem/1.5 "IBM Plex Mono", monospace; overflow-wrap: anywhere; }
+dt { font-weight: 600; }
+dd { margin-bottom: .5rem; }
+#downloads { margin: 2.5rem auto 0; text-align: center; }
+
+footer { padding-block: 3rem; background: var(--petrol); color: var(--on-petrol); --ring: var(--on-petrol); }
+footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 3rem; align-items: center; justify-content: space-between; }
+footer nav { display: flex; flex-wrap: wrap; gap: 0 1.75rem; }
+footer nav a { display: inline-flex; align-items: center; min-height: 2.75rem; }
+
+/* ---------- movement: only for who wants it, not on paper, and only if site.js runs ---------- */
+@media screen and (prefers-reduced-motion: no-preference) {
+  html { scroll-behavior: smooth; }
+  .js .reveal { opacity: 0; translate: 0 1.25rem; transition: opacity .45s ease-out, translate .45s ease-out; }
+  .js .reveal.in { opacity: 1; translate: 0 0; }
+  .phone .next::after { content: ""; position: absolute; inset: 24% 0 14%; border-radius: .75rem; animation: nudge 1.6s ease-out 1.2s 2; }
+}
+@keyframes nudge { 0% { box-shadow: 0 0 0 0 rgb(232 163 61 / .8); } 100% { box-shadow: 0 0 0 .9rem rgb(232 163 61 / 0); } }
+
+/* ---------- the window decides, on any device ---------- */
+@media (max-width: 379px) {
+  .logo span { display: none; }
+  h1 { font-size: 2.5rem; }
+  h3 { font-size: 1.35rem; }
+  .button { padding-inline: 1rem; }
+  .tags ul { gap: .8rem 1.1rem; font-size: 1rem; }
+}
+@media (max-width: 599px) {
+  [data-device=windows] #get a.windows, [data-device=android] #get a.android { width: 100%; }
+}
+/* tablets, open foldables, windows at half the screen: the text and the button at the left, the phone at the right */
+@media (min-width: 640px) {
+  .hero { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); grid-template-rows: auto 1fr; }
+  .say { align-self: end; }
+  #stage { grid-area: 1 / 2 / 3 / 3; align-self: center; margin: 0; }
+  #stage .phone { width: min(100%, 21.5rem, max(15rem, (100svh - 9.5rem) * .46)); }  /* whole in a low window */
+  .sum { grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); }
+  .puzzles { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); }
+}
+@media (min-width: 768px) {
+  .two.tags { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
+}
+@media (min-width: 640px) and (max-height: 480px) {
+  .hero { padding-block: 1.25rem; }
+  h1 { font-size: 2.5rem; }
+  .say .lead { margin-top: .75rem; font-size: 1.2rem; }
+  .say p { margin-top: .5rem; }
+  #get { gap: .4rem; margin-top: 1rem; }
+}
+/* PC: the download in a box at the right, the big screen below with the phone in front */
+@media (min-width: 1100px) {
+  .hero { grid-template-rows: none; align-items: center; }
+  .say { align-self: center; }
+  #get { justify-items: stretch; margin: 0; padding: 1.75rem; background: var(--card); border: 1.5px solid var(--card-line); border-radius: 1rem; }
+  #stage { grid-area: auto / 1 / auto / 3; position: relative; margin-top: 3rem; padding-bottom: 3.5rem; }
+  #stage .pc { display: block; margin-right: 4%; }
+  #stage .phone { position: absolute; right: 0; bottom: 0; width: 21%; }
+  .try { position: absolute; bottom: 1.25rem; left: 0; margin: 0; }
+  .sum { grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); }
+  .sum .pc { display: block; }
+  .sum .phone { display: none; }
+}
+@media (min-width: 1900px) {
+  html { font-size: 112.5%; }
+}

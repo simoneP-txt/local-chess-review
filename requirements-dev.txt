@@ -1,5 +1,5 @@
 # Dev-only dependencies: pytest runs tests/, playwright drives the browser tests
-# (also run: python -m playwright install chromium).
+# (also run: python -m playwright install chromium firefox webkit).
 -r requirements.txt
 pytest>=8
 playwright>=1.64

@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chess Review</title>
+  <meta name="description" content="Rivedi le tue partite di Chess.com e Lichess mossa per mossa, con Stockfish, sul tuo PC o telefono. Gratis.">
+  <meta name="theme-color" content="#0F4C57">
+  <link rel="canonical" href="https://simonep-txt.github.io/local-chess-review/">
+  <link rel="alternate" hreflang="it" href="https://simonep-txt.github.io/local-chess-review/">
+  <link rel="alternate" hreflang="en" href="https://simonep-txt.github.io/local-chess-review/en/">
+  <link rel="alternate" hreflang="x-default" href="https://simonep-txt.github.io/local-chess-review/en/">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://simonep-txt.github.io/local-chess-review/">
+  <meta property="og:title" content="Chess Review">
+  <meta property="og:description" content="Rivedi le tue partite, mossa per mossa.">
+  <meta property="og:image" content="https://simonep-txt.github.io/local-chess-review/img/share-it.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <link rel="icon" href="img/icon.png">
+  <script src="js/start.js"></script>
+  <link rel="stylesheet" href="css/site.css">
+  <script defer src="js/site.js"></script>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <a class="logo" href="./" aria-label="Chess Review"><img src="img/icon.png" width="36" height="36" alt=""><span>Chess Review</span></a>
+      <nav aria-label="Lingua"><a href="./" hreflang="it" lang="it" aria-label="Italiano" aria-current="page">IT</a><a href="en/" hreflang="en" lang="en" aria-label="English">EN</a></nav>
+      <button type="button" id="theme" aria-label="Cambia tema" hidden><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></button>
+    </div>
+  </header>
+
+  <main>
+    <div class="wrap hero">
+      <div class="say">
+        <h1>Chess Review</h1>
+        <p class="lead">Rivedi le tue partite, mossa per mossa.</p>
+        <p>Scrivi il tuo nome utente di Chess.com o Lichess e scegli una partita. Stockfish la analizza sul tuo dispositivo e ti mostra dove hai sbagliato.</p>
+      </div>
+
+      <!-- start.js says which device it is: site.css shows one amber button, or the sentence and two plain ones. -->
+      <div id="get">
+        <p class="only"><b>Per ora Chess Review esiste solo per Windows e Android.</b></p>
+        <a class="button windows" href="https://github.com/simoneP-txt/local-chess-review/releases/latest/download/chess-review-windows.exe"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>Scarica per Windows</a>
+        <p class="fine muted windows">Gratis<span data-size="windows"></span>. Per Windows 10 o 11.<span data-version="Versione"></span> <a href="#install">Come si installa</a></p>
+        <a class="button android" href="https://github.com/simoneP-txt/local-chess-review/releases/latest/download/chess-review-android.apk"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>Scarica per Android</a>
+        <p class="fine muted android">Gratis<span data-size="android"></span>. Da Android 7 in su.<span data-version="Versione"></span> <a href="#install">Come si installa</a></p>
+      </div>
+
+      <!-- Two screens of the app, on the same move. The buttons lie over those of the pictures. -->
+      <div id="stage" data-moves="25… Alfiere f3, migliore|26. Alfiere d4, svista|26… a4, occasione mancata|27. Donna per e8, brillante|27… Torre per e8, scacco, migliore">
+        <div class="pc">
+          <picture><source media="(prefers-color-scheme: dark)" srcset="img/it/pc-50-dark.webp"><img src="img/it/pc-50.webp" width="1440" height="900" alt="La revisione di una partita sul computer: 25… Alfiere f3, migliore" loading="lazy"></picture>
+          <button type="button" class="back" aria-label="Mossa precedente" hidden></button>
+          <button type="button" class="next" aria-label="Avanti" hidden></button>
+        </div>
+        <div class="phone">
+          <picture><source media="(prefers-color-scheme: dark)" srcset="img/it/phone-50-dark.webp"><img src="img/it/phone-50.webp" width="390" height="844" alt="La revisione di una partita sul telefono: 25… Alfiere f3, migliore" fetchpriority="high"></picture>
+          <button type="button" class="back" aria-label="Mossa precedente" hidden></button>
+          <button type="button" class="next" aria-label="Avanti" hidden></button>
+        </div>
+        <p class="fine muted try" hidden>Provala qui: premi Avanti.</p>
+        <p class="sr-only" id="said" aria-live="polite"></p>
+      </div>
+    </div>
+
+    <section class="petrol">
+      <div class="wrap two tags">
+        <div class="reveal"><h2>Un’etichetta per ogni mossa</h2><p>Quando sbagli, una freccia mostra la mossa migliore.</p></div>
+        <ul class="reveal">
+        <li><span class="tag brilliant" aria-hidden="true">!!</span>Brillante</li>
+        <li><span class="tag great" aria-hidden="true">!</span>Ottima</li>
+        <li><span class="tag best" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M8 1.8l1.9 3.9 4.2.6-3.05 3 .72 4.2L8 11.5l-3.77 2 .72-4.2-3.05-3 4.2-.6z"/></svg></span>Migliore</li>
+        <li><span class="tag excellent" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M3.5 8.4l3 3 6-6.8"/></svg></span>Eccellente</li>
+        <li><span class="tag good" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M8 4.2a3.8 3.8 0 1 1 0 7.6a3.8 3.8 0 1 1 0-7.6z"/></svg></span>Buona</li>
+        <li><span class="tag book" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M8 4.6C6.4 3.5 4.4 3.3 2.4 3.9v8.3c2-.6 4-.4 5.6.7 1.6-1.1 3.6-1.3 5.6-.7V3.9c-2-.6-4-.4-5.6.7zM8 4.6v8.3"/></svg></span>Teoria</li>
+        <li><span class="tag forced" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M4.5 4.5h7v7h-7z"/></svg></span>Forzata</li>
+        <li><span class="tag inaccuracy" aria-hidden="true">?!</span>Imprecisione</li>
+        <li><span class="tag mistake" aria-hidden="true">?</span>Errore</li>
+        <li><span class="tag miss" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M4.6 4.6l6.8 6.8M11.4 4.6l-6.8 6.8"/></svg></span>Occasione mancata</li>
+        <li><span class="tag blunder" aria-hidden="true">??</span>Svista</li>
+        </ul>
+      </div>
+    </section>
+
+    <section>
+      <div class="wrap two sum">
+        <div class="reveal"><h2>Il riepilogo della partita</h2><p>La precisione dei due giocatori, anche di apertura, mediogioco e finale, e un Elo stimato per quella partita.</p></div>
+        <div class="pc reveal"><picture><source media="(prefers-color-scheme: dark)" srcset="img/it/pc-summary-dark.webp"><img src="img/it/pc-summary.webp" width="1440" height="900" alt="Il riepilogo sul computer: precisione 81,6 e 77,5, e quante mosse per ogni etichetta" loading="lazy"></picture></div>
+        <div class="phone reveal"><picture><source media="(prefers-color-scheme: dark)" srcset="img/it/phone-summary-dark.webp"><img src="img/it/phone-summary.webp" width="390" height="844" alt="Il riepilogo sul telefono: precisione 81,6 e 77,5, e quante mosse per ogni etichetta" loading="lazy"></picture></div>
+      </div>
+    </section>
+
+    <section class="card-ground">
+      <div class="wrap two puzzles">
+        <div class="phone reveal"><picture><source media="(prefers-color-scheme: dark)" srcset="img/it/phone-puzzle-dark.webp"><img src="img/it/phone-puzzle.webp" width="390" height="844" alt="Un puzzle sul telefono: muove il Bianco" loading="lazy"></picture></div>
+        <div class="reveal"><h2>Puzzle del tuo livello</h2><p>Li risolvi mentre aspetti l’analisi, o quando vuoi. L’Elo dei puzzle segue i tuoi risultati.</p></div>
+      </div>
+    </section>
+
+    <section>
+      <div class="wrap">
+        <h2>Come si installa</h2>
+        <div id="install">
+          <div class="box windows">
+            <h3>Windows</h3>
+            <ol><li>Apri il file scaricato. Se il browser lo ha bloccato, scegli prima <b>Mantieni</b> nell’elenco dei download.</li><li>Se leggi «PC protetto da Windows», premi <b>Ulteriori informazioni</b> e poi <b>Esegui comunque</b>.</li></ol>
+            <p class="fine why">Gli avvisi compaiono perché l’app non ha ancora una firma digitale. Se su Windows 11 è acceso il Controllo intelligente delle app, l’installazione può restare bloccata.</p>
+          </div>
+          <div class="box android">
+            <h3>Android</h3>
+            <ol><li>Apri il file scaricato.</li><li>Se il telefono lo chiede, permetti al browser di installare app. Se un Samsung blocca l’installazione, spegni <b>Blocco automatico</b> nelle Impostazioni e riaccendilo dopo.</li><li>Premi <b>Installa</b>.</li></ol>
+            <p class="fine why">Il telefono lo chiede perché l’app non arriva dal Play Store. Su alcuni telefoni più vecchi l’app non si installa, oppure si installa ma non riesce ad analizzare le partite.</p>
+          </div>
+        </div>
+        <details id="file">
+          <summary>Controlla il file scaricato</summary>
+          <p>Per sapere se un file è quello originale, confronta la sua impronta SHA-256 con quella nella <a href="https://github.com/simoneP-txt/local-chess-review/releases/latest">pagina della versione su GitHub</a>.</p>
+          <p>Su Windows l’impronta si legge così, in PowerShell:</p>
+          <p><code>Get-FileHash $HOME\Downloads\chess-review-windows.exe</code></p>
+          <dl id="hashes" hidden><dt>Windows</dt><dd><code data-hash="windows"></code></dd><dt>Android</dt><dd><code data-hash="android"></code></dd></dl>
+        </details>
+        <details id="privacy">
+          <summary>Privacy</summary>
+          <p>Il sito non usa cookie e non conta le visite. Nel tuo browser ricorda solo la lingua e il tema. Lo ospita GitHub, che vede l’indirizzo IP di chi lo apre.</p>
+          <p>L’app chiede a Chess.com o Lichess le partite e i profili dei giocatori, con il nome utente che scrivi. Al massimo una volta al giorno legge su questo sito qual è l’ultima versione.</p>
+          <p>Partite e analisi restano sul tuo dispositivo.</p>
+          <p>Se l’app si chiude all’improvviso puoi segnalarlo: parte solo quello che decidi di inviare, e arriva attraverso Tally a chi sviluppa l’app.</p>
+          <p>Hai una domanda? Scrivi <a href="https://github.com/simoneP-txt/local-chess-review/issues">su GitHub</a>: serve un account e la domanda la leggono tutti.</p>
+        </details>
+        <!-- To show it, take "hidden" away and let site.yml run once a day too. -->
+        <p id="downloads" hidden>Scaricata <b data-downloads="total"></b> volte: <b data-downloads="windows"></b> su Windows, <b data-downloads="android"></b> su Android.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <p class="fine">Un progetto personale, gratuito e open source. Non è affiliato a Chess.com né a Lichess.</p>
+      <nav aria-label="Collegamenti">
+        <a href="https://github.com/simoneP-txt/local-chess-review">Codice su GitHub</a>
+        <a href="https://github.com/simoneP-txt/local-chess-review#license-and-credits">Licenza e crediti</a>
+        <a href="#privacy">Privacy</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>
