@@ -22,7 +22,7 @@ use crate::review::{analyzed_depths, check_position};
 /// that requests stay one at a time.
 #[derive(Clone)]
 pub struct Data {
-    library: PathBuf,
+    pub library: PathBuf,
     cache: PathBuf,
     sites: Arc<Sites>,
 }

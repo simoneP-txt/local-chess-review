@@ -23,7 +23,9 @@ ANDROID = "Mozilla/5.0 (Linux; Android 16) AppleWebKit/537.36 Chrome/140.0.0.0 M
 LIMITS = {"cores": 8, "engines": {"min": 1, "max": 8, "default": 6}, "depth": {"min": 10, "max": 22, "default": 15},
           "version": "Stockfish 19", "error": None}
 SETTINGS = {"depth": 15, "explore_depth": 17, "engines": 6, "cache_limit_mb": None, "cache_used_bytes": 3 * 1024 * 1024}
-DEFAULTS = {"engine_limits": LIMITS, "settings": SETTINGS, "cancel_analysis": None}  # what the bar of every page asks
+# what the bar of every page asks, and the page of the games when it opens
+DEFAULTS = {"engine_limits": LIMITS, "settings": SETTINGS, "cancel_analysis": None, "new_version": None,
+            "last_crash": None}
 
 
 class PageHandler(SimpleHTTPRequestHandler):

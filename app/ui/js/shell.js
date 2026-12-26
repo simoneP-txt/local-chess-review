@@ -160,6 +160,7 @@ function openPanel(dialog, from) {
   panelOpener = from;
   from.focus();  // where the browser takes the keyboard back to when the panel closes
   dialog.showModal();
+  if (dialog.autofocus) dialog.focus();  // or Chromium gives it to the first button
   placePanel();
 }
 

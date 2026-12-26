@@ -1704,6 +1704,8 @@ The source of each one is at https://crates.io/crates/<name>/<version>
   indexmap 2.15.0, Apache-2.0 OR MIT
   infer 0.22.0, MIT
   ipnet 2.12.3, MIT OR Apache-2.0
+  is-docker 0.2.0, MIT
+  is-wsl 0.4.0, MIT
   itoa 1.0.19, MIT OR Apache-2.0
   jni 0.21.1, MIT/Apache-2.0
   jni-sys 0.3.1, MIT OR Apache-2.0
@@ -1733,6 +1735,7 @@ The source of each one is at https://crates.io/crates/<name>/<version>
   num_enum 0.7.6, BSD-3-Clause OR MIT OR Apache-2.0
   num_enum_derive 0.7.6, BSD-3-Clause OR MIT OR Apache-2.0
   once_cell 1.21.4, MIT OR Apache-2.0
+  open 5.4.5, MIT
   option-ext 0.2.0, MPL-2.0
   parking_lot 0.12.5, MIT OR Apache-2.0
   parking_lot_core 0.9.12, MIT OR Apache-2.0
@@ -1803,6 +1806,7 @@ The source of each one is at https://crates.io/crates/<name>/<version>
   tauri 2.13.1, Apache-2.0 OR MIT
   tauri-codegen 2.8.1, Apache-2.0 OR MIT
   tauri-macros 2.8.1, Apache-2.0 OR MIT
+  tauri-plugin-opener 2.7.3, Apache-2.0 OR MIT
   tauri-plugin-snap-layout 1.0.9, MIT
   tauri-runtime 2.13.1, Apache-2.0 OR MIT
   tauri-runtime-wry 2.14.0, Apache-2.0 OR MIT
@@ -2206,7 +2210,7 @@ Redistribution and use in source and binary forms, with or without modification,
 THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 
---- anyhow, dtoa, dyn-clone, erased-serde, fdeflate, itoa, libc, miniz_oxide, num-conv, num_enum, num_enum_derive, pin-project-lite, proc-macro2, quote, raw-window-handle, rustc-hash, rustversion, semver, serde, serde-untagged, serde_core, serde_derive, serde_derive_internals, serde_json, serde_repr, syn, sync_wrapper, tauri, tauri-codegen, tauri-macros, tauri-runtime, tauri-runtime-wry, tauri-utils, thiserror, thiserror-impl, time, time-core, time-macros, typeid, unicode-ident, utf8-zero ---
+--- anyhow, dtoa, dyn-clone, erased-serde, fdeflate, itoa, libc, miniz_oxide, num-conv, num_enum, num_enum_derive, pin-project-lite, proc-macro2, quote, raw-window-handle, rustc-hash, rustversion, semver, serde, serde-untagged, serde_core, serde_derive, serde_derive_internals, serde_json, serde_repr, syn, sync_wrapper, tauri, tauri-codegen, tauri-macros, tauri-plugin-opener, tauri-runtime, tauri-runtime-wry, tauri-utils, thiserror, thiserror-impl, time, time-core, time-macros, typeid, unicode-ident, utf8-zero ---
 
 Apache License
                         Version 2.0, January 2004
@@ -7242,6 +7246,31 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 
+--- is-docker, is-wsl ---
+
+MIT License
+
+Copyright (c) 2023 Sean Larkin
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
 --- jni ---
 
 The MIT License (MIT)
@@ -7871,6 +7900,35 @@ SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
 CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
 OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+
+--- open ---
+
+The MIT License (MIT)
+=====================
+
+Copyright © `2015` `Sebastian Thiel`
+
+Permission is hereby granted, free of charge, to any person
+obtaining a copy of this software and associated documentation
+files (the “Software”), to deal in the Software without
+restriction, including without limitation the rights to use,
+copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES
+OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT
+HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
+OTHER DEALINGS IN THE SOFTWARE.
 
 
 --- option-ext ---
@@ -10170,7 +10228,7 @@ PackageDownloadLocation: git+ssh://github.com/tauri-apps/tao.git
 Creator: Person: Daniel Thompson-Yvetot
 
 
---- tauri, tauri-codegen, tauri-macros, tauri-runtime, tauri-runtime-wry, tauri-utils ---
+--- tauri, tauri-codegen, tauri-macros, tauri-plugin-opener, tauri-runtime, tauri-runtime-wry, tauri-utils ---
 
 MIT License
 
@@ -10193,6 +10251,30 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+
+--- tauri-plugin-opener ---
+
+SPDXVersion: SPDX-2.1
+DataLicense: CC0-1.0
+PackageName: tauri
+DataFormat: SPDXRef-1
+PackageSupplier: Organization: The Tauri Programme in the Commons Conservancy
+PackageHomePage: https://tauri.app
+PackageLicenseDeclared: Apache-2.0
+PackageLicenseDeclared: MIT
+PackageCopyrightText: 2019-2022, The Tauri Programme in the Commons Conservancy
+PackageSummary: <text>Tauri is a rust project that enables developers to make secure
+and small desktop applications using a web frontend.
+                </text>
+PackageComment: <text>The package includes the following libraries; see
+Relationship information.
+                </text>
+Created: 2019-05-20T09:00:00Z
+PackageDownloadLocation: git://github.com/tauri-apps/tauri
+PackageDownloadLocation: git+https://github.com/tauri-apps/tauri.git
+PackageDownloadLocation: git+ssh://github.com/tauri-apps/tauri.git
+Creator: Person: Daniel Thompson-Yvetot
 
 
 --- tauri-plugin-snap-layout ---

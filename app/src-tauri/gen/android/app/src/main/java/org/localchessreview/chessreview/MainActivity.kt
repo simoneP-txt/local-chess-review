@@ -1,10 +1,13 @@
 package org.localchessreview.chessreview
 
+import android.app.ActivityManager
+import android.app.ApplicationExitInfo
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.LayerDrawable
+import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
@@ -16,6 +19,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.core.content.edit
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+
+private const val LAST_EXIT = "last-exit"
 
 class MainActivity : TauriActivity() {
   private var webView: WebView? = null
@@ -96,5 +101,28 @@ class MainActivity : TauriActivity() {
 
     @JavascriptInterface
     fun fontScale(): Float = resources.configuration.fontScale
+
+    /** "Android 16, Google Pixel 7a" */
+    @JavascriptInterface
+    fun system(): String = "Android ${Build.VERSION.RELEASE}, ${Build.MANUFACTURER} ${Build.MODEL}"
+
+    /** Why the app closed last time. "": nothing wrong, or already told. null: before Android 11 the system does not say. */
+    @JavascriptInterface
+    fun lastExit(): String? {
+      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
+      val exits = getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(null, 0, 0)
+      val last = exits.firstOrNull { it.processName == packageName } // not the processes of the WebView
+      val seen = choices.getLong(LAST_EXIT, -1L) // -1: the first time, and what happened before is not of this version
+      choices.edit { putLong(LAST_EXIT, maxOf(seen, last?.timestamp ?: 0L)) }
+      if (last == null || seen < 0 || last.timestamp <= seen) return ""
+      val reason = when (last.reason) {
+        ApplicationExitInfo.REASON_CRASH -> "crash"
+        ApplicationExitInfo.REASON_CRASH_NATIVE -> "native crash"
+        ApplicationExitInfo.REASON_ANR -> "not responding"
+        ApplicationExitInfo.REASON_EXIT_SELF -> if (last.status == 0) return "" else "exit ${last.status}" // Stockfish that gives up
+        else -> return "" // the person closed it, or the system needed the memory
+      }
+      return listOfNotNull(reason, last.description).joinToString(": ")
+    }
   }
 }

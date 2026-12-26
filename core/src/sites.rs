@@ -13,7 +13,7 @@ use serde::de::DeserializeOwned;
 use crate::dates::Month;
 use crate::library::{Player, Site, SiteGame};
 
-const USER_AGENT: &str =
+pub const USER_AGENT: &str =
     "ChessReviewLocal/1.0 (contact: https://github.com/simoneP-txt/local-chess-review)";
 const REST_SECONDS: i64 = 60;
 /// The caller's `now` and up to two elapsed times lose their fraction of a second.

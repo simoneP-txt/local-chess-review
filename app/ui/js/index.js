@@ -29,6 +29,7 @@ let tapped = 0;   // the timer of the months
 const asking = new Map();  // the searches being answered: the same one again joins it
 const details = new Map();  // what `game_details` answered, by id
 let lastReview = null;    // {id, account, ply}, and the `game` and `accuracy` of it once they are known
+let newVersion = null;    // newer than this one, and not hidden
 let formInUse = false;    // somebody is writing in the form since the last request: its answer does not fold it
 
 setBar({ section: "games", title: "Chess Review", back: () => invoke("quit") });
@@ -91,6 +92,29 @@ async function showRecent() {
     (now.find((button) => button.outerHTML === focused) ?? now[Math.min(place, now.length - 1)] ?? usernameInput).focus();
   }
   return accounts;
+}
+
+// =============================================================
+// A newer version of the app: the core already knows it, or tells it the next time
+// =============================================================
+async function loadNews() {
+  newVersion = await invoke("new_version").catch(() => null);
+  if (newVersion && newVersion !== readStored("chessreview.hidden-version")) showNews();
+}
+
+function showNews() {
+  const news = byId("news");
+  news.innerHTML = `<span class="grow">${escapeHtml(t("news.out", { version: newVersion }))}</span>
+    <button type="button" class="button quiet">${t("news.download")}</button>
+    <button type="button" class="button square" aria-label="${escapeHtml(t("news.hide"))}">${icon("close", 22)}</button>`;
+  const [download, hide] = news.querySelectorAll("button");
+  download.addEventListener("click", () => invoke("open_site", { lang: getCurrentLang() }).catch(showError));
+  hide.addEventListener("click", () => {
+    writeStored("chessreview.hidden-version", newVersion);
+    news.hidden = true;
+    page.focus();
+  });
+  news.hidden = false;
 }
 
 // =============================================================
@@ -416,17 +440,16 @@ document.addEventListener("langchange", () => {
   if (!byId("results").hidden) setStatus(statusHtml);
   if (shown) showGames();
   if (lastReview) showLastReview();
+  if (!byId("news").hidden) showNews();
   showRecent();
 });
 
-loadLastReview();
-
 /* The first time the app opens: the two choices of the engine panel that change the wait. */
 function welcome() {
-  if (readStored("chessreview.welcomed")) return;
+  if (readStored("chessreview.welcomed")) return false;
   writeStored("chessreview.welcomed", "yes");
   document.body.insertAdjacentHTML("beforeend", `
-    <dialog class="sheet narrow" id="welcome-dialog" data-i18n-label="welcome.title" autofocus>
+    <dialog class="sheet narrow question" id="welcome-dialog" data-i18n-label="welcome.title" tabindex="-1" autofocus>
       ${sheetHead(heading("welcome.title"))}
       <p><b data-i18n="engine.depth"></b><span data-i18n="welcome.depth"></span></p>
       <p><b data-i18n="engine.engines"></b><span data-i18n="welcome.engines"></span></p>
@@ -438,8 +461,43 @@ function welcome() {
     </dialog>`);
   applyI18nToDom();
   openPanel(byId("welcome-dialog"), byId(fullBar.matches ? "btn-engine" : "btn-menu"));
+  return true;
 }
-document.fonts.ready.then(welcome);  // the panel hangs from its button, which is as wide as its text
+
+/* After a crash, once: a form to report it, that the person sees before sending. */
+async function askAboutCrash() {
+  // "": Android knows that nothing went wrong. Nothing at all, where the system does not say: the core may know.
+  const reason = window.android?.lastExit?.();
+  if (welcome() || reason === "") return;
+  const error = [await invoke("last_crash").catch(() => null), reason].filter(Boolean).join("; ");
+  if (!error) return;
+  document.body.insertAdjacentHTML("beforeend", `
+    <dialog class="sheet narrow question" id="crash-dialog" data-i18n-label="crash.title" tabindex="-1" autofocus>
+      ${sheetHead(heading("crash.title"))}
+      <p data-i18n="crash.ask"></p>
+      <form method="dialog">
+        <button class="button" data-i18n="crash.no"></button>
+        <button class="button petrol" value="report" data-i18n="crash.report"></button>
+      </form>
+    </dialog>`);
+  applyI18nToDom();
+  const panel = byId("crash-dialog");
+  panel.addEventListener("close", async () => {
+    if (panel.returnValue !== "report") return;
+    try { await invoke("report_crash", { system: await systemName(), error }); }
+    catch (err) { showError(err); }
+  });
+  openPanel(panel, byId(fullBar.matches ? "btn-gear" : "btn-menu"));
+}
+
+async function systemName() {
+  if (window.android) return window.android.system();
+  // the browser part of Windows 11 says 13 or more
+  const { platformVersion } = await navigator.userAgentData?.getHighEntropyValues(["platformVersion"]) ?? {};
+  return platformVersion ? `Windows ${parseInt(platformVersion, 10) >= 13 ? 11 : 10}` : "Windows";
+}
+
+document.fonts.ready.then(askAboutCrash);  // a panel hangs from its button, which is as wide as its text
 
 // Coming back from the review: the same account, month and filter, with its row in view. Else the site of the last account.
 (async function start() {
@@ -454,14 +512,17 @@ document.fonts.ready.then(welcome);  // the panel hangs from its button, which i
       showMonth();
       fold();
     }
-    loadList(saved.site, saved.username, saved.month, true).then(() => {
-      // its analysis may have taken it out of the filter: the next row then, or the one before
-      const rows = [...gameList.children].filter((row) => row.checkVisibility() || row.dataset.id === String(saved.opened));
-      const at = rows.findIndex((row) => row.dataset.id === String(saved.opened));
-      const row = [rows[at], rows[at + 1], rows[at - 1]].find((near) => near?.checkVisibility());
-      if (at >= 0) row?.scrollIntoView({ block: "center" });
-    });
   }
+  // from the top down, so that nothing is pushed away from under a finger
   const accounts = await showRecent();
   if (!saved && accounts.length) form.elements.site.value = accounts[0].site;
+  await loadNews();
+  loadLastReview();
+  if (!saved || latest) return;  // somebody has already asked for something else
+  await loadList(saved.site, saved.username, saved.month, true);
+  // its analysis may have taken it out of the filter: the next row then, or the one before
+  const rows = [...gameList.children].filter((row) => row.checkVisibility() || row.dataset.id === String(saved.opened));
+  const at = rows.findIndex((row) => row.dataset.id === String(saved.opened));
+  const row = [rows[at], rows[at + 1], rows[at - 1]].find((near) => near?.checkVisibility());
+  if (at >= 0) row?.scrollIntoView({ block: "center" });
 })();

@@ -23,17 +23,20 @@
 .recent-remove { flex: none; display: flex; align-items: center; justify-content: center; width: 2.75rem; height: 2.5625rem; border-radius: 99rem; color: var(--text2); }
 .recent-remove:hover { color: var(--text); }
 
-/* ---------- the first time ---------- */
-#welcome-dialog:focus { outline: 0; }  /* it opens by itself: no button is chosen yet */
-#welcome-dialog p { margin-bottom: .875rem; }
-#welcome-dialog b { display: block; font-weight: 600; }
-#welcome-dialog form { display: flex; gap: .5rem; margin-top: 1.25rem; }
-#welcome-dialog .button { flex: 1; padding: 0 .75rem; }
+/* ---------- the first time, and after a crash ---------- */
+.question:focus { outline: 0; }  /* it opens by itself: no button is chosen yet */
+.question .sheet-head { padding-bottom: .375rem; }  /* a title may take two lines */
+.question p { margin-bottom: .875rem; }
+.question b { display: block; font-weight: 600; }
+.question form { display: flex; gap: .5rem; margin-top: 1.25rem; }
+.question .button { flex: 1; padding: 0 .75rem; }
 
 /* ---------- the list, the last review next to it when there is room ---------- */
 #columns { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2rem; align-items: start; }
 #status { scroll-margin: 1rem; }
 .notice { display: flex; align-items: center; gap: .75rem; margin-bottom: 1rem; padding: 1rem 1.25rem; background: var(--card); border: 1.5px solid var(--card-line); border-radius: 1rem; overflow-wrap: anywhere; }
+#news { margin: 0; }
+#news .button { flex: none; }
 #found { container-type: inline-size; padding: 2rem 2rem 1.25rem; background: var(--card); border: 1.5px solid var(--card-line); border-radius: 1rem; box-shadow: var(--shadow); }
 #filters { display: flex; gap: .5rem; margin: 1.125rem 0 .75rem; }
 .chip:not([aria-pressed=true]):hover { background: var(--track); }

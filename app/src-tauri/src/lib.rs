@@ -1,18 +1,25 @@
+mod crash;
 mod error;
 mod games;
+mod release;
 mod review;
 
 use std::sync::Arc;
 use std::time::Duration;
 
 use tauri::webview::PageLoadEvent;
-use tauri::{Manager, WebviewWindowBuilder};
+use tauri::{Manager, RunEvent, WebviewWindowBuilder};
 
+const CRASH_FILE: &str = "crash.txt";
 const SHOW_WHEN_DRAWN: &str = "requestAnimationFrame(() => requestAnimationFrame(() => window.__TAURI__.window.getCurrentWindow().show()))";
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let builder = tauri::Builder::default();
+    let builder = tauri::Builder::default().plugin(
+        tauri_plugin_opener::Builder::new()
+            .open_js_links_on_click(false)
+            .build(),
+    );
     // the page draws the window buttons: Windows shows its snap layouts over this one
     #[cfg(windows)]
     let builder = builder.plugin(
@@ -24,6 +31,7 @@ pub fn run() {
         .setup(|app| {
             let dir = app.path().app_local_data_dir()?;
             std::fs::create_dir_all(&dir)?;
+            app.manage(crash::watch(dir.join(CRASH_FILE)));
             let (library, cache) = (dir.join("library.db"), dir.join("cache.db"));
             app.manage(games::Data::new(library.clone(), cache.clone()));
             let resources = app.path().resource_dir()?;
@@ -56,6 +64,10 @@ pub fn run() {
             games::positions,
             games::save_position,
             games::delete_position,
+            release::new_version,
+            release::open_site,
+            crash::last_crash,
+            crash::report_crash,
             review::engine_limits,
             review::settings,
             review::save_settings,
@@ -69,8 +81,13 @@ pub fn run() {
             review::save_puzzle,
             quit,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running the app");
+        .build(tauri::generate_context!())
+        .expect("error while running the app")
+        .run(|app, event| {
+            if let (RunEvent::Exit, Ok(dir)) = (event, app.path().app_local_data_dir()) {
+                crash::forget(&dir.join(CRASH_FILE));
+            }
+        });
 }
 
 /// The Android back button on the list.

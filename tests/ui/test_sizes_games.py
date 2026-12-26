@@ -53,6 +53,16 @@ def test_the_first_time_fits(page, base_url, fake, theme, lang):
     assert check(page) == []
 
 
+@pytest.mark.parametrize("page", SIZES, indirect=True, ids=lambda size: "x".join(map(str, size)))
+@pytest.mark.parametrize("theme, lang", [("light", "it"), ("dark", "en")])
+def test_the_panel_after_a_crash_fits(page, base_url, fake, theme, lang):
+    page.add_init_script(f'localStorage.setItem("chessreview.theme", "{theme}"); localStorage.setItem("chessreview.lang", "{lang}");')
+    fake.answers["last_crash"] = "moves.rs:12: no board"
+    open_list(page, base_url, fake)
+    page.wait_for_selector("#crash-dialog", state="visible")
+    assert check(page) == []
+
+
 def show_page(page, base_url, fake, state):
     if state == "empty month":
         fake.answers["games"] = month_list(username=ME, games=[])
@@ -62,8 +72,11 @@ def show_page(page, base_url, fake, state):
         fake.answers["games"] = games
     else:
         fill(page, fake, LONG if state == "long names" else ME, last=state != "before")
+    if state in ("before", "long names"):
+        fake.answers["new_version"] = "2.10.12"
     open_list(page, base_url, fake)
     if state == "before":
+        page.wait_for_selector("#news", state="visible")
         return page.wait_for_selector(".recent-chip")
     search(page, fake.answers["games"]["username"] if state != "error" else ME)
     if state in ("list", "long names"):

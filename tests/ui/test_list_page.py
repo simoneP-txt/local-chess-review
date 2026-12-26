@@ -38,6 +38,13 @@ def open_list(page, base_url, fake):
     page.goto(f"{base_url}/index.html")
 
 
+def come_back(page):
+    """The page opens on the list it had, as after a review."""
+    page.evaluate("""list => sessionStorage.setItem("list", JSON.stringify(list))""",
+                  {"site": "chesscom", "username": "alpha", "month": "2026-12", "first": "2026-10", "current": "2026-12"})
+    page.reload()
+
+
 def open_first_time(page, base_url, fake):
     """The list as it opens the first time."""
     open_list(page, base_url, fake)
@@ -1053,3 +1060,182 @@ def test_on_android_nothing_covers_the_keyboard_or_the_answer(page, base_url, fa
     page.fill("#username", "gamma")
     page.keyboard.press("Enter")
     assert page.evaluate("document.activeElement.id") == ("" if android else "username")  # without focus the keyboard goes
+
+
+def test_a_new_version_is_told_above_the_list(page, base_url, fake):
+    fake.answers.update(new_version="2.1.0", open_site=None)
+    open_list(page, base_url, fake)
+    news = page.locator("#news")
+    expect(news).to_contain_text("È uscita la versione 2.1.0.")
+    news.get_by_role("button", name="Scarica").click()
+    assert asked(fake, "open_site") == [{"lang": "it"}]
+    choose_lang(page, "en")
+    expect(news).to_contain_text("Version 2.1.0 is out.")
+    news.get_by_role("button", name="Download").click()
+    assert asked(fake, "open_site")[1:] == [{"lang": "en"}]
+
+    news.get_by_role("button", name="Hide this notice").click()
+    expect(news).to_be_hidden()
+    expect(page.locator("#games")).to_be_focused()  # the button is gone: the keyboard goes on from the page
+    page.reload()
+    page.wait_for_timeout(300)
+    expect(news).to_be_hidden()
+    fake.answers["new_version"] = "2.2.0"  # the one after is told again
+    page.reload()
+    expect(news).to_contain_text("2.2.0")
+
+
+def test_a_browser_that_does_not_open_says_the_address(page, base_url, fake):
+    def open_site(args):
+        raise CoreError("error.browser", url="https://example.test/")
+    fake.answers.update(new_version="2.1.0", open_site=open_site)
+    open_list(page, base_url, fake)
+    page.click("#news button:text-is('Scarica')")
+    expect(page.locator("#status")).to_contain_text("https://example.test/")
+
+
+def test_no_news_when_there_are_none_or_the_library_fails(page, base_url, fake):
+    answer_months(fake)
+    open_list(page, base_url, fake)
+
+    def new_version(args):
+        raise CoreError("error.storage", detail="locked")
+    for answer in (None, new_version):
+        fake.answers["new_version"] = answer
+        come_back(page)
+        expect(page.locator(".game")).to_have_count(1)
+        expect(page.locator("#news")).to_be_hidden()
+        expect(page.locator("#status .notice")).to_have_count(0)
+
+
+def test_the_news_come_before_what_is_under_them(page, base_url, fake):
+    answer_months(fake)
+    open_list(page, base_url, fake)
+    fake.answers["new_version"] = HOLD
+    fake.calls.clear()
+    come_back(page)
+    page.wait_for_function("() => fakeHeld.new_version")
+    page.wait_for_timeout(200)
+    assert not asked(fake, "games")
+    expect(page.locator("#account-name")).to_have_text("alpha")  # the account is back at once
+    expect(page.locator("#month")).to_have_value("2026-12")
+    page.evaluate("fakeHeld.new_version[0].resolve('2.1.0')")
+    expect(page.locator(".game")).to_have_count(1)
+    expect(page.locator("#news")).to_be_visible()
+
+
+ON_ANDROID = """window.android = { fontScale: () => 1, setTheme() {}, system: () => "Android 16, Google Pixel 7a", lastExit: () => %s };"""
+
+
+def crash_panel(page, base_url, fake, last_exit=None):
+    if last_exit:
+        page.add_init_script(ON_ANDROID % last_exit)
+    open_list(page, base_url, fake)
+    return page.locator("#crash-dialog")
+
+
+def once(value):
+    """The core tells a crash to the first page that asks."""
+    left = [value]
+    return lambda args: left.pop() if left else None
+
+
+@pytest.mark.parametrize("page", [PHONE, DESKTOP], indirect=True, ids=["390x844", "1440x900"])
+def test_a_crash_can_be_reported(page, base_url, fake):
+    fake.answers.update(last_crash=once("moves.rs:12: no board"), report_crash=None)
+    panel = crash_panel(page, base_url, fake)
+    expect(panel).to_contain_text("L'app si era chiusa all'improvviso")
+    expect(panel).to_contain_text("Vuoi segnalarlo? Vedi tutto prima di inviare.")
+    panel.get_by_role("button", name="Segnala").click()
+    expect(panel).to_be_hidden()
+    page.wait_for_timeout(200)
+    [report] = asked(fake, "report_crash")
+    assert report["error"] == "moves.rs:12: no board"
+    assert report["system"].startswith("Windows")
+
+
+def test_a_report_without_a_browser_says_the_address(page, base_url, fake):
+    def report_crash(args):
+        raise CoreError("error.browser", url="https://example.test/")
+    fake.answers.update(last_crash=once("moves.rs:12: no board"), report_crash=report_crash)
+    crash_panel(page, base_url, fake).get_by_role("button", name="Segnala").click()
+    expect(page.locator("#status")).to_contain_text("https://example.test/")
+
+
+def test_no_thanks_closes_it_for_good(page, base_url, fake):
+    fake.answers["last_crash"] = once("moves.rs:12: no board")
+    panel = crash_panel(page, base_url, fake)
+    panel.get_by_role("button", name="No, grazie").click()
+    expect(panel).to_be_hidden()
+    page.reload()
+    expect(page.locator("#btn-menu")).to_be_visible()
+    page.wait_for_timeout(300)
+    expect(panel).to_have_count(0)
+    assert not asked(fake, "report_crash")
+
+
+@pytest.mark.parametrize("last_exit, file, error", [
+    ("''", "a.rs:1: survived", None),  # the system knows that it did not crash
+    ("''", None, None),
+    ("'native crash'", None, "native crash"),
+    ("'native crash'", "a.rs:1: no board", "a.rs:1: no board; native crash"),
+    ("null", "a.rs:1: no board", "a.rs:1: no board"),  # Android 10 does not say: the file does
+    ("undefined", "a.rs:1: no board", "a.rs:1: no board"),
+    ("null", None, None),
+])
+def test_the_system_has_the_last_word(page, base_url, fake, last_exit, file, error):
+    fake.answers.update(last_crash=once(file), report_crash=None)
+    panel = crash_panel(page, base_url, fake, last_exit)
+    if error is None:
+        page.wait_for_timeout(400)
+        expect(panel).to_have_count(0)
+        return
+    panel.get_by_role("button", name="Segnala").click()
+    page.wait_for_timeout(200)
+    assert asked(fake, "report_crash") == [{"system": "Android 16, Google Pixel 7a", "error": error}]
+
+
+def test_the_first_time_comes_first(page, base_url, fake):
+    fake.answers["last_crash"] = once("moves.rs:12: no board")
+    page.add_init_script(ON_ANDROID % "(window.exits = (window.exits ?? 0) + 1, '')")
+    open_first_time(page, base_url, fake)
+    page.wait_for_timeout(300)
+    expect(page.locator("dialog[open]")).to_have_count(1)
+    expect(page.locator("#crash-dialog")).to_have_count(0)
+    assert page.evaluate("window.exits") == 1  # Android starts counting from the first time
+
+
+@pytest.mark.parametrize("panel", ["welcome-dialog", "crash-dialog"])
+def test_a_panel_that_opens_by_itself_has_no_button_chosen(page, base_url, fake, panel):
+    fake.answers["last_crash"] = "moves.rs:12: no board"
+    (open_first_time if panel == "welcome-dialog" else open_list)(page, base_url, fake)
+    expect(page.locator(f"#{panel}")).to_be_focused()
+    expect(page.locator(f"#{panel}")).to_have_css("outline-style", "none")
+    page.keyboard.press("Tab")
+    expect(page.locator(f"#{panel} .sheet-close")).to_be_focused()
+
+
+def test_the_news_wait_for_the_accounts_above_them(page, base_url, fake):
+    fake.answers.update(new_version="2.1.0", recent_accounts=HOLD)
+    open_list(page, base_url, fake)
+    page.wait_for_function("() => fakeHeld.recent_accounts")
+    page.wait_for_timeout(200)
+    expect(page.locator("#news")).to_be_hidden()
+    page.evaluate("fakeHeld.recent_accounts[0].resolve([{ site: 'lichess', name: 'beta' }])")
+    expect(page.locator("#news")).to_be_visible()
+    expect(page.locator("#site-lichess")).to_be_checked()
+
+
+def test_a_search_made_while_the_page_opens_wins(page, base_url, fake):
+    answer_months(fake)
+    open_list(page, base_url, fake)
+    fake.answers["new_version"] = HOLD
+    come_back(page)
+    page.wait_for_function("() => fakeHeld.new_version")
+    page.click("#btn-change")
+    search(page, "gamma")
+    expect(page.locator("#account-name")).to_have_text("gamma")
+    page.evaluate("fakeHeld.new_version[0].resolve(null)")
+    page.wait_for_timeout(300)
+    expect(page.locator("#account-name")).to_have_text("gamma")
+    assert [args["username"] for args in asked(fake, "games")] == ["gamma"]
