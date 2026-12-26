@@ -5,7 +5,7 @@ import re
 import pytest
 
 from tests.ui import boards
-from tests.ui.conftest import DESKTOP, HOLD, LIMITS, PHONE, choose_lang, choose_theme, go_to, open_credits, open_engine, open_menu
+from tests.ui.conftest import DESKTOP, HOLD, LIMITS, PHONE, choose_lang, choose_theme, close_menu, go_to, open_credits, open_engine, open_menu
 from tests.ui.layout import SIZES, check
 from tests.ui.test_free_board import ENDGAME, library, open_board, paste
 from tests.ui.test_list_page import asked, card, month_list, month_shown, open_list, search
@@ -69,6 +69,8 @@ def test_without_a_storage_the_choices_last_as_long_as_the_page(page, base_url, 
     page.emulate_media(color_scheme="light")
     open_list(page, base_url, fake)
     assert page.evaluate(THEME) == "light"
+    page.wait_for_selector("#welcome-dialog", state="visible")  # nothing says that it is not the first time
+    close_menu(page)
     choose_theme(page, "dark")
     assert page.evaluate(THEME) == "dark"
     choose_lang(page, "en")
@@ -316,6 +318,18 @@ def test_the_menu_leads_everywhere(page, base_url, fake):
     expect(page.locator("#editor")).to_be_visible()
     go_to(page, "games")
     page.wait_for_url("**/index.html")
+
+
+@pytest.mark.parametrize("page", [DESKTOP], indirect=True)
+def test_in_a_game_the_whole_bar_shows_the_way_back_to_the_list(page, base_url, fake):
+    arrow = page.locator("#bar [data-section=games] .icon-back")
+    start_review(page, base_url, fake)
+    expect(arrow).to_be_visible()
+    page.click("#btn-tab-summary")
+    expect(arrow).to_be_visible()
+    arrow.click()
+    page.wait_for_url("**/index.html")
+    expect(arrow).to_be_hidden()
 
 
 @pytest.mark.parametrize("page", [*SIZES, (940, 660), (2560, 1400)], indirect=True, ids=lambda size: "x".join(map(str, size)))

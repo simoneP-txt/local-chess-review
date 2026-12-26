@@ -421,6 +421,26 @@ document.addEventListener("langchange", () => {
 
 loadLastReview();
 
+/* The first time the app opens: the two choices of the engine panel that change the wait. */
+function welcome() {
+  if (readStored("chessreview.welcomed")) return;
+  writeStored("chessreview.welcomed", "yes");
+  document.body.insertAdjacentHTML("beforeend", `
+    <dialog class="sheet narrow" id="welcome-dialog" data-i18n-label="welcome.title" autofocus>
+      ${sheetHead(heading("welcome.title"))}
+      <p><b data-i18n="engine.depth"></b><span data-i18n="welcome.depth"></span></p>
+      <p><b data-i18n="engine.engines"></b><span data-i18n="welcome.engines"></span></p>
+      <p class="muted bar-narrow" data-i18n="welcome.where"></p>
+      <form method="dialog">
+        <button class="button" data-i18n="welcome.keep"></button>
+        <button type="button" class="button petrol" data-panel="engine-dialog" data-i18n="welcome.choose" ${byId("btn-engine").disabled ? "disabled" : ""}></button>
+      </form>
+    </dialog>`);
+  applyI18nToDom();
+  openPanel(byId("welcome-dialog"), byId(fullBar.matches ? "btn-engine" : "btn-menu"));
+}
+document.fonts.ready.then(welcome);  // the panel hangs from its button, which is as wide as its text
+
 // Coming back from the review: the same account, month and filter, with its row in view. Else the site of the last account.
 (async function start() {
   const saved = JSON.parse(sessionStorage.getItem("list"));

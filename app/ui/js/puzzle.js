@@ -13,10 +13,11 @@ let puzzleSolved = false;        // the board takes no more moves
 let puzzleDecided = false;       // won or lost: from here on it is practice
 let puzzleSeconds = 0;           // the player's thinking time before this turn
 let puzzleTurnStart = 0;
+let puzzleClock = null;          // the next second to show
 let puzzleTimer = null;          // the pending setup, reply or solution move
 let puzzleView = "";             // "level", "turn", "right", "wrong", "solved", "finished", "solution", "missing"
 let puzzleHint = null;           // the square of the piece to move
-let puzzleElo = null;            // {elo, change}: the change once the puzzle is decided
+let puzzleElo = null;            // {elo}, and once the puzzle is decided {change, speed, moves, right}
 let puzzleError = null;
 
 // The themes that say little: shown when a puzzle has no others.
@@ -49,14 +50,18 @@ function showPuzzle() {
   card.classList.toggle("failed", puzzleError !== null && !puzzleData);
 
   const solver = puzzleData && (puzzleData.fen.split(" ")[1] === "w" ? "black" : "white");
-  byId("puzzle-title").textContent = t(puzzleView === "turn" ? `puzzle.turn_${solver}` : `puzzle.${puzzleView}`);
+  byId("puzzle-title").innerHTML = t(puzzleView === "turn" ? `puzzle.turn_${solver}` : `puzzle.${puzzleView}`);
   // Before the note, which is measured: the points take room from it.
-  const { elo, change } = puzzleElo ?? {};
+  const { elo, change, speed, moves, right } = puzzleElo ?? {};
   document.querySelector(".puzzle-elo").hidden = !puzzleElo;
   byId("puzzle-elo").textContent = elo ?? "";
   byId("puzzle-change").textContent = change === undefined ? "" : `${change > 0 ? "+" : change < 0 ? "−" : ""}${Math.abs(change)}`;
   byId("puzzle-change").className = change > 0 ? "up" : change < 0 ? "down" : "";
+  // Why these points, when there is something to explain.
+  byId("puzzle-why").textContent = speed > 0 ? t("puzzle.with_speed", { points: change - speed, speed })
+    : change < 0 && right > 0 ? t("puzzle.moves_right", { right, moves }) : t("puzzle.your_elo");
 
+  showPuzzleTime();
   const note = byId("puzzle-note");
   if (puzzleError) note.textContent = puzzleErrorText(puzzleError);
   else if (levels || !puzzleData) note.textContent = "";
@@ -76,6 +81,21 @@ function showPuzzle() {
     ? `<span class="long">${t("puzzle.btn_solution")}</span><span class="short">${t("puzzle.btn_solution_short")}</span>`
     : `${icon("bulb", 18)}${t("puzzle.btn_hint")}`;
   help.hidden = puzzleSolved || !puzzleData;
+}
+
+/* The time that counts for the points: the player's, without the moves of the other side. */
+function puzzleTime() {
+  const thinking = !puzzleSolved && puzzleStep % 2 === 1;
+  return puzzleSeconds + (thinking ? (performance.now() - puzzleTurnStart) / 1000 : 0);
+}
+
+/* Until the puzzle ends, also after a mistake. One write a second: what the page draws takes the cores from the engines. */
+function showPuzzleTime() {
+  clearTimeout(puzzleClock);
+  const seconds = puzzleTime();
+  byId("puzzle-time").hidden = !puzzleData || puzzleView === "level";
+  byId("puzzle-time").textContent = `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
+  if (!puzzleSolved && puzzleStep % 2 === 1) puzzleClock = setTimeout(showPuzzleTime, 1000 - (seconds * 1000) % 1000);
 }
 
 function showPuzzleBoard(animate = true) {
@@ -152,10 +172,10 @@ async function decidePuzzle() {
     rating,
     moves,
     moves_right: puzzleSolved ? moves : (puzzleStep - 1) / 2,
-    seconds: puzzleSeconds + (performance.now() - puzzleTurnStart) / 1000,
+    seconds: puzzleTime(),
   };
   try {
-    puzzleElo = await invoke("save_puzzle", { id, result });
+    puzzleElo = { ...await invoke("save_puzzle", { id, result }), moves, right: result.moves_right };
   } catch (err) {
     puzzleError = err;
   }
@@ -174,11 +194,11 @@ function playPuzzle(uci) {
     puzzleView = "wrong";
     decidePuzzle();
   } else {
+    puzzleSeconds = puzzleTime();
     puzzleStep++;
     puzzleHint = null;
     // Unless it is mate, the opponent replies automatically if there are more moves in the sequence.
     if (!isMate && puzzleStep < puzzleData.moves.length) {
-      puzzleSeconds += (performance.now() - puzzleTurnStart) / 1000;
       puzzleView = "right";
       puzzleTimer = setTimeout(playPuzzleMove, 600);
     } else {
@@ -197,6 +217,7 @@ function playPuzzleMove() {
   puzzleChess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
   puzzleStep++;
   puzzleTurnStart = performance.now();
+  showPuzzleTime();
   showPuzzleBoard();
 }
 
@@ -209,6 +230,7 @@ function showPuzzleHint() {
 }
 
 function showPuzzleSolution() {
+  puzzleSeconds = puzzleTime();
   puzzleSolved = true;
   puzzleHint = null;
   puzzleView = "solution";

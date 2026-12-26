@@ -632,19 +632,25 @@ impl Library {
         Ok(())
     }
 
-    /// Writes how a puzzle went and gives the Elo before and after it.
+    /// Writes how a puzzle went. Gives the Elo before it, the one after it, and what the one after
+    /// would be without the bonus for speed.
     pub fn save_puzzle(
         &mut self,
         id: &str,
         result: &PuzzleResult,
         now: i64,
-    ) -> Result<(PuzzleElo, PuzzleElo), String> {
+    ) -> Result<(PuzzleElo, PuzzleElo, PuzzleElo), String> {
         let tx = self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(db)?;
         let (before, at) = last_elo(&tx)?.ok_or("no Elo to start from")?;
-        let after = before.after(result, (now - at) as f64 / 86_400.0);
+        let days = (now - at) as f64 / 86_400.0;
+        let after = before.after(result, days);
+        let slowest = PuzzleResult {
+            seconds: f64::INFINITY,
+            ..result.clone()
+        };
         tx.execute(
             "INSERT INTO puzzle_history \
              (at, elo, doubt, puzzle, rating, moves, moves_right, seconds) \
@@ -662,7 +668,7 @@ impl Library {
         )
         .map_err(db)?;
         tx.commit().map_err(db)?;
-        Ok((before, after))
+        Ok((before, after, before.after(&slowest, days)))
     }
 }
 

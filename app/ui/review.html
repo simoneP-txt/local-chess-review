@@ -59,10 +59,11 @@
   <!-- The card of the puzzle takes the box it is given: css/puzzle.css says how small it may be. -->
   <div class="puzzle" id="puzzle">
     <div class="puzzle-card" hidden>
-      <div class="puzzle-elo"><b class="mono" id="puzzle-elo"></b> <span id="puzzle-change"></span> <span class="muted" data-i18n="puzzle.your_elo">il tuo Elo</span></div>
+      <p class="puzzle-intro" data-i18n="puzzle.intro">Allenati mentre aspetti</p>
+      <div class="puzzle-elo"><b class="mono" id="puzzle-elo"></b> <span id="puzzle-change"></span> <span class="muted" id="puzzle-why"></span></div>
       <div class="puzzle-text" aria-live="polite" aria-atomic="true">
         <h2 id="puzzle-title"></h2>
-        <p id="puzzle-note"></p>
+        <div class="puzzle-facts"><b class="mono" id="puzzle-time" role="timer" aria-live="off"></b><p id="puzzle-note"></p></div>
       </div>
       <div class="board" id="puzzle-board"></div>
       <div class="puzzle-buttons">

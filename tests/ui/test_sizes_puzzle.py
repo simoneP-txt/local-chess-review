@@ -40,6 +40,9 @@ def test_the_puzzle_page_fits(page, base_url, fake, theme, lang):
     page.wait_for_timeout(250)
     fits(page)  # wrong
 
+    page.evaluate("puzzleElo = { elo: 1240, change: 40, speed: 20 }; showPuzzle()")
+    fits(page)  # the longest explanation of the points
+
     boards.tap(page, "d5"), boards.tap(page, "g8")
     page.wait_for_function("() => puzzleStep === 3")
     page.wait_for_timeout(250)

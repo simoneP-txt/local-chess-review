@@ -4,7 +4,7 @@ import re
 import pytest
 
 from tests.ui import boards
-from tests.ui.conftest import DESKTOP, HOLD, PHONE, choose_lang
+from tests.ui.conftest import DESKTOP, HOLD, PHONE, choose_lang, go_to
 from tests.ui.test_list_page import asked
 from tests.ui.test_review_page import ACTIVE, analysis, box, fail, held, open_review, overlaps, pgn, progress, reject, resolve
 
@@ -323,6 +323,28 @@ def test_the_arrow_keys_raise_nothing(page, base_url, fake):
     assert errors == []
 
 
+@pytest.mark.parametrize("page, shown", [((1440, 900), True), ((390, 844), True), ((341, 708), True), ((320, 545), False)],
+                         indirect=["page"], ids=["1440x900", "390x844", "341x708", "320x545"])
+def test_the_phrase_over_the_puzzle(page, base_url, fake, shown):
+    phrase, board = page.locator(".puzzle-intro"), page.locator("#puzzle-board")
+    open_waiting(page, base_url, fake)
+    page.wait_for_function("() => puzzleStep === 1")
+    expect(phrase).to_be_visible(visible=shown)
+    before = board.bounding_box()
+    resolve(page, "analyze", analysis())
+    is_ready(page)
+    expect(phrase).to_be_hidden()  # nothing to wait for any more
+    assert board.bounding_box() == before
+
+
+@desktop
+def test_the_puzzle_page_has_no_phrase(page, base_url, fake):
+    open_waiting(page, base_url, fake)
+    go_to(page, "puzzles")
+    expect(page.locator("#puzzles .puzzle-card")).to_be_visible()
+    expect(page.locator(".puzzle-intro")).to_be_hidden()
+
+
 @both
 def test_the_waiting_screen_draws_nothing_while_it_waits(page, base_url, fake):
     """On a phone an animation takes the cores from the engines: the analysis was two to three times slower."""
@@ -335,10 +357,12 @@ def test_the_waiting_screen_draws_nothing_while_it_waits(page, base_url, fake):
             .observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true }); }""")
     animated = "document.getAnimations().map((a) => a.effect.target.id)"
     assert page.evaluate(animated) == []
-    page.wait_for_timeout(500)
-    assert page.evaluate("writes") == []  # between two messages
+    drawn = lambda: [at for at in page.evaluate("writes") if at != "puzzle-time"]
+    page.wait_for_timeout(1500)
+    assert drawn() == []  # between two messages
+    assert len(page.evaluate("writes")) in (1, 2)  # the clock of the puzzle, once a second
     progress(page, step="searching", done=1, total=5)
-    assert page.evaluate("writes") == []  # a message that changes nothing
+    assert drawn() == []  # a message that changes nothing
     progress(page, step="searching", done=2, total=5)
     assert page.evaluate(animated) == []
     written = page.evaluate("writes")

@@ -1,7 +1,8 @@
 /* =============================================================
    WAITING: the analysis of a game, that `analyze` reports on its channel. The puzzle is in puzzle.js.
    showWaiting() draws all of it from the variables below, and writes only what changed: on a phone what the page
-   draws takes the cores from the engines. For the same reason nothing here moves or uses a timer.
+   draws takes the cores from the engines. For the same reason nothing here moves or uses a timer: only the clock of
+   the puzzle does, once a second.
    ============================================================= */
 let waitStep = "game";    // "game", "waiting", "starting", "searching", "classifying", "done"
 let waitCount = null;     // {done, total} positions

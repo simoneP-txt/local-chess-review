@@ -277,10 +277,11 @@ app/
 - `puzzle()` gives a puzzle never seen, rated from 200 points below the player's puzzle Elo to 100 above, or nothing until
   `start_puzzles(elo)` sets the first level. `save_puzzle(id, result)` moves the Elo (`core/src/puzzle_elo.rs`): Glicko-1
   against the rating of the puzzle, with up to double the points for speed, a share of the loss given back for the moves
-  that were right, and at most 40 points a puzzle. The page calls it once per puzzle, at the first of: solved, a wrong
-  move, a hint. The same card is on the waiting screen and, alone, behind "Puzzles" in the menu.
-- While the engines search, nothing on the waiting screen moves but the board of the puzzle: on a phone the drawing
-  takes cores from them.
+  that were right, and at most 40 points a puzzle. It answers the new Elo, the `change` and how much of it is the
+  bonus for `speed`. The page calls it once per puzzle, at the first of: solved, a wrong move, a hint. The clock of the
+  card shows the time that counts. The same card is on the waiting screen and, alone, behind "Puzzles" in the menu.
+- While the engines search, nothing on the waiting screen moves but the board of the puzzle and its clock, which writes
+  once a second: on a phone the drawing takes cores from them.
 - The engines start with the first search and stay on until the app closes. On Windows they are `stockfish.exe`
   processes, on Android they are linked in. By default they are 80% of the cores on a PC and half on a phone.
 
@@ -322,8 +323,9 @@ that share their globals; each screen has a script of its own.
   opens.
 - **Language.** `setLang()` translates the page where it is and sends `langchange`, so the move, the tried moves, the
   puzzle and the analysis stay. Moves are written with figurines, and the screen reader gets the name of the piece.
-- **Memory.** `localStorage` keeps language, theme, the best arrow on or off and the last review; `sessionStorage`
-  what `review.html` opens (game, puzzles or free board), the list to come back to and the position of the free board.
+- **Memory.** `localStorage` keeps language, theme, the best arrow on or off, the last review and that the panel of the
+  first time (`welcome()` in `index.js`, about depth and engines) was seen; `sessionStorage` what `review.html` opens
+  (game, puzzles or free board), the list to come back to and the position of the free board.
 
 ### Where the data is
 

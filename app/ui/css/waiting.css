@@ -15,6 +15,7 @@
 #waiting:not([data-state]) > :is(.wait-titles, .wait-state) { visibility: hidden; }  /* a saved review: nothing to show unless it fails */
 
 #waiting .puzzle:has(.choosing) { padding-top: 1.25rem; }
+#waiting:not([data-state=running]) .puzzle-intro { visibility: hidden; }  /* nothing to wait for, and nothing moves */
 
 /* ---------- a band over the puzzle: the number, the bar and what is being done ---------- */
 @media not (((min-aspect-ratio: 9/5) and (min-width: 800px)) or ((aspect-ratio > 1) and (min-width: 940px) and (min-height: 660px))) {

@@ -1,6 +1,12 @@
 // Stands in for window.__TAURI__: the commands go to the `fake` fixture in Python.
 (() => {
   let onBack = null;
+  // The panel of the first time stays away, unless a test asks for it: open_first_time in test_list_page.py.
+  const firstTime = sessionStorage.getItem("test.first-time");
+  if (firstTime === "next") {
+    sessionStorage.setItem("test.first-time", "done");
+    localStorage.removeItem("chessreview.welcomed");
+  } else if (!firstTime) localStorage.setItem("chessreview.welcomed", "yes");
   window.fakeHeld = {};  // the answers a test gives later: fakeHeld[cmd][i].resolve(value)
   window.__TAURI__ = {
     core: {

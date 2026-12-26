@@ -394,14 +394,13 @@ fn test_puzzle_history() {
     let start = PuzzleElo::start(1200.0);
     assert_eq!(lib.puzzle_elo().unwrap(), Some(start));
     let first = start.after(&result(2), 1.0);
-    assert_eq!(
-        lib.save_puzzle("a", &result(2), day).unwrap(),
-        (start, first)
-    );
+    let (before, after, slow) = lib.save_puzzle("a", &result(2), day).unwrap();
+    assert_eq!((before, after), (start, first));
+    assert!(before.elo < slow.elo && slow.elo < after.elo); // both parts of the points
     let second = first.after(&result(1), 2.0);
     assert_eq!(
         lib.save_puzzle("b", &result(1), 3 * day).unwrap(),
-        (first, second)
+        (first, second, second) // speed counts only when it is solved
     );
 
     drop(lib);

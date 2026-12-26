@@ -137,6 +137,84 @@ def test_a_solved_puzzle_raises_the_elo(page, base_url, fake):
     assert asked(fake, "save_puzzle")[0]["result"]["seconds"] == pytest.approx(8, abs=0.3)
 
 
+def test_the_clock_shows_the_time_that_counts(page, base_url, fake):
+    time = page.locator("#puzzle-time")
+    start_puzzle(page, base_url, fake, PUZZLE["fen"], PUZZLE["moves"], ready="puzzleBoard !== null", paused=True)
+    expect(time).to_have_text("0:00")
+    page.clock.run_for(800)  # the setup move, after 700 ms
+    page.clock.run_for(64_000)
+    expect(time).to_have_text("1:04")
+    play(page, "click", "e7", "e5")
+    page.clock.run_for(590)  # the reply is not the player's time
+    expect(time).to_have_text("1:04")
+    page.clock.run_for(5_000)
+    expect(time).to_have_text("1:09")
+    play(page, "click", "b8", "c6")
+    page.clock.run_for(10_000)
+    expect(time).to_have_text("1:09")
+    assert int(asked(fake, "save_puzzle")[0]["result"]["seconds"]) == 69
+
+
+@pytest.mark.parametrize("ends", ["finished", "solution"])
+def test_after_a_mistake_the_clock_goes_on_until_the_end(page, base_url, fake, ends):
+    time = page.locator("#puzzle-time")
+    start_puzzle(page, base_url, fake, PUZZLE["fen"], PUZZLE["moves"], ready="puzzleBoard !== null", paused=True)
+    page.clock.run_for(3_800)
+    play(page, "click", "e7", "e6")
+    expect_status(page, WRONG)
+    page.clock.run_for(4_000)
+    expect(time).to_have_text("0:07")
+    if ends == "solution":
+        help_button(page, SOLUTION).click()
+    else:
+        play(page, "click", "e7", "e5")
+        page.clock.run_for(700)
+        play(page, "click", "b8", "c6")
+        expect_status(page, FINISHED)
+    page.clock.run_for(20_000)
+    expect(time).to_have_text("0:07")
+    page.click("#btn-puzzle-new")
+    expect(time).to_have_text("0:00")
+    assert int(asked(fake, "save_puzzle")[0]["result"]["seconds"]) == 3  # the points stop at the mistake
+
+
+@pytest.mark.parametrize("lang, solved, right, points, why", [
+    ("it", True, 2, {"change": 17, "speed": 7}, "+10, +7 bonus tempo"),
+    ("en", True, 2, {"change": 17, "speed": 7}, "+10, +7 time bonus"),
+    ("it", True, 2, {"change": 9, "speed": 0}, "il tuo Elo"),  # too slow for a bonus
+    ("it", False, 1, {"change": -4, "speed": 0}, "giuste 1/2"),
+    ("en", False, 1, {"change": -4, "speed": 0}, "1/2 right"),
+    ("it", False, 0, {"change": -8, "speed": 0}, "il tuo Elo"),
+    ("it", False, 1, {"change": 0, "speed": 0}, "il tuo Elo"),
+], ids=["speed", "speed-en", "slow", "one-right", "one-right-en", "none-right", "no-points"])
+def test_the_points_are_explained(page, base_url, fake, lang, solved, right, points, why):
+    page.add_init_script(f'localStorage.setItem("chessreview.lang", "{lang}");')
+    fake.answers["save_puzzle"] = {"elo": 1217, **points}
+    start_puzzle(page, base_url, fake, PUZZLE["fen"], PUZZLE["moves"])
+    expect(page.locator("#puzzle-why")).to_have_text("il tuo Elo" if lang == "it" else "your Elo")
+    if right:
+        play(page, "click", "e7", "e5")
+        page.wait_for_function("() => puzzleStep === 3")
+    play(page, "click", "b8", "c6" if solved else "a6")
+    expect(page.locator("#puzzle-why")).to_have_text(why)
+    if not solved and right:  # finished: the same points
+        play(page, "click", "b8", "c6")
+        expect_status(page, FINISHED if lang == "it" else "Finished")
+        expect(page.locator("#puzzle-why")).to_have_text(why)
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+@pytest.mark.parametrize("lang, fen, side, name", [("it", TWO_MATES_FEN, "white", "Bianco"), ("en", PUZZLE["fen"], "black", "Black")])
+def test_the_side_to_move_has_its_colour(page, base_url, fake, theme, lang, fen, side, name):
+    page.add_init_script(f'localStorage.setItem("chessreview.lang", "{lang}"); localStorage.setItem("chessreview.theme", "{theme}");')
+    fake.answers["puzzle"] = {**PUZZLE, "fen": fen}
+    open_waiting(page, base_url, fake)
+    mark = page.locator("#puzzle-title .side")
+    expect(mark).to_have_text(name)
+    ink, paper = mark.evaluate("el => { const s = getComputedStyle(el); return [s.color, s.backgroundColor].map((c) => c.match(/[0-9]+/g).map(Number)); }")
+    assert (min(paper) > 240 and max(ink) < 60) if side == "white" else (max(paper) < 60 and min(ink) > 220)
+
+
 @pytest.mark.parametrize("right", [0, 1])
 def test_the_first_wrong_move_loses_and_the_puzzle_can_be_finished(page, base_url, fake, right):
     fake.answers["save_puzzle"] = {"elo": 1190, "change": -10}
@@ -577,24 +655,39 @@ def test_a_first_puzzle_that_fails_says_all(page, base_url, fake):
 
 
 @pytest.mark.parametrize("page", [(1440, 900), (1280, 752), (480, 456)], indirect=True, ids=["1440x900", "1280x752", "480x456"])
-def test_the_elo_and_its_name_share_a_line(page, base_url, fake):
+def test_the_points_and_their_reason_move_nothing(page, base_url, fake):
     page.add_init_script("""sessionStorage.review = '{"puzzles": true}';""")
-    fake.answers.update(puzzle=PUZZLE, save_puzzle={"elo": 1160, "change": -40})
+    fake.answers.update(puzzle=PUZZLE, save_puzzle={"elo": 1240, "change": 40, "speed": 20})
     page.goto(f"{base_url}/review.html")
     page.wait_for_function("() => puzzleStep === 1")
-    lines = lambda: page.evaluate("""() => ["#puzzle-elo", ".puzzle-elo .muted"].map((at) => {
-        const mark = document.createElement("i");  // empty and inline-block: its bottom is on the baseline
-        mark.style.display = "inline-block";
-        document.querySelector(at).append(mark);
-        const { bottom } = mark.getBoundingClientRect();
-        mark.remove();
-        return bottom;
-    })""")
-    before = lines()
-    assert before[0] == pytest.approx(before[1], abs=1)
+    tops = lambda: [page.locator(at).bounding_box()["y"] for at in ("#puzzle-elo", "#puzzle-why", "#puzzle-title", "#puzzle-time")]
+    before = tops()
     page.click("#btn-puzzle-help")
-    expect_elo(page, "1160", "−40")
-    assert lines() == before
+    expect_elo(page, "1240", "+40")
+    expect(page.locator("#puzzle-why")).to_have_text("+20, +20 bonus tempo")
+    assert tops() == before
+
+
+@pytest.mark.parametrize("lang", ["it", "en"])
+@pytest.mark.parametrize("width", [320, 341, 390])
+def test_every_theme_fits_beside_the_reason(page, base_url, fake, width, lang):
+    page.add_init_script(f'localStorage.setItem("chessreview.lang", "{lang}");')
+    page.set_viewport_size({"width": width, "height": 700})
+    fake.answers["save_puzzle"] = {"elo": 1240, "change": 40, "speed": 20}
+    start_puzzle(page, base_url, fake, PUZZLE["fen"], PUZZLE["moves"])
+    cut = page.evaluate("""() => {
+        puzzleSolved = puzzleDecided = true;
+        puzzleSeconds = 633;
+        puzzleView = "solved";
+        puzzleElo = { elo: 1240, change: 40, speed: 20 };
+        const note = document.getElementById("puzzle-note"), themes = Object.keys(TRANSLATIONS.it).filter((key) => key.startsWith("theme."));
+        return themes.map((key) => key.slice(6)).filter((theme) => {
+            puzzleData.themes = [theme];
+            showPuzzle();
+            return note.scrollHeight > note.clientHeight + 1 || note.scrollWidth > note.clientWidth;
+        });
+    }""")
+    assert cut == []
 
 
 def test_tab_held_goes_past_the_help(page, base_url, fake):

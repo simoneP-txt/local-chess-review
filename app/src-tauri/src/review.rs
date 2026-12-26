@@ -202,11 +202,13 @@ pub struct NextPuzzle {
     elo: i64,
 }
 
-/// The Elo after a puzzle, as the page shows it, and the difference with the one shown before.
+/// The Elo after a puzzle, as the page shows it, the difference with the one shown before, and how much of
+/// that difference is the bonus for speed.
 #[derive(Serialize)]
 pub struct PuzzlePoints {
     elo: i64,
     change: i64,
+    speed: i64,
 }
 
 pub struct Reviews {
@@ -533,13 +535,14 @@ impl Reviews {
     }
 
     fn save_puzzle(&self, id: &str, result: &PuzzleResult) -> Result<PuzzlePoints, AppError> {
-        let (before, after) = open_library(&self.library)?
+        let (before, after, slow) = open_library(&self.library)?
             .save_puzzle(id, result, now())
             .map_err(AppError::storage)?;
         let elo = after.elo.round() as i64;
         Ok(PuzzlePoints {
             elo,
             change: elo - before.elo.round() as i64,
+            speed: elo - slow.elo.round() as i64,
         })
     }
 }
@@ -1029,6 +1032,7 @@ mod tests {
             .unwrap();
         assert!((1..=40).contains(&won.change));
         assert_eq!(won.elo, 1200 + won.change);
+        assert!(0 < won.speed && won.speed < won.change); // at once: the whole bonus
         let second = reviews.puzzle().unwrap().unwrap();
         assert_eq!(second.elo, won.elo);
         let lost = reviews
@@ -1036,6 +1040,7 @@ mod tests {
             .unwrap();
         assert!(lost.change < 0);
         assert_eq!(lost.elo, won.elo + lost.change);
+        assert_eq!(lost.speed, 0);
     }
 
     #[test]

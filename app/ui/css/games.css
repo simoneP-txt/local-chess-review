@@ -23,6 +23,13 @@
 .recent-remove { flex: none; display: flex; align-items: center; justify-content: center; width: 2.75rem; height: 2.5625rem; border-radius: 99rem; color: var(--text2); }
 .recent-remove:hover { color: var(--text); }
 
+/* ---------- the first time ---------- */
+#welcome-dialog:focus { outline: 0; }  /* it opens by itself: no button is chosen yet */
+#welcome-dialog p { margin-bottom: .875rem; }
+#welcome-dialog b { display: block; font-weight: 600; }
+#welcome-dialog form { display: flex; gap: .5rem; margin-top: 1.25rem; }
+#welcome-dialog .button { flex: 1; padding: 0 .75rem; }
+
 /* ---------- the list, the last review next to it when there is room ---------- */
 #columns { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2rem; align-items: start; }
 #status { scroll-margin: 1rem; }

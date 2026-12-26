@@ -34,7 +34,7 @@ byId("bar").innerHTML = `
   <button type="button" class="bar-icon bar-narrow" id="btn-back-nav" data-i18n-label="common.back" hidden>${icon("back", 24)}</button>
   <span class="logo bar-wide">${LOGO}Chess Review</span>
   <nav class="bar-wide" data-i18n-label="menu.title">
-    ${link("bar-link", "games", "index.html", `<span data-i18n="menu.games"></span>`)}
+    ${link("bar-link", "games", "index.html", `${icon("back", 18)}<span data-i18n="menu.games"></span>`)}
     ${link("bar-link", "puzzles", "review.html", `<span data-i18n="menu.puzzles"></span>`)}
     <a class="bar-link" data-section="board" href="review.html" data-i18n-label="menu.board" data-i18n="menu.board_short"></a>
   </nav>
@@ -110,9 +110,9 @@ document.body.insertAdjacentHTML("beforeend", `
 let barNow = {};  // what the page passed last to setBar
 
 /* section: "games", "puzzles" or "board". back: what the back button of Android does; with `arrow` the narrow bar
-   has the arrow, that calls it, in the place of the menu. more: [{key, icon, run, disabled}] for the ⋯ menu.
-   flip: turns the board, from the narrow bar. The texts do not change by themselves: a page calls it again at every
-   "langchange". */
+   has the arrow, that calls it, in the place of the menu, and the whole bar has one beside "Games".
+   more: [{key, icon, run, disabled}] for the ⋯ menu. flip: turns the board, from the narrow bar. The texts do not
+   change by themselves: a page calls it again at every "langchange". */
 function setBar(options) {
   barNow = options;
   for (const el of document.querySelectorAll("[data-section]")) {
@@ -123,6 +123,7 @@ function setBar(options) {
   byId("bar-subtitle").textContent = barNow.subtitle ?? "";
   byId("btn-menu").hidden = Boolean(barNow.arrow);
   byId("btn-back-nav").hidden = !barNow.arrow;
+  document.querySelector("#bar [data-section=games] svg").toggleAttribute("hidden", !barNow.arrow);
   byId("btn-bar-flip").hidden = !barNow.flip;
   byId("btn-more").hidden = !barNow.more;
   byId("more-items").replaceChildren(...(barNow.more ?? []).map((item) => {

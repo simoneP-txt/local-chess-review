@@ -61,6 +61,9 @@ def test_the_waiting_screen_fits(page, base_url, fake, theme, lang):
     window = page.viewport_size
     assert board["width"] >= min(window["width"], window["height"]) * .42
 
+    page.evaluate("puzzleElo = { elo: 1240, change: 40, speed: 20 }; showPuzzle()")
+    state_fits(page)  # the longest explanation of the points
+
     resolve(page, "analyze", analysis())
     expect(page.locator("#btn-open-review")).to_be_enabled()
     state_fits(page)

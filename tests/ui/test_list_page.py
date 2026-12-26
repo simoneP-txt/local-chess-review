@@ -6,6 +6,9 @@ import pytest
 
 from tests.ui.conftest import (AVATARS, DESKTOP, HOLD, PHONE, CoreError, choose_lang, close_menu, go_to, open_engine)
 
+sync_api = pytest.importorskip("playwright.sync_api")
+expect = sync_api.expect
+
 DECEMBER_24 = 1798113600  # 2026-12-24 12:00 UTC
 
 
@@ -35,6 +38,14 @@ def open_list(page, base_url, fake):
     page.goto(f"{base_url}/index.html")
 
 
+def open_first_time(page, base_url, fake):
+    """The list as it opens the first time."""
+    open_list(page, base_url, fake)
+    page.evaluate("sessionStorage.setItem('test.first-time', 'next')")
+    page.reload()
+    page.wait_for_selector("#welcome-dialog", state="visible")
+
+
 def search(page, name="alpha"):
     page.fill("#username", name)
     page.click("#btn-search")
@@ -42,6 +53,34 @@ def search(page, name="alpha"):
 
 def asked(fake, command):
     return [args for name, args in fake.calls if name == command]
+
+
+@pytest.mark.parametrize("page", [PHONE, DESKTOP], indirect=True, ids=["390x844", "1440x900"])
+def test_the_first_time_leads_to_the_engine_panel(page, base_url, fake):
+    open_first_time(page, base_url, fake)
+    dialog, button = page.locator("#welcome-dialog"), page.locator("#btn-engine")
+    expect(dialog).to_contain_text("Meglio però non usarli mai tutti")
+    expect(dialog.get_by_text("Puoi cambiarle dal menu, in Motore.")).to_be_visible(visible=not button.is_visible())
+    if button.is_visible():  # it hangs from the button
+        assert dialog.bounding_box()["y"] == pytest.approx(button.bounding_box()["y"] + button.bounding_box()["height"] + 8, abs=1)
+    page.click("#welcome-dialog button:text-is('Scegli')")
+    expect(dialog).to_be_hidden()
+    expect(page.locator("#engine-depth")).to_be_visible()
+    page.keyboard.press("Escape")
+    page.reload()
+    expect(page.locator("#btn-engine")).to_be_enabled()
+    page.wait_for_timeout(200)
+    expect(dialog).to_have_count(0)  # once
+
+
+def test_the_first_time_can_keep_the_choices_of_the_app(page, base_url, fake):
+    fake.answers["games"] = month_list(games=[card(1)])
+    open_first_time(page, base_url, fake)
+    page.click("#welcome-dialog button:text-is('Va bene così')")
+    expect(page.locator("#welcome-dialog")).to_be_hidden()
+    assert asked(fake, "save_settings") == []
+    search(page)
+    page.wait_for_selector(".game")
 
 
 def test_search_shows_the_month_and_its_games(page, base_url, fake):

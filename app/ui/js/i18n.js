@@ -88,6 +88,12 @@ const TRANSLATIONS = {
     "piece.king": "il re",
 
     // ----- games: the list -----
+    "welcome.title": "Come vuoi l'analisi?",
+    "welcome.depth": "Più è alta, più l'analisi è precisa, ma aspetti di più.",
+    "welcome.engines": "Più ne usi, meno aspetti. Meglio però non usarli mai tutti, o il dispositivo rallenta.",
+    "welcome.where": "Puoi cambiarle dal menu, in Motore.",
+    "welcome.keep": "Va bene così",
+    "welcome.choose": "Scegli",
     "games.title": "Rivedi le tue partite",
     "games.site": "Piattaforma",
     "games.username": "Nome utente",
@@ -123,6 +129,7 @@ const TRANSLATIONS = {
     "game.open": "Apri",
 
     // ----- puzzle -----
+    "puzzle.intro":              "Allenati mentre aspetti",
     "puzzle.level":              "Da che livello parti?",
     "puzzle.level_beginner":     "Principiante (400)",
     "puzzle.level_easy":         "Facile (800)",
@@ -135,8 +142,8 @@ const TRANSLATIONS = {
     "puzzle.btn_hint":           "Suggerimento",
     "puzzle.btn_solution":       "Mostra la soluzione",
     "puzzle.btn_solution_short": "Soluzione",
-    "puzzle.turn_white":         "Muove il Bianco",
-    "puzzle.turn_black":         "Muove il Nero",
+    "puzzle.turn_white":         "Muove il <b class=\"side white\">Bianco</b>",
+    "puzzle.turn_black":         "Muove il <b class=\"side black\">Nero</b>",
     "puzzle.wrong":              "Non è questa",
     "puzzle.right":              "Giusta, continua",
     "puzzle.solved":             "Risolto!",
@@ -145,6 +152,8 @@ const TRANSLATIONS = {
     "puzzle.hint":               "Il pezzo in {square}",
     "puzzle.difficulty":         "Difficoltà {rating}",
     "puzzle.your_elo":           "il tuo Elo",
+    "puzzle.with_speed":         "+{points}, +{speed} bonus tempo",
+    "puzzle.moves_right":        "giuste {right}/{moves}",
     "puzzle.elo":                "Elo {elo}",
     "puzzle.missing":            "Nessun puzzle",
     "puzzle.db_missing":         "Il database dei puzzle manca: reinstalla l'app.",
@@ -434,6 +443,12 @@ const TRANSLATIONS = {
     "piece.king": "the king",
 
     // ----- games: the list -----
+    "welcome.title": "How should it analyze?",
+    "welcome.depth": "A higher depth is more accurate, but you wait longer.",
+    "welcome.engines": "With more engines you wait less. Best not to use them all, or the device slows down.",
+    "welcome.where": "You can change both from the menu, under Engine.",
+    "welcome.keep": "Fine as it is",
+    "welcome.choose": "Choose",
     "games.title": "Review your games",
     "games.site": "Site",
     "games.username": "Username",
@@ -469,6 +484,7 @@ const TRANSLATIONS = {
     "game.open": "Open",
 
     // ----- puzzle -----
+    "puzzle.intro":              "Practice while you wait",
     "puzzle.level":              "What level do you start from?",
     "puzzle.level_beginner":     "Beginner (400)",
     "puzzle.level_easy":         "Easy (800)",
@@ -481,8 +497,8 @@ const TRANSLATIONS = {
     "puzzle.btn_hint":           "Hint",
     "puzzle.btn_solution":       "Show the solution",
     "puzzle.btn_solution_short": "Solution",
-    "puzzle.turn_white":         "White to move",
-    "puzzle.turn_black":         "Black to move",
+    "puzzle.turn_white":         "<b class=\"side white\">White</b> to move",
+    "puzzle.turn_black":         "<b class=\"side black\">Black</b> to move",
     "puzzle.wrong":              "Not this one",
     "puzzle.right":              "Right, go on",
     "puzzle.solved":             "Solved!",
@@ -491,6 +507,8 @@ const TRANSLATIONS = {
     "puzzle.hint":               "The piece on {square}",
     "puzzle.difficulty":         "Difficulty {rating}",
     "puzzle.your_elo":           "your Elo",
+    "puzzle.with_speed":         "+{points}, +{speed} time bonus",
+    "puzzle.moves_right":        "{right}/{moves} right",
     "puzzle.elo":                "Elo {elo}",
     "puzzle.missing":            "No puzzle",
     "puzzle.db_missing":         "The puzzle database is missing: reinstall the app.",

@@ -5,7 +5,7 @@ import pytest
 
 from tests.ui.conftest import CoreError
 from tests.ui.layout import SIZES, check
-from tests.ui.test_list_page import DECEMBER_24, card, month_list, open_list, search
+from tests.ui.test_list_page import DECEMBER_24, card, month_list, open_first_time, open_list, search
 
 LONG = "Abcdefghij" * 3
 ME = "marta_rossi"
@@ -43,6 +43,14 @@ def fill(page, fake, name=ME, last=True):
     if last:
         stored = json.dumps(json.dumps({"id": 1, "account": name, "ply": 12}))
         page.add_init_script(f'localStorage.setItem("chessreview.last", {stored})')
+
+
+@pytest.mark.parametrize("page", SIZES, indirect=True, ids=lambda size: "x".join(map(str, size)))
+@pytest.mark.parametrize("theme, lang", [("light", "it"), ("dark", "en")])
+def test_the_first_time_fits(page, base_url, fake, theme, lang):
+    page.add_init_script(f'localStorage.setItem("chessreview.theme", "{theme}"); localStorage.setItem("chessreview.lang", "{lang}");')
+    open_first_time(page, base_url, fake)
+    assert check(page) == []
 
 
 def show_page(page, base_url, fake, state):
