@@ -10,7 +10,9 @@ use tauri::{AppHandle, State, Url};
 use crate::error::AppError;
 use crate::release::open;
 
-const FORM: &str = "https://tally.so/r/FORM";
+// Two forms with the same fields: a form in two languages needs a paid plan.
+const FORM_IT: &str = "https://tally.so/r/peVpLb";
+const FORM_EN: &str = "https://tally.so/r/aOGqOX";
 const MAX_CHARS: usize = 200;
 
 /// What the last run left, until a page asks for it.
@@ -53,11 +55,19 @@ pub fn last_crash(last: State<'_, LastCrash>) -> Option<String> {
     last.0.lock().unwrap_or_else(PoisonError::into_inner).take()
 }
 
-/// Opens the form in the browser, already filled in.
+/// Opens the form in the browser, in the language of the app and already filled in.
 #[tauri::command]
-pub fn report_crash(app: AppHandle, system: String, error: String) -> Result<(), AppError> {
+pub fn report_crash(
+    app: AppHandle,
+    lang: String,
+    system: String,
+    error: String,
+) -> Result<(), AppError> {
     let version = app.package_info().version.to_string();
-    open(&app, &form_url(&version, &short(&system), &short(&error)))
+    open(
+        &app,
+        &form_url(&lang, &version, &short(&system), &short(&error)),
+    )
 }
 
 /// One line without paths, which may hold the name of the person: a path may have spaces, so what follows goes too.
@@ -69,9 +79,10 @@ fn short(message: &str) -> String {
     clean.join(" ").chars().take(MAX_CHARS).collect()
 }
 
-fn form_url(version: &str, system: &str, error: &str) -> String {
+fn form_url(lang: &str, version: &str, system: &str, error: &str) -> String {
+    let form = if lang == "en" { FORM_EN } else { FORM_IT };
     let fields = [("app", version), ("system", system), ("error", error)];
-    Url::parse_with_params(FORM, fields).map_or(FORM.to_string(), String::from)
+    Url::parse_with_params(form, fields).map_or(form.to_string(), String::from)
 }
 
 #[cfg(test)]
@@ -121,6 +132,7 @@ mod tests {
     #[test]
     fn test_the_form_gets_only_three_fields() {
         let url = Url::parse(&form_url(
+            "en",
             "2.0.0",
             "Android 16, A&B #1",
             "a=b & c (crash.rs:1)",
@@ -128,8 +140,9 @@ mod tests {
         .unwrap();
         assert!(
             url.as_str()
-                .starts_with(&format!("{FORM}?app=2.0.0&system="))
+                .starts_with(&format!("{FORM_EN}?app=2.0.0&system="))
         );
+        assert!(form_url("it", "", "", "").starts_with(FORM_IT));
         assert_eq!(url.fragment(), None);
         let fields: Vec<_> = url.query_pairs().into_owned().collect();
         let field = |name: &str, value: &str| (name.to_string(), value.to_string());

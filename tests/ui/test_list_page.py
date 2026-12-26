@@ -1156,6 +1156,15 @@ def test_a_crash_can_be_reported(page, base_url, fake):
     assert report["system"].startswith("Windows")
 
 
+@pytest.mark.parametrize("lang, button", [("it", "Segnala"), ("en", "Report")])
+def test_the_form_opens_in_the_language_of_the_app(page, base_url, fake, lang, button):
+    page.add_init_script(f'localStorage.setItem("chessreview.lang", "{lang}");')
+    fake.answers.update(last_crash=once("moves.rs:12: no board"), report_crash=None)
+    crash_panel(page, base_url, fake).get_by_role("button", name=button).click()
+    page.wait_for_timeout(200)
+    assert [report["lang"] for report in asked(fake, "report_crash")] == [lang]
+
+
 def test_a_report_without_a_browser_says_the_address(page, base_url, fake):
     def report_crash(args):
         raise CoreError("error.browser", url="https://example.test/")
@@ -1194,7 +1203,7 @@ def test_the_system_has_the_last_word(page, base_url, fake, last_exit, file, err
         return
     panel.get_by_role("button", name="Segnala").click()
     page.wait_for_timeout(200)
-    assert asked(fake, "report_crash") == [{"system": "Android 16, Google Pixel 7a", "error": error}]
+    assert asked(fake, "report_crash") == [{"lang": "it", "system": "Android 16, Google Pixel 7a", "error": error}]
 
 
 def test_the_first_time_comes_first(page, base_url, fake):

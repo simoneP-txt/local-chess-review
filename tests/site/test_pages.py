@@ -60,7 +60,7 @@ def test_the_privacy_part_says_what_the_gdpr_asks(visit, path):
     for words in ("Simone Paoletti", "GitHub", "Tally", "Microsoft", "6(1)(f)" if english else "6.1.f",
                   "within a year" if english else "entro un anno", "90"):
         expect(privacy).to_contain_text(words)
-    for link in ("mailto:localchessreview@gmail.com", "https://www.garanteprivacy.it/"):
+    for link in ("mailto:localchessreview@gmail.com", "https://tally.so/help/gdpr", "https://www.garanteprivacy.it/"):
         expect(privacy.locator(f'a[href="{link}"]')).to_have_count(1)
 
 

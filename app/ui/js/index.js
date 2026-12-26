@@ -490,7 +490,7 @@ async function askAboutCrash() {
   panel.querySelector(".quiet").addEventListener("click", () => openSite(true));
   panel.addEventListener("close", async () => {
     if (panel.returnValue !== "report") return;
-    try { await invoke("report_crash", { system: await systemName(), error }); }
+    try { await invoke("report_crash", { lang: getCurrentLang(), system: await systemName(), error }); }
     catch (err) { showError(err); }
   });
   openPanel(panel, byId(fullBar.matches ? "btn-gear" : "btn-menu"));
