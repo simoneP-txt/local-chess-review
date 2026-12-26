@@ -54,7 +54,8 @@ SCRIPT = r"""async ({scrolls, touch}) => {
 
   // What of `rect` shows through `from` and the boxes around it, and the box that cuts it for good, if one does.
   // `text` is the element of a line of text: it may end in dots, and its box is a little taller than what is drawn.
-  const clip = (rect, from, text) => {
+  // `foot` is where its lowest letters end.
+  const clip = (rect, from, text, foot = rect.bottom) => {
     let {left, top, right, bottom} = rect, cut = null;
     let line = text;
     while (line && /^(inline|contents)$/.test(style(line).display)) line = line.parentElement;
@@ -81,10 +82,11 @@ SCRIPT = r"""async ({scrolls, touch}) => {
       }
       if (s.overflowY !== 'visible') {
         const slack = text ? (rect.bottom - rect.top) / 5 : 1;
-        if ((top < inner.top - slack || bottom > inner.bottom + slack) && !scrolling(s.overflowY)
+        if ((top < inner.top - slack || foot > inner.bottom + (text ? .5 : 1)) && !scrolling(s.overflowY)
           && s.webkitLineClamp === 'none') cut = box;
         top = Math.max(top, inner.top);
         bottom = Math.min(bottom, inner.bottom);
+        foot = Math.min(foot, inner.bottom);
       }
       if (right - left <= 1 || bottom - top <= 1) return { seen: null, cut };
     }
@@ -92,8 +94,8 @@ SCRIPT = r"""async ({scrolls, touch}) => {
   };
 
   const items = [];  // one per box drawn: a line of text, a control, a board
-  const add = (el, kind, rect, from, text) => {
-    const {seen, cut} = clip(rect, from, text);
+  const add = (el, kind, rect, from, text, foot) => {
+    const {seen, cut} = clip(rect, from, text, foot);
     if (cut) problems.add(`${name(el)} is cut off by ${name(cut)}`);
     if (seen) items.push({ el, kind, full: rect, seen });
     return !!seen;
@@ -108,6 +110,7 @@ SCRIPT = r"""async ({scrolls, touch}) => {
     return parseFloat(style(el).fontSize) * (matrix ? Math.hypot(matrix.a, matrix.b) : zoom(el));
   };
 
+  const pen = document.createElement('canvas').getContext('2d');
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   const range = document.createRange();
   for (let node; (node = walker.nextNode());) {
@@ -118,13 +121,20 @@ SCRIPT = r"""async ({scrolls, touch}) => {
     range.setEnd(node, start + words.length);
     const size = fontSize(el);
     const height = parseFloat(style(el).lineHeight) * zoom(el);  // NaN when "normal"
+    // The lowest letters the text could have, or its own when it is a number. Ten times larger: the sizes come rounded.
+    const { font } = style(el);
+    pen.font = font;
+    const below = pen.measureText('').fontBoundingBoxDescent;
+    pen.font = font.replace(/[\d.]+(?=px)/, (px) => px * 10);
+    const tail = pen.measureText(/\p{Ll}/u.test(words) ? 'gjpqy' : words).actualBoundingBoxDescent / 10;
     let seen = false;
     for (let rect of range.getClientRects()) {
       if (rect.width <= 1 || rect.height <= 1) continue;
+      const foot = rect.bottom - (below - tail) * zoom(el);
       const drawn = Math.max(height, size * 0.9);
       // With tight lines the boxes of the letters reach into the next line, though the letters do not.
       if (rect.height > drawn) rect = new DOMRect(rect.x, rect.y + (rect.height - drawn) / 2, rect.width, drawn);
-      seen = add(el, 'text', rect, el, el) || seen;
+      seen = add(el, 'text', rect, el, el, foot) || seen;
     }
     if (seen) small(el, size);
   }
@@ -205,7 +215,6 @@ SCRIPT = r"""async ({scrolls, touch}) => {
   }
 
   // The choice a select shows has no box of its own: it is measured.
-  const pen = document.createElement('canvas').getContext('2d');
   for (const el of root.querySelectorAll('select:not([multiple])')) {
     if (!shown(el) || !sized(el) || !el.selectedOptions[0]) continue;
     const s = style(el), {text} = el.selectedOptions[0];

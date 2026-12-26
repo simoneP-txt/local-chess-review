@@ -78,6 +78,13 @@ def test_cut_text(page, style):
     assert_one(problems(page, f'<main><div id="box" style="{style}">{LONG}</div></main>'), "cut off by", "#box")
 
 
+def test_the_tail_of_a_letter_is_cut_by_a_tight_line(page):
+    body = '<main><h1 style="margin:0; font-size:40px; line-height:{}; overflow:hidden">{}</h1></main>'
+    assert_one(problems(page, body.format(1, "Happy")), "'Happy'", "cut off by")
+    assert problems(page, body.format(1.2, "Happy")) == []
+    assert problems(page, body.format(1, "+1.3")) == []
+
+
 def test_a_control_pushed_out_of_a_box_that_hides_it(page):
     assert_one(problems(page, """<div id="box" style="height:40px; overflow:hidden"><div style="height:60px"></div>
         <button>lost</button></div>""", size=(390, 844)), "'lost'", "cut off by", "#box")
@@ -197,7 +204,7 @@ FINE = {
     "line clamp": f"""<main>
         <p style="display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden">{LONG}</p>
         </main>""",
-    "tight lines": """<main><h1 style="font-size:40px; line-height:1; margin:0; overflow:hidden">
+    "tight lines": """<main><h1 style="font-size:40px; line-height:1; margin:0; padding-bottom:.25em; overflow:hidden">
         <span>Agjpq</span><br><span>Agjpq</span></h1></main>""",
     "inline link": """<main><p>Read the <a href="#x">full text</a> of the license, and
         <a href="#y">a second one that is long enough to go on to the next line</a> too.</p></main>""",

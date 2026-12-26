@@ -9,6 +9,8 @@
 .title.big#summary-title { max-width: 100%; }
 #summary-title > span { gap: .25em; }
 #summary-title .summary-narrow { display: flex; }
+/* the tail of a "y" hangs under the tight line of the title, where .cut would hide it */
+#summary-title .cut { margin-bottom: -.2em; padding-bottom: .2em; }
 #summary-facts { margin-top: .625rem; }
 #summary-facts .mono { color: var(--text); white-space: nowrap; }
 .summary-start { position: fixed; z-index: 2; inset: auto 0 0; display: flex; padding: .875rem 1.25rem; background: var(--card); border-top: 1.5px solid var(--card-line); }
