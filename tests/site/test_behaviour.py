@@ -59,6 +59,7 @@ def test_other_browsers_go_to_english(visit, site_url):
     page.wait_for_url(f"{site_url}en/?from=chat#file")
     assert visit(locale="it-CH").url == site_url
     assert visit("en/", locale="it-IT").url == f"{site_url}en/"  # the address one was given
+    assert visit("?lang=it#privacy", locale="en-US").url == f"{site_url}?lang=it#privacy"  # from the app in Italian
     assert visit(locale="en-US", user_agent=f"{LINUX} (compatible; Googlebot/2.1)").url == site_url  # or it never finds the Italian page
 
 

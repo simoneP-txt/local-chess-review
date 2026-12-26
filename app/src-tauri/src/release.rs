@@ -79,9 +79,14 @@ pub async fn new_version(
 /// Opens the website in the browser, in the language of the app, on its "Privacy" part if asked.
 #[tauri::command]
 pub fn open_site(app: AppHandle, lang: String, privacy: bool) -> Result<(), AppError> {
-    let page = if lang == "en" { "en/" } else { "" };
+    open(&app, &page(&lang, privacy))
+}
+
+/// Without "lang" the website sends a browser in another language to the English page.
+fn page(lang: &str, privacy: bool) -> String {
+    let page = if lang == "en" { "en/" } else { "?lang=it" };
     let part = if privacy { "#privacy" } else { "" };
-    open(&app, &format!("{SITE}{page}{part}"))
+    format!("{SITE}{page}{part}")
 }
 
 /// The only way to the browser: the pages cannot choose an address.
@@ -98,6 +103,14 @@ mod tests {
     use std::io::Cursor;
     use std::path::Path;
     use std::sync::Mutex;
+
+    #[test]
+    fn test_the_site_opens_in_the_language_of_the_app() {
+        assert_eq!(page("it", false), format!("{SITE}?lang=it"));
+        assert_eq!(page("it", true), format!("{SITE}?lang=it#privacy"));
+        assert_eq!(page("en", false), format!("{SITE}en/"));
+        assert_eq!(page("en", true), format!("{SITE}en/#privacy"));
+    }
 
     const HOUR: i64 = 3600;
     const NOW: i64 = 1_798_113_600;

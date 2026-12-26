@@ -2,7 +2,10 @@
 
 Nothing else answers, so a page that asks another address fails its test. The tests skip without Playwright and its browsers:
 python -m playwright install chromium firefox webkit
+
+With SITE_URL=https://simonep-txt.github.io/local-chess-review/ they open the published pages instead.
 """
+import os
 import threading
 from functools import partial
 from http.server import SimpleHTTPRequestHandler
@@ -25,6 +28,9 @@ class SiteHandler(SimpleHTTPRequestHandler):
 
 @pytest.fixture(scope="session")
 def site_url():
+    if published := os.environ.get("SITE_URL"):
+        yield published
+        return
     server = PageServer(("127.0.0.1", 0), partial(SiteHandler, directory=SITE))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     yield f"http://127.0.0.1:{server.server_port}{FOLDER}"
