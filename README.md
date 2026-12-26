@@ -7,20 +7,16 @@ each move, the accuracy of both players, and the move you should have played.
 The app is completely free, and reviews work offline on the games you have already
 downloaded.
 
-![The app on a PC: a move tried on the board, with its tag](docs/media/app-pc.png)
+![The app on a PC: the board, a blunder with its tag, and an arrow to the better move](site/img/en/pc-51.webp)
 
-*In this made-up game White threw the win away with a bishop move. Here the queen
-goes to e3 instead, and the app tags the move as great.*
+*In this made-up game White moves the bishop to d4 and throws the win away. The arrow
+shows the better move: the queen to e3.*
 
 ## Download
 
-Get 2.0.0-alpha.5 from [Releases](../../releases). It is a test version and still has
-the old look; the pictures here show the next one. Updates keep your games and reviews.
-
-- **Windows 10 or 11:** run the `.exe` file. If SmartScreen stops it, choose
-  **More info**, then **Run anyway**: the program is not code-signed.
-- **Android 7 or later:** open the `.apk` file on the phone, and let your browser
-  install apps when Android asks.
+**[Download it from the website](https://simonep-txt.github.io/local-chess-review/en/)**,
+for Windows and Android. The page also says what to do when Windows or Android ask for
+a confirmation. An update keeps your games and reviews.
 
 What the app needs:
 
@@ -53,24 +49,16 @@ there but no longer developed.
   with an Elo that follows your results.
 - Speaks Italian and English, in a light or a dark theme.
 
-On the phone, the summary of the same game and two of its moves:
+On the phone, the summary of the same game, one of its moves and a puzzle:
 
-<img alt="The app on a phone: the summary, a blunder with the better move, and a brilliant move" src="docs/media/app-phone.png" width="720">
-
-## What comes next
-
-A website to download the app from. This is a mockup, so its buttons, versions and
-file sizes are examples.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/media/site-dark.png">
-  <img alt="Mockup of the website on a computer, with the review screen of the app on a desktop and on a phone" src="docs/media/site-light.png">
-</picture>
+<img alt="The summary: accuracy, Elo and moves by class of both players" src="site/img/en/phone-summary.webp" width="240">
+<img alt="The review: a brilliant queen move with its tag" src="site/img/en/phone-53.webp" width="240">
+<img alt="A puzzle: White to move, with its difficulty and the player's Elo" src="site/img/en/phone-puzzle.webp" width="240">
 
 ## Development
 
-[DEVELOPMENT.md](DEVELOPMENT.md) covers the setup, how the analysis works, the
-tests and the builds.
+[DEVELOPMENT.md](DEVELOPMENT.md) covers the setup, how the app and the analysis work,
+the tests, the builds and the website.
 
 Code, texts and drawings were made with the help of AI, directed and checked by
 the developer.

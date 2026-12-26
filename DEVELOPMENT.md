@@ -1,7 +1,8 @@
 # Development
 
 Chess Review is an app for Windows and Android: the shell and the pages are in `app/`
-([The app](#the-app)), the analysis in `core/` ([Rust analysis core](#rust-analysis-core)).
+([The app](#the-app)), the analysis in `core/` ([Rust analysis core](#rust-analysis-core)), its website in
+`site/` ([The website](#the-website)).
 The Python files are tools: they fetch Stockfish and the puzzles, and keep
 [the analyzer the core started from](#the-python-analyzer) with its recorded games.
 
@@ -97,16 +98,17 @@ python scripts\trim_puzzles.py --per-band 3000
 
 ## Tests and baseline
 
-Install the dev dependencies and the test browser once, then run the tests
+Install the dev dependencies and the test browsers once, then run the tests
 from the project root:
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
-.\.venv\Scripts\python.exe -m playwright install chromium
+.\.venv\Scripts\python.exe -m playwright install chromium firefox webkit
 .\.venv\Scripts\python.exe -m pytest
 ```
 
-The browser tests are those of the app's pages, in `tests/ui/`; they skip without Playwright.
+The browser tests are those of the app's pages, in `tests/ui/`, and of the website, in `tests/site/`; they skip
+without Playwright, and the website's also skip the browsers that are not installed.
 
 `scripts/baseline.py` measures the analyzer before any change to it. Run it
 from the project root with `.\.venv\Scripts\python.exe scripts\baseline.py <command>`:
@@ -163,6 +165,7 @@ which is not tracked.
   with no network request. Always runs.
 - `test_licenses.py` — `app/ui/licenses.txt` holds the credits, the two GNU licenses and
   the crate versions of `Cargo.lock`. Always runs.
+- `test_site_version.py` — `site_version.py` on invented answers of GitHub. Always runs.
 - `test_fixtures.py` — checks the stored fixtures; skipped when `tests/fixtures/`
   is missing.
 - `fixtures/` — local only (git-ignored). Per game: `<id>.pgn` (public API),
@@ -242,6 +245,8 @@ app/
     │   ├── lib.rs          # setup, list of the commands
     │   ├── games.rs        # accounts, months, players, one game, saved positions
     │   ├── review.rs       # settings, analyze, saved reviews, explore, puzzles
+    │   ├── release.rs      # the latest version, and the way to the website
+    │   ├── crash.rs        # the report of a crash
     │   └── error.rs        # AppError: {key, params}, translated by the page
     ├── tauri.conf.json     # window, Content Security Policy, version
     ├── tauri.windows.conf.json  # NSIS installer, stockfish.exe and puzzles.db next to the app
@@ -284,6 +289,15 @@ app/
   once a second: on a phone the drawing takes cores from them.
 - The engines start with the first search and stay on until the app closes. On Windows they are `stockfish.exe`
   processes, on Android they are linked in. By default they are 80% of the cores on a PC and half on a phone.
+- `new_version()` gives a version newer than this one, or `null`. It answers at once with what the app already knows and
+  meanwhile reads `version.json` of the website for the next opening: once a day, or at every opening until it succeeds.
+  The list shows a notice.
+- After a crash, the next start offers to report it, once. A panic leaves a line in `crash.txt`, which a normal end takes
+  away; on Android the system says why the app ended (`lastExit()`) and has the last word. `report_crash(lang, system,
+  error)` opens a [Tally](https://tally.so/) form in the browser, one for each language (`FORM_IT` and `FORM_EN` in
+  `crash.rs`), with version, system and error. What follows the first path of an error is cut: it may hold a name.
+  Tally gets the three values as soon as the form opens: the panel says so and links to the "Privacy" part of the
+  website.
 
 ### The pages
 
@@ -318,9 +332,10 @@ that share their globals; each screen has a script of its own.
   move the window. It starts at 1440 × 900, or as large as the screen allows, shrinks to 320 × 400 and stays hidden
   until the first page is drawn.
 - **Android.** `MainActivity.kt` gives the pages `window.android`: `setTheme()` paints the system bars and keeps the
-  choice for the next start, and `fontScale()` is the system's text size, by which `theme.js` enlarges the whole page,
-  down to 320 points of width. A phone stays upright; 600 dp or more on the short side turns, also when a foldable
-  opens.
+  choice for the next start, `fontScale()` is the system's text size, by which `theme.js` enlarges the whole page,
+  down to 320 points of width, `system()` and `lastExit()` are for the report of a crash, and `leave()` sends the app to
+  the background when one goes back from the list. A phone stays upright; 600 dp or more on the short side turns, also
+  when a foldable opens. The WebView sends no usage data to Google (`MetricsOptOut` in the manifest).
 - **Language.** `setLang()` translates the page where it is and sends `langchange`, so the move, the tried moves, the
   puzzle and the analysis stay. Moves are written with figurines, and the screen reader gets the name of the piece.
 - **Memory.** `localStorage` keeps language, theme, the best arrow on or off, the last review and that the panel of the
@@ -367,6 +382,14 @@ The release APK is signed with the key named in `app/src-tauri/gen/android/keyst
 updates an app only if the key is the same: without the key, a new version means uninstalling the old one and losing
 its data.
 
+Rust writes the paths of the sources in the program, and with them the Windows user name of who builds it. For a package
+to publish, first set these two variables, which put `~` in its place:
+
+```powershell
+$env:CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS = "--remap-path-prefix=$env:USERPROFILE=~"
+$env:CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS = $env:CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS
+```
+
 ### Release
 
 1. Write the new version in `app/src-tauri/tauri.conf.json`, `Cargo.toml` and `Cargo.lock`, and raise
@@ -374,8 +397,11 @@ its data.
 2. If `Cargo.lock` changed, run `python scripts\licenses.py`: it writes `app/ui/licenses.txt`, the text behind "Credits
    and licenses" in the app. The part written by hand is `app/notices.txt`.
 3. Run the tests, build both packages and try them.
-4. Tag the commit and publish the packages in a GitHub release. The GPL asks for the source of what is published, so
-   the tag must hold the code of the packages.
+4. Publish them in a GitHub release with a tag like `v2.0.0`, as the latest one and not as a pre-release. The files are
+   always called `chess-review-windows.exe` and `chess-review-android.apk`: the buttons of the website lead to these
+   names. The GPL asks for the source of what is published, so the tag must hold the code of the packages.
+5. Run the "Site" action **at once** (see "The website"). Until it ends the buttons already give the new files, but the
+   page shows the old version and fingerprints, and the app does not know that there is a new version.
 
 ### License
 
@@ -401,8 +427,43 @@ or `HOLD` for an answer the test gives later.
 - `test_contrast.py`: the colours of both themes, 4.5:1 for text and 3:1 for the other elements, with the accepted
   exceptions listed.
 - `test_texts.py`: the two languages have the same keys, and each one is used. It needs no browser.
+- `test_commands.py`: every command the pages call is in the list of `lib.rs`. It needs no browser.
 - `test_pages_offline.py`: a page that asks for something outside the package, avatars excepted, fails, and so does a
   change to a file of `vendor/`.
+
+---
+
+## The website
+
+`site/` is the website, <https://simonep-txt.github.io/local-chess-review/>: two static pages, Italian and English, with
+no framework and no build. GitHub Pages serves it for free.
+
+```text
+site/
+├── index.html, en/index.html  # the two pages: same structure, a test compares them
+├── css/site.css
+├── js/start.js         # before the page is drawn: theme, device, language
+├── js/site.js          # the rest: theme button, the screens to try, version.json
+├── fonts/              # the fonts of the app
+└── img/                # icon, pictures of the app (it/, en/) and for shared links
+```
+
+- **Publishing.** `.github/workflows/site.yml` runs only by hand: GitHub, Actions, "Site", "Run workflow", from `main`.
+  It asks GitHub for the releases, and `scripts/site_version.py` writes `version.json` from them: version, date and, for
+  each package, size, SHA-256 and downloads. It stops if the latest release lacks one of the two packages. The file is
+  not in the repository.
+- **Download.** The buttons lead to `releases/latest/download/<name>`, so they work without scripts too. The page puts
+  first the one for the device it is on. Without `version.json` only sizes, version and fingerprints are missing.
+- **Counter.** The line with the downloads (`#downloads`) is hidden. To show it take `hidden` away on both pages, and
+  let the action run once a day too, or the numbers stay those of the last run.
+- **Pictures.** `python scripts\site_shots.py` takes them again from the pages of the app, with an invented game
+  (`scripts/site_game.pgn`). It needs `engine\stockfish.exe` and Cargo.
+- **Privacy.** The "Privacy" part says which data go where. Keep it true: it changes with whatever the app or the form of
+  the crash reports sends.
+
+`tests/site/` opens the pages in Chromium, Firefox and WebKit: sizes from 280 × 560 to 2560 × 1300, both themes, both
+languages, no scripts, no `version.json`. A page that asks another address fails its test. With the address of the
+website in `SITE_URL` they open the published pages.
 
 ---
 
@@ -620,7 +681,9 @@ local-chess-review/
 ├── requirements-dev.txt    # extra deps: pytest, playwright
 ├── DEVELOPMENT.md          # this file
 ├── LICENSE                 # GPL 3; core/LICENSE-AGPL.txt is for the accuracy (see "License")
+├── .github/workflows/site.yml # publishes the website, by hand
 ├── app/                    # the Windows and Android app: Tauri shell and pages (see "The app")
+├── site/                   # the website (see "The website")
 ├── core/                   # Rust core: analysis, engines, cache, game sites, library (package review-core)
 │   ├── Cargo.toml          # package review-core, library review_core, dependencies
 │   ├── Cargo.lock
@@ -677,6 +740,8 @@ local-chess-review/
 │       └── data/           # mini.pgn + its engine answers and analysis: an invented game
 ├── scripts/
 │   ├── licenses.py         # writes app/ui/licenses.txt, the credits shown in the app
+│   ├── site_version.py     # writes version.json of the website from the GitHub releases
+│   ├── site_shots.py       # takes the pictures of the website, with the game of site_game.pgn
 │   ├── fetch_stockfish.py  # downloads sf_19 and its net into core/vendor/, checks the hashes
 │   ├── download_puzzles.py # one-shot: downloads + filters Lichess puzzles
 │   ├── trim_puzzles.py     # one-shot: trims an existing puzzles.db
@@ -692,8 +757,10 @@ local-chess-review/
 │   ├── test_baseline.py
 │   ├── test_fetch_stockfish.py # fetch_stockfish.py on a fake download
 │   ├── test_licenses.py    # app/ui/licenses.txt is up to date
+│   ├── test_site_version.py # site_version.py on invented answers
 │   ├── test_fixtures.py    # skipped without fixtures/
 │   ├── ui/                 # browser tests of the app's pages, on a fake core
+│   ├── site/               # browser tests of the website
 │   ├── fixtures/           # LOCAL ONLY: PGNs, recorded engine answers, analyses
 │   ├── fixtures-phase1/    # LOCAL ONLY: the fixtures before the fresh engine memory
 │   └── fixtures-rust/      # LOCAL ONLY: analyses written by the Rust replay command
