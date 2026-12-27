@@ -98,11 +98,11 @@ function showPuzzleTime() {
   if (!puzzleSolved && puzzleStep % 2 === 1) puzzleClock = setTimeout(showPuzzleTime, 1000 - (seconds * 1000) % 1000);
 }
 
-function showPuzzleBoard(animate = true) {
-  const played = puzzleChess.history({ verbose: true }).at(-1);
+function showPuzzleBoard(animate = true, takenBack = false) {
+  const last = puzzleChess.history({ verbose: true }).at(-1);
   // Even steps belong to the other side (setup, reply).
   puzzleBoard.show(puzzleChess, {
-    last: played ? [played.from, played.to] : null, canMove: !puzzleSolved && puzzleStep % 2 === 1, animate,
+    last: last ? [last.from, last.to] : null, canMove: !puzzleSolved && puzzleStep % 2 === 1, animate, played: Boolean(last) && !takenBack,
   });
   puzzleBoard.mark({ hint: puzzleHint });
 }
@@ -208,7 +208,7 @@ function playPuzzle(uci) {
     }
   }
   showPuzzle();
-  showPuzzleBoard();
+  showPuzzleBoard(true, puzzleView === "wrong");
 }
 
 /* Plays the next move of the sequence on the board: the setup, a reply or a move of the solution. */

@@ -449,6 +449,30 @@ def test_a_wrong_move_goes_back_in_a_promotion_puzzle(page, base_url, fake, how)
     assert page.evaluate("puzzleSolved") is False
 
 
+def test_a_taken_piece_breaks_unless_the_move_goes_back(page, base_url, fake):
+    fen = "7k/6pp/8/3n4/8/8/1R6/R5K1 b - - 0 1"
+    start_puzzle(page, base_url, fake, fen, ["d5c3", "a1a2", "c3a2", "b2a2"])
+    boards.watch_effects(page)
+    play(page, "click", "b2", "b8")  # a mate
+    assert boards.king(page, "black") == "falling" and boards.effects(page) == {}
+    page.evaluate("loadPuzzle()")
+    page.wait_for_function("() => puzzleStep === 1")
+    play(page, "click", "a1", "a2")
+    page.wait_for_function("() => puzzleStep === 3")
+    assert boards.effects(page) == {"shard rook white": 10}  # the reply
+    play(page, "click", "b2", "a2")
+    expect_status(page, SOLVED)
+    assert boards.effects(page) == {"shard knight black": 10}
+
+    fake.answers["puzzle"] = {**PUZZLE, "fen": "7k/8/8/3n4/8/8/2R5/7K b - - 0 1", "moves": ["d5c3", "h1g1"], "themes": ["opening"]}
+    page.evaluate("loadPuzzle()")
+    page.wait_for_function("() => puzzleStep === 1")
+    play(page, "drag", "c2", "c3")
+    expect_status(page, WRONG)
+    expect_piece(page, "c3", "bN")
+    assert boards.effects(page) == {}
+
+
 def test_a_wrong_move_from_the_expected_square_goes_back(page, base_url, fake):
     start_puzzle(page, base_url, fake, TWO_MATES_FEN, ["d5c3", "a1a8"])
     play(page, "click", "a1", "a7")

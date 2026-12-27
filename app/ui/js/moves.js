@@ -124,6 +124,7 @@ function openMoves(ply) {
   board ??= createBoard(byId("board"), { orientation, onMove: playOnBoard });
   board.setOrientation(orientation);
   renderMovesList();
+  shownPath = null;  // another position may be there now: nothing slides
   goToPly(Number.isInteger(ply) && ply <= analysis.moves.length ? ply : 0);
 }
 
@@ -238,7 +239,11 @@ function put(el, html) {
   el.innerHTML = html;
 }
 
-let shownPosition = "";
+const SPECIAL = new Set(["great", "brilliant"]);
+let shownPosition = "", shownPath = null, shownClass = null;  // the path: the moves that led there, a space before each
+
+/* The path without its last move. */
+function beforeLast(path) { return path.slice(0, Math.max(0, path.lastIndexOf(" "))); }
 
 function renderMoves() {
   const focused = document.activeElement?.closest("#moves *");
@@ -247,14 +252,22 @@ function renderMoves() {
 
   const last = now.line?.[now.step - 1] ?? now.tried.at(-1) ?? analysis.moves[basePly() - 1];
   const position = `${chess.fen()} ${last?.uci} ${Boolean(now.line)}`;
-  if (position !== shownPosition) {  // showing it again would drop a piece being dragged
-    shownPosition = position;
-    board.show(chess, { last: last && [last.uci.slice(0, 2), last.uci.slice(2, 4)], canMove: !now.line, animate: Boolean(now.line) });
-  }
   const cls = now.line || (now.retry && !now.tried.length) ? null : now.tried.length ? triedClass(last) : last?.classification;
+  const path = [...analysis.moves.slice(0, basePly()), ...(now.line?.slice(0, now.step) ?? now.tried)].map(({ uci }) => ` ${uci}`).join("");
+  let news = shownClass === "pending";  // the class of a tried move comes after the move
+  if (position !== shownPosition) {  // showing it again would drop a piece being dragged
+    const played = path !== "" && beforeLast(path) === shownPath;
+    // one move, on or back, slides; after a jump the pieces are there at once
+    const animate = played || Boolean(shownPath) && beforeLast(shownPath) === path;
+    shownPosition = position;
+    news = played;
+    board.show(chess, { last: last && [last.uci.slice(0, 2), last.uci.slice(2, 4)], canMove: !now.line, animate, played });
+  }
+  shownPath = path;
+  shownClass = cls;
   const arrow = arrowShown() && bestMove();
   board.mark({
-    tag: cls && { square: last.uci.slice(2, 4), cls },
+    tag: cls && { square: last.uci.slice(2, 4), cls, effect: news && SPECIAL.has(cls) && (last.san.includes("x") ? "hit" : "sparks") },
     arrow: arrow ? [arrow.slice(0, 2), arrow.slice(2, 4)] : null,
   });
 

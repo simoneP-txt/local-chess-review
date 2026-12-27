@@ -20,16 +20,18 @@ cg-board::before { content: ""; position: absolute; inset: 0; background: var(--
 cg-board square, .cg-wrap piece { position: absolute; top: 0; left: 0; width: 12.5%; height: 12.5%; pointer-events: none; will-change: transform; }
 square.last-from { background-color: var(--square-from); }
 square.last-to, square.hint { background-color: var(--square-to); }
+square.mated { background-color: var(--square-mate); }
 square.selected { box-shadow: inset 0 0 0 3px #14262B; }
 square.move-dest { background-image: radial-gradient(circle closest-side, rgb(20 38 43 / .45) 30%, transparent 32%); }
 square.move-dest.oc { background-image: radial-gradient(circle closest-side, transparent 78%, rgb(20 38 43 / .45) 80% 92%, transparent 94%); }
 
 .cg-wrap piece { z-index: 2; }
-.cg-wrap piece.fading { z-index: 1; opacity: .5; }
+.cg-wrap piece.fading { z-index: 1; animation: fade-out .04s .12s both; }  /* the taken one, when it breaks */
+@keyframes fade-out { to { opacity: 0; } }
 .cg-wrap piece.ghost { opacity: .3; }
 .cg-wrap piece.anim { z-index: 8; }
 .cg-wrap piece.dragging { z-index: 11; cursor: move; }
-.cg-wrap piece, .promotion button { background-position: center; background-repeat: no-repeat; background-size: 88.9%; }
+.cg-wrap piece, .shard, .promotion button { background-position: center; background-repeat: no-repeat; background-size: 88.9%; }
 .cg-wrap .king.white { background-image: url("../img/pieces/wK.svg"); }
 .cg-wrap .queen.white { background-image: url("../img/pieces/wQ.svg"); }
 .cg-wrap .rook.white { background-image: url("../img/pieces/wR.svg"); }
@@ -43,6 +45,18 @@ square.move-dest.oc { background-image: radial-gradient(circle closest-side, tra
 .cg-wrap .knight.black { background-image: url("../img/pieces/bN.svg"); }
 .cg-wrap .pawn.black { background-image: url("../img/pieces/bP.svg"); }
 
+/* The mated king turns around the middle of its square: board.js says which, counting from the top left. */
+.mated-white piece.king.white, .mated-black piece.king.black { rotate: 90deg; translate: 0 14%; transform-origin: calc(var(--king-x) * 100%) calc(var(--king-y) * 100%); }
+.falling.mated-white piece.king.white, .falling.mated-black piece.king.black { animation: king-falls .533s var(--landing) backwards; }
+.falling square.mated { animation: fade-in .233s var(--landing) backwards; }
+@keyframes king-falls {
+  from { rotate: 0deg; translate: 0 0; animation-timing-function: ease-out; }
+  22% { rotate: -7deg; translate: 0 0; animation-timing-function: cubic-bezier(.6, 0, .9, .5); }
+  68% { rotate: 90deg; translate: 0 14%; animation-timing-function: ease-out; }
+  82% { rotate: 82deg; translate: 0 11%; animation-timing-function: ease-in; }
+}
+@keyframes fade-in { from { opacity: 0; } }
+
 /* Ranks at the left, files at the bottom: the first square of both is dark for White, light for Black. */
 .cg-wrap coords { position: absolute; display: flex; pointer-events: none; font: 600 .75rem/1 "IBM Plex Mono", monospace; }
 .cg-wrap coords.ranks { inset: 0 auto 0 4px; flex-direction: column-reverse; }
@@ -52,7 +66,14 @@ square.move-dest.oc { background-image: radial-gradient(circle closest-side, tra
 .cg-wrap coord { flex: 1 1 0; box-sizing: border-box; }
 .cg-wrap coords.ranks coord { padding-top: 3px; }
 .cg-wrap coords.files coord { padding-right: 4px; }
-.cg-wrap coords:not(.black) coord:nth-child(odd):not(.coloured), .cg-wrap coords.black coord:nth-child(even):not(.coloured) { color: var(--coord-dark); }
+.cg-wrap coords:not(.black) coord:nth-child(odd):not(.coloured), .cg-wrap coords.black coord:nth-child(even):not(.coloured), .cg-wrap coords coord.mated { color: var(--coord-dark); }
+
+/* What flies when a piece is taken or a move is great: under the piece that slides, over the others. */
+.board-effects { position: absolute; inset: 0; z-index: 7; overflow: hidden; pointer-events: none; }
+.board-effects i { position: absolute; width: 12.5%; height: 12.5%; opacity: 0; }
+.board-effects .ring { border: .375rem solid var(--tag); border-radius: 50%; box-shadow: 0 0 0 1.5px #14262B, inset 0 0 0 1.5px #14262B; }
+.board-effects .spark { width: 2.75%; height: 2.75%; margin: 4.875%; background: var(--tag);
+  clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%); }
 
 /* Over the pieces, under the one being dragged. */
 .board-marks { position: absolute; inset: 0; z-index: 9; pointer-events: none; }
@@ -65,6 +86,8 @@ square.move-dest.oc { background-image: radial-gradient(circle closest-side, tra
   left: min(var(--x) * 12.5%, 100% - var(--reach)); top: max(var(--y) * 12.5%, var(--reach)); transform: translate(-50%, -50%);
   display: flex; border-radius: 50%; background: #FBF8F0; box-shadow: 0 0 0 1.5px #FBF8F0; }
 .board-tag > * { --size: inherit !important; }
+.board-tag.pop { transform-origin: 0 0; animation: pop .26s ease-out var(--landing) backwards; }
+@keyframes pop { from { scale: 0; } 60% { scale: 1.3; } }
 
 .promotion { position: absolute; inset: 0; z-index: 12; background: rgb(20 38 43 / .45); }
 .promotion button { position: absolute; box-sizing: border-box; width: 12.5%; height: 12.5%; padding: 0; border: 2px solid #14262B; border-radius: 0; background-color: #FBF8F0; cursor: pointer; }

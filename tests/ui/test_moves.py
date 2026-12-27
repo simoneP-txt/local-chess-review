@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from tests.ui.boards import center, click_last_move, drag, pieces, settle, squares, tap, turned
+from tests.ui.boards import center, click_last_move, drag, effects, king, pieces, settle, squares, tap, turned, watch_effects
 from tests.ui.conftest import (DESKTOP, HOLD, PHONE, SIDEWAYS, choose_lang, close_menu, open_engine)
 from tests.ui.test_list_page import asked
 from tests.ui.test_review_page import (GAME, SETTINGS, SETTINGS_SENT, analysis, box, explored, fail, held, open_review, pgn,
@@ -19,6 +19,8 @@ desktop = pytest.mark.parametrize("page", [DESKTOP], indirect=True, ids=["1440x9
 
 FEN_GAME = pgn("1. e4 Kd7 2. e5", "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1")
 BLACK_FEN_GAME = pgn("1... e5 2. Kd2 Kd7", "4k3/4p3/8/8/8/8/8/4K3 b - - 0 1")
+CAPTURES = pgn("1. e4 d5 2. exd5 Qxd5 3. Nc3")
+MATE = pgn("1. f3 e5 2. g4 Qh4#")
 UNDERPROMOTION_GAME = pgn("1. h4 g5 2. hxg5 Nf6 3. g6 Rg8 4. gxh7 a6 5. hxg8=N")
 
 DRAWN = pgn("1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. c3 Nf6 5. d3 a6 6. O-O Ba7 7. Re1 O-O 8. Bb3 d6 9. h3 h6 10. Nbd2 Re8 "
@@ -434,6 +436,131 @@ def test_the_page_stays_on_the_board_from_move_to_move(page, base_url, fake):
             return row.top >= list.top - 1 && row.bottom <= list.bottom + 1; }""")
         assert page.locator(".move-row[aria-current]").count() == 1
         assert page.evaluate("[scrollY, document.querySelector('#moves').scrollTop]") == [0, 0]
+
+
+def slides(page, act):
+    """Whether a piece slides on the board after `act`."""
+    settle(page)
+    page.evaluate("""() => {
+        window.slid = false;
+        new MutationObserver(() => { window.slid ||= !!document.querySelector("#board piece.anim"); })
+            .observe(document.querySelector("#board"), { subtree: true, childList: true, attributes: true });
+    }""")
+    act()
+    settle(page)
+    return page.evaluate("slid")
+
+
+def test_a_piece_slides_for_one_move_and_not_for_a_jump(page, base_url, fake):
+    start_review(page, base_url, fake)
+    assert slides(page, lambda: page.click("#btn-next"))
+    assert on(page, "e2", "e4") == [None, "white pawn"]
+    assert slides(page, lambda: page.keyboard.press("ArrowRight"))
+    assert slides(page, lambda: page.click("#btn-prev"))
+    assert on(page, "e7", "e5") == ["black pawn", None]
+    assert not slides(page, lambda: page.click("#btn-end"))
+    assert not slides(page, lambda: page.click("#btn-start"))
+    page.emulate_media(reduced_motion="reduce")
+    assert not slides(page, lambda: page.click("#btn-next"))
+    assert on(page, "e2", "e4") == [None, "white pawn"]
+
+
+def test_a_tried_move_slides_unless_it_is_dragged(page, base_url, fake):
+    fake.answers["explore"] = explored()
+    start_review(page, base_url, fake)
+    assert slides(page, lambda: play(page, "d2", "d4"))
+    assert on(page, "d2", "d4") == [None, "white pawn"]
+    assert slides(page, lambda: page.click("#btn-prev"))
+    assert on(page, "d2", "d4") == ["white pawn", None]
+    assert not slides(page, lambda: play(page, "d2", "d4", "drag"))
+    assert on(page, "d2", "d4") == [None, "white pawn"]
+
+
+def test_a_move_far_from_what_was_tried_is_a_jump(page, base_url, fake):
+    """The same number of moves, or one more, but not the same moves."""
+    fake.answers["explore"] = explored()
+    start_review(page, base_url, fake, CAPTURES, ply=1)
+    watch_effects(page, BOARD)
+    play(page, "a7", "a6")  # instead of 1... d5
+    assert not slides(page, lambda: page.evaluate("pickPly(3)"))
+    assert on(page, "a7", "d5") == ["black pawn", "white pawn"]
+    assert effects(page) == {}
+
+
+def test_opening_the_screen_again_moves_nothing(page, base_url, fake):
+    start_review(page, base_url, fake, ply=1)
+    page.click("#btn-tab-summary") if page.is_visible("#btn-tab-summary") else page.evaluate("backToSummary()")
+    assert not slides(page, lambda: page.evaluate("openMoves(2)"))
+    page.evaluate("backToSummary()")
+    page.evaluate("openMoves(2)")  # where it was
+    assert slides(page, lambda: page.evaluate("stepOn()"))
+
+
+def test_a_piece_breaks_when_the_move_that_takes_it_is_played(page, base_url, fake):
+    start_review(page, base_url, fake, CAPTURES, ply=1)
+    watch_effects(page, BOARD)
+    seen = []
+    for act in (*["ArrowRight"] * 4, *["ArrowLeft"] * 4):  # d5 exd5 Qxd5 Nc3, and back
+        page.keyboard.press(act)
+        settle(page)
+        seen.append(effects(page))
+    assert seen == [{}, {"shard pawn black": 10}, {"shard pawn white": 10}, {}, {}, {}, {}, {}]
+    page.evaluate("goToPly(4)")
+    assert effects(page) == {}
+
+
+@pytest.mark.parametrize("cls", ["great", "brilliant"])
+def test_a_special_move_of_the_game_has_its_effect(page, base_url, fake, cls):
+    result = copy.deepcopy(analysis(CAPTURES))
+    for move in result["moves"][2:]:
+        move["classification"] = cls
+    start_review(page, base_url, fake, CAPTURES, ply=2, result=result)
+    watch_effects(page, BOARD)
+    page.click("#btn-next")
+    assert effects(page) == {"ring": 1}
+    page.evaluate("goToPly(4)")
+    effects(page)
+    page.click("#btn-next")
+    assert effects(page) == {"spark": 8}
+    toggle = "document.dispatchEvent(new Event('langchange'))"
+    page.evaluate(toggle)  # drawn again
+    page.click("#btn-prev")
+    page.evaluate("goToPly(0)")
+    page.evaluate("goToPly(5)")
+    assert effects(page) == {} and tagged(page) == ("c3", cls)
+
+
+def test_the_effect_of_a_tried_move_waits_for_its_class(page, base_url, fake):
+    fake.answers["explore"] = HOLD
+    start_review(page, base_url, fake, CAPTURES, ply=2)
+    watch_effects(page, BOARD)
+    page.evaluate("goToPly(0)")
+    play(page, "d2", "d4")
+    assert effects(page) == {}
+    resolve(page, "explore", explored("great"))
+    assert tagged(page) == ("d4", "great") and effects(page) == {"spark": 8}
+    page.evaluate("goToPly(3)")
+    effects(page)
+    play(page, "d8", "d5")  # the move of the game
+    assert effects(page) == {"shard pawn white": 10}
+    play(page, "c2", "c4")
+    play(page, "d5", "c4", "drag")
+    assert effects(page) == {"shard pawn white": 10}
+    resolve(page, "explore", explored("brilliant"), index=2)
+    assert tagged(page) == ("c4", "brilliant") and effects(page) == {"ring": 1}
+
+
+def test_the_king_falls_at_the_mate(page, base_url, fake):
+    start_review(page, base_url, fake, MATE, ply=0)
+    page.click("#btn-end")
+    settle(page)
+    assert king(page, "white", BOARD) == "lying" and squares(page, "mated", BOARD) == {"e1"}
+    page.click("#btn-prev")
+    settle(page)
+    assert king(page, "white", BOARD) == "up" and squares(page, "mated", BOARD) == set()
+    page.click("#btn-next")
+    assert king(page, "white", BOARD) == "falling"
+    assert king(page, "black", BOARD) == "up"
 
 
 def test_reduced_motion_moves_the_list_at_once(page, base_url, fake):

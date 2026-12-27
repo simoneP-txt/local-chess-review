@@ -22,7 +22,7 @@
   --dot-b: #14262B; --ev-b: #14262B;
   --ok: #5FA83B;
   /* the same in the two themes: the board and the classes of the moves */
-  --square-light: #DCE8E6; --square-dark: #4A8590; --square-to: #E8A33D; --square-from: #F1C06E; --arrow: #5FA83B;
+  --square-light: #DCE8E6; --square-dark: #4A8590; --square-to: #E8A33D; --square-from: #F1C06E; --square-mate: #DB4C3F; --arrow: #5FA83B;
   --tag-brilliant: #26C6DA; --tag-great: #5B95E6; --tag-best: #6CA165; --tag-excellent: #A5D69A;
   --tag-good: #C6C8BC; --tag-book: #B7A18A; --tag-forced: #D8E4EB; --tag-inaccuracy: #F4D23C;
   --tag-mistake: #E56519; --tag-miss: #D66A9A; --tag-blunder: #BF271C;

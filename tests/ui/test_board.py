@@ -1,6 +1,7 @@
 """The board one plays on (js/board.js): moves by mouse and touch, marks at the right place, promotion."""
 import math
 import re
+from collections import Counter
 
 import pytest
 
@@ -16,6 +17,8 @@ WHITE_PROMOTES = "1n4k1/P4ppp/8/8/8/8/5PPP/6K1 w - - 0 1"
 BLACK_PROMOTES = "6k1/5ppp/8/8/8/8/p4PPP/6K1 b - - 0 1"
 EN_PASSANT = "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2"
 CASTLING = "4k3/8/8/8/8/8/8/4K2R w K - 0 1"
+TAKES = "4k3/8/8/3p4/4P3/8/8/4K3 w - - 0 1"
+MATES = "6k1/5ppp/8/8/8/8/8/R3K3 w - - 0 1"  # with a1-a8
 SIDES = (240, 392, 640)
 LETTERS = {"king": "k", "queen": "q", "rook": "r", "bishop": "b", "knight": "n", "pawn": "p"}
 NAMES = {"queen": "Donna", "knight": "Cavallo", "rook": "Torre", "bishop": "Alfiere"}
@@ -330,6 +333,136 @@ def test_a_still_position_does_not_go_on_with_the_slide_before_it(board):
       return slid;
     }""")
     assert not slid
+
+
+# --- what flies when a piece is taken or a move is great, and the king that falls ---
+
+def move(board, uci, tag=None, **options):
+    """Plays a move on the position shown, and tells what flies: {(class, square): how many}."""
+    flying = board.page.evaluate("""([uci, tag, options]) => {
+      const chess = new Chess(window.position), [from, to] = [uci.slice(0, 2), uci.slice(2, 4)];
+      chess.move({ from, to, promotion: uci[4] });
+      window.position = chess.fen();
+      board.show(chess, { last: [from, to], animate: true, played: true, ...options });
+      board.mark({ tag: tag && { square: to, ...tag } });
+      return [...document.querySelectorAll(".board-effects i")].map((el) => {
+        const [x, y] = [el.style.left, el.style.top].map((at) => parseFloat(at) / 12.5);
+        return [el.className, "abcdefgh"[x] + (8 - y)];
+      });
+    }""", [uci, tag, options])
+    return dict(Counter(map(tuple, flying)))
+
+
+def open_at(board, fen, **options):
+    board.open(fen, canMove=False, **options)
+    board.page.evaluate("fen => { window.position = fen; }", fen)
+
+
+def nothing_flies(board):
+    expect(board.page.locator(".board-effects i")).to_have_count(0)
+
+
+@pytest.mark.parametrize("fen, uci, taken", [
+    (TAKES, "e4d5", ("shard pawn black", "d5")),
+    (EN_PASSANT, "e5d6", ("shard pawn black", "d5")),
+    ("1n4k1/P7/8/8/8/8/8/6K1 w - - 0 1", "a7b8q", ("shard knight black", "b8")),
+    (TAKES, "e4e5", None), (CASTLING, "e1g1", None),
+], ids=["pawn", "en passant", "promotion", "quiet", "castling"])
+def test_a_taken_piece_breaks(board, fen, uci, taken):
+    open_at(board, fen)
+    assert move(board, uci) == ({taken: 10} if taken else {})
+    nothing_flies(board)
+    assert board.pieces() == placement(board.page.evaluate("position"))
+
+
+@pytest.mark.parametrize("motion, options", [("reduce", {}), ("no-preference", {"played": False})], ids=["reduced", "not played"])
+def test_nothing_flies_unless_a_move_is_played_and_motion_allowed(board, motion, options):
+    board.page.emulate_media(reduced_motion=motion)
+    open_at(board, TAKES)
+    if motion == "reduce":
+        assert move(board, "e4d5", {"cls": "great", "effect": "hit"}) == {}
+        expect(board.page.locator(".board-tag.pop")).to_have_count(0)
+    else:
+        assert move(board, "e4d5", **options) == {}
+
+
+def hopping(board):
+    """The squares of the pieces that jump."""
+    board.page.evaluate("() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))")
+    return board.page.evaluate("[...document.querySelectorAll('#board piece:not(.fading)')].filter((el) => el.getAnimations().length).map((el) => el.cgKey)")
+
+
+@pytest.mark.parametrize("uci, effect, flying", [("e4d5", "hit", {"ring": 1}), ("e4e5", "sparks", {"spark": 8})])
+def test_a_special_move_has_its_own_effect(board, uci, effect, flying):
+    open_at(board, TAKES)
+    square = uci[2:]
+    assert move(board, uci, {"cls": "brilliant", "effect": effect}) == {(name, square): n for name, n in flying.items()}
+    assert hopping(board) == [square]
+    colour = board.page.evaluate("""() => { const style = getComputedStyle(document.querySelector(".board-effects i"));
+        return style.borderTopWidth === "0px" ? style.backgroundColor : style.borderTopColor; }""")
+    assert colour == "rgb(38, 198, 218)"  # of the tag
+    expect(board.page.locator(".board-tag.pop")).to_have_count(1)
+    nothing_flies(board)
+    assert hopping(board) == [] and board.pieces() == placement(board.page.evaluate("position"))
+    board.call(f"board.mark({{ tag: {{ square: '{square}', cls: 'brilliant' }} }})")  # drawn again, as when the arrow goes
+    expect(board.page.locator(".board-tag")).to_have_count(1)
+    expect(board.page.locator(".board-tag.pop, .board-effects i")).to_have_count(0)
+
+
+def test_a_class_that_comes_later_adds_its_effect(board):
+    open_at(board, TAKES)
+    assert move(board, "e4d5", {"cls": "pending"}) == {("shard pawn black", "d5"): 10}
+    nothing_flies(board)
+    board.call("board.mark({ tag: { square: 'd5', cls: 'great', effect: 'hit' } })")
+    assert board.page.locator(".board-effects i").evaluate_all("list => list.map((el) => el.className)") == ["ring"]
+
+
+def test_the_next_position_ends_the_effects_of_the_one_before(board):
+    open_at(board, "4k3/8/8/3p4/4P3/8/8/4K3 w - - 0 1")
+    move(board, "e4d5", {"cls": "great", "effect": "hit"})
+    assert hopping(board) == ["d5"]
+    assert move(board, "e8e7") == {}
+    assert hopping(board) == []
+    move(board, "e1e2", {"cls": "great", "effect": "sparks"})
+    board.call("board.setOrientation('black')")
+    nothing_flies(board)
+    assert hopping(board) == []
+
+
+@pytest.mark.parametrize("motion", ["no-preference", "reduce"])
+def test_the_mated_king_falls_and_stays_down(board, motion):
+    board.page.emulate_media(reduced_motion=motion)
+    open_at(board, MATES)
+    assert boards.king(board.page, "black", "#board") == "up" and board.squares("mated") == set()
+    before = board.page.evaluate("position")
+    move(board, "a1a8")
+    assert boards.king(board.page, "black", "#board") == ("falling" if motion == "no-preference" else "lying")
+    board.page.wait_for_function("() => !document.querySelector('#board piece.king.black').getAnimations().length")
+    after = board.page.evaluate("position")
+    for color in ("black", "white"):
+        board.call(f"board.setOrientation('{color}')")
+        board.settle()
+        assert [boards.king(board.page, side, "#board") for side in ("black", "white")] == ["lying", "up"]
+        assert board.squares("mated") == {"g8"} and board.pieces() == placement(after)
+    board.show(before)
+    board.settle()
+    assert boards.king(board.page, "black", "#board") == "up" and board.squares("mated") == set()
+    board.show(after)  # there with a jump
+    board.settle()
+    assert boards.king(board.page, "black", "#board") == "lying" and board.squares("mated") == {"g8"}
+
+
+def test_a_class_that_comes_later_leaves_the_falling_king_alone(board):
+    open_at(board, MATES)
+    move(board, "a1a8", {"cls": "pending"})
+    delays = board.page.evaluate("""async () => {
+      const delay = () => document.querySelector("piece.king.black").getAnimations()[0].effect.getTiming().delay;
+      const before = delay();
+      await new Promise((done) => setTimeout(done, 300));
+      board.mark({ tag: { square: "a8", cls: "great", effect: "sparks" } });
+      return [before, delay()];
+    }""")
+    assert delays[0] == delays[1] > 0
 
 
 @pytest.mark.parametrize("page", [(*PHONE, True)], indirect=True)

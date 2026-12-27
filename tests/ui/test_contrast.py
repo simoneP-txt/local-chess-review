@@ -22,6 +22,7 @@ TEXT = [(ink, ground) for ink in ("text", "text2", "title", "link") for ground i
     *[("on-amber", ground) for ground in AMBER],
     ("petrol:title", "petrol"), ("amber:title", "amber"), ("dis-text", "dis"),
     ("coord-light", "square-light"), ("coord-dark", "square-dark"), ("coord-light", "square-from"), ("coord-light", "square-to"),
+    ("coord-dark", "square-mate"),
     *[(points, ground) for points in ("up", "down") for ground in ("bg", "card")],
 ]
 EDGES = [
@@ -34,6 +35,8 @@ EDGES = [
     *[(dot, ground) for dot in ("ok", "amber", "tag-blunder") for ground in ("petrol", "card")],
     # the chart, on Black's side: the stems of the symbols, the half line and the line of the current move
     ("ctrl", "ev-b"), ("amber", "ev-b"),
+    # the mated king, that has the edge of the pieces: Black's is filled with nearly the same ink
+    ("coord-light", "square-mate"),
 ]
 
 # The pairs that fall short and are accepted, each for its reason, with their ratio: any other one fails the test.

@@ -309,6 +309,11 @@ that share their globals; each screen has a script of its own.
   module, and adds the arrow, the tag of the class, the hint of a puzzle and the choice of the promotion. chess.js
   knows the rules. The free board composes through Chessground itself (`ground`) and lays a button on each square for
   the keyboard and the screen reader.
+- **Animations.** A piece slides for one move, on or back; after a jump the position is there at once. `played` in
+  `show()` says that the last move has just been made: the piece it took breaks, and at a mate the king falls. The king
+  lies whenever a mate is on the board. `mark()` takes the `effect` of a great or brilliant move: a ring if it took a
+  piece, else a jump with sparks. A tried move gets its effect together with its class. The next position ends them
+  all, and with the system's reduced motion nothing moves.
 - **Themes.** The colours are variables of `app.css`, a set for light and one for dark; the board and the classes are
   the same in both. `theme.js` writes `data-theme` on `<html>` before the first paint; the choice is System, the
   default, Light or Dark.

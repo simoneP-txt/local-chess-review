@@ -1,4 +1,5 @@
 """What a test does and sees on a board of js/board.js: squares have no element of their own, only a place."""
+from collections import Counter
 
 BOARD = "#puzzle-board"
 
@@ -17,8 +18,36 @@ def center(page, square, board=BOARD):
 
 
 def settle(page):
-    """Two frames: Chessground draws in the next one."""
-    page.evaluate("() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))")
+    """Two frames, as Chessground draws in the next one, and the end of the slide of a piece."""
+    page.evaluate("""async () => {
+      const frame = () => new Promise(requestAnimationFrame);
+      await frame();
+      do await frame(); while (document.querySelector("piece.anim"));
+    }""")
+
+
+def watch_effects(page, board=BOARD):
+    """From here on `effects` tells what flies over the board."""
+    page.evaluate("""board => {
+      window.flown = [];
+      new MutationObserver((list) => {
+        for (const { addedNodes } of list) for (const el of addedNodes) if (el.matches?.(".board-effects i")) flown.push(el.className);
+      }).observe(document.querySelector(board), { childList: true, subtree: true });
+    }""", board)
+
+
+def effects(page):
+    """{class: how many} since the last call."""
+    return dict(Counter(page.evaluate("flown.splice(0)")))
+
+
+def king(page, color, board=BOARD):
+    """How a king is: "up", or "lying" where it stood, "falling" while it gets there."""
+    return page.evaluate("""([board, color]) => {
+      const el = document.querySelector(`${board} piece.king.${color}`);
+      if (el.getAnimations().some((animation) => animation.animationName === "king-falls")) return "falling";
+      return getComputedStyle(el).rotate === "none" ? "up" : "lying";
+    }""", [board, color])
 
 
 def tap(page, square, board=BOARD):
@@ -38,7 +67,8 @@ def drawn(page, tag, board=BOARD):
       const box = document.querySelector(`${board} cg-board`).getBoundingClientRect(), side = box.width / 8;
       return [...document.querySelectorAll(`${board} cg-board ${tag}`)].map((el) => {
         const r = el.getBoundingClientRect(), x = (r.x - box.x) / side, y = (r.y - box.y) / side;
-        if (Math.abs(x - Math.round(x)) > .02 || Math.abs(y - Math.round(y)) > .02) return [el.className, `${x} ${y}`];
+        const off = getComputedStyle(el).rotate === "none" ? .02 : .15;  // a mated king lies a little lower
+        if (Math.abs(x - Math.round(x)) > .02 || Math.abs(y - Math.round(y)) > off) return [el.className, `${x} ${y}`];
         const col = turned ? 7 - Math.round(x) : Math.round(x), row = turned ? 7 - Math.round(y) : Math.round(y);
         return [el.className, "abcdefgh"[col] + (8 - row)];
       });
