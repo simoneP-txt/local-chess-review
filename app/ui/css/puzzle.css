@@ -2,7 +2,15 @@
    The box needs a width and a height of its own (at least 18rem by 20rem); the board takes what the rest leaves. */
 :root { --up: #24683C; --down: #B02A20; }
 [data-theme=dark] { --up: #8FCF9B; --down: #FFA294; }
-.puzzle { container: puzzle / size; }
+.puzzle { container: puzzle / size; overflow: clip; }  /* the points fly a little out of it */
+
+/* ---------- the points that fly to the Elo: js/puzzle.js moves them from its middle ---------- */
+.puzzle-card { position: relative; }
+.puzzle-elo b { display: inline-block; }
+.points, .points-spark { position: absolute; z-index: 1; pointer-events: none; }
+.points { translate: -50% -50%; padding: .1em .45em; border-radius: 99rem; background: var(--up); color: var(--card); box-shadow: 0 0 0 2px var(--card);
+  font: 600 1.25rem/1.3 "IBM Plex Mono", monospace; white-space: nowrap; }
+.points-spark { width: .4375rem; height: .4375rem; margin: -.21875rem; border-radius: 50%; background: var(--up); }
 
 /* ---------- taller than wide, or nearly: the texts, the board, the buttons ---------- */
 .puzzle-card { --edge: .75rem; --gap: .5rem; --head: 4.125rem; --press: 3rem;

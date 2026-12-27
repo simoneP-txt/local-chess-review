@@ -218,17 +218,8 @@ dialog .editor-reset { margin-top: .875rem; }
 
 /* ---------- exploring: the screen of the moves, with the saved positions where a game has its list ---------- */
 #moves #editor-saved, .free .moves-nav .ends { display: none; }
-.free .moves-nav { display: flex; }
-.free .moves-nav .button { flex: 1 1 0; }
-.free .moves-nav .amber { flex-grow: 3; }
 .free .moves-nav #btn-start { display: inline-flex; }
-@media (aspect-ratio > 1) {
-  .free .moves-nav { flex-wrap: wrap; }
-  .free .moves-nav .amber { order: -1; flex: 1 0 100%; }
-}
 @media (aspect-ratio > 1) and (min-width: 700px) and (min-height: 520px) {
-  .free .moves-nav { flex-wrap: nowrap; }
-  .free .moves-nav .amber { order: 0; flex: 3 1 0; }
   #moves #editor-saved { display: block; flex: 1 1 0; min-height: 0; padding: .875rem; overflow-y: auto; scrollbar-width: thin; }
   #moves .small-board { width: 3.5rem; height: 3.5rem; }
 }

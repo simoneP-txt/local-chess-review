@@ -340,6 +340,114 @@ def test_trying_again_from_before_the_mistake(page, base_url, fake):
     assert tagged(page) == ("e4", "mistake")
 
 
+# ---------- the moves that go on by themselves ----------
+
+PLAY = "#btn-play"
+
+
+def plays(page, running=True):
+    expect(page.locator(PLAY)).to_have_accessible_name("Pausa" if running else "Avvio")
+
+
+def start_playing(page, base_url, fake, ply, **fields):
+    open_drawn(page, base_url, fake, ply=ply, **fields)
+    page.clock.pause_at(page.evaluate("Date.now()") / 1000 + 60)
+    plays(page, False)
+    page.click(PLAY)
+
+
+@both_sizes
+def test_the_moves_go_on_by_themselves_up_to_a_mistake(page, base_url, fake):
+    start_playing(page, base_url, fake, MISTAKE - 4)
+    assert ply(page) == MISTAKE - 3  # the first one at once
+    plays(page)
+    page.clock.run_for(900)
+    assert ply(page) == MISTAKE - 3
+    page.clock.run_for(200)
+    assert ply(page) == MISTAKE - 2
+    page.clock.run_for(2000)
+    assert ply(page) == MISTAKE
+    plays(page, False)
+    expect(page.locator(PLAY)).to_be_focused()
+    page.clock.run_for(5000)
+    assert (ply(page), last_review(page)["ply"]) == (MISTAKE, MISTAKE)
+
+    page.keyboard.press("Enter")  # on from there, to the end of the game
+    assert ply(page) == MISTAKE + 1
+    page.clock.run_for(20_000)
+    assert ply(page) == 38
+    plays(page, False)
+    expect(page.locator(PLAY)).to_have_attribute("aria-disabled", "true")
+    press(page, PLAY)
+    page.clock.run_for(5000)
+    assert ply(page) == 38
+
+
+def test_a_pause_pressed_as_the_moves_stop_does_not_start_them_again(page, base_url, fake):
+    start_playing(page, base_url, fake, MISTAKE - 2)
+    page.clock.run_for(1100)
+    assert ply(page) == MISTAKE
+    page.click(PLAY)
+    page.clock.run_for(3000)
+    assert ply(page) == MISTAKE
+    page.click(PLAY)
+    assert ply(page) == MISTAKE + 1
+
+
+def test_the_moves_stop_from_an_inaccuracy_down_and_from_a_great_move_up(page, base_url, fake):
+    open_drawn(page, base_url, fake, ply=0)
+    page.clock.pause_at(page.evaluate("Date.now()") / 1000 + 60)
+    stops = []
+    for cls in ("brilliant", "great", "best", "excellent", "good", "book", "forced", "inaccuracy", "mistake", "miss", "blunder"):
+        page.evaluate("cls => { goToPly(0); analysis.moves[1].classification = cls; }", cls)
+        page.click(PLAY)
+        page.clock.run_for(3100)
+        if ply(page) == 2:
+            stops.append(cls)
+    assert stops == ["brilliant", "great", "inaccuracy", "mistake", "miss", "blunder"]
+
+
+@pytest.mark.parametrize("act, there", [
+    (lambda page: page.click(PLAY), 18), (lambda page: page.click("#btn-next"), 19), (lambda page: page.click("#btn-prev"), 17),
+    (lambda page: page.keyboard.press("ArrowRight"), 19), (lambda page: page.click("#btn-end"), 38),
+    (lambda page: page.click("#strip [data-ply='17']"), 17), (lambda page: page.click("#btn-all"), 18),
+    (lambda page: page.click("#btn-bar-flip"), 18), (lambda page: page.evaluate("fakeBackButton()"), 18),
+], ids=["pause", "next", "back", "arrow", "end", "chip", "list", "flip", "leave"])
+def test_whatever_else_one_does_is_a_pause(page, base_url, fake, act, there):
+    start_playing(page, base_url, fake, 16)
+    page.clock.run_for(1100)
+    assert ply(page) == 18
+    act(page)
+    page.clock.run_for(5000)
+    assert ply(page) == there
+    assert page.evaluate("playing") is False
+
+
+def test_a_piece_in_the_hand_pauses_the_moves(page, base_url, fake):
+    fake.answers["explore"] = explored("best")
+    start_playing(page, base_url, fake, 16)
+    page.mouse.move(*center(page, "h2", BOARD))
+    page.mouse.down()
+    page.clock.run_for(5000)
+    assert ply(page) == 17
+    plays(page, False)
+    page.mouse.up()
+    page.evaluate("playOnBoard('a7b8')")
+    page.wait_for_function("() => now.tried[0]?.answer")
+    page.click(PLAY)  # what was tried is gone, the game goes on
+    assert (ply(page), page.evaluate("now.tried.length")) == (18, 0)
+    plays(page)
+
+
+def test_the_moves_go_on_after_the_screen_is_opened_again_only_if_asked(page, base_url, fake):
+    start_playing(page, base_url, fake, 16)
+    page.evaluate("fakeBackButton()")
+    page.click("#btn-start-review")
+    page.clock.run_for(5000)
+    assert ply(page) == 0
+    plays(page, False)
+
+
 # ---------- keys and buttons ----------
 
 def test_many_quick_taps_on_the_amber_button(page, base_url, fake):
@@ -765,7 +873,7 @@ def test_a_game_without_moves(page, base_url, fake):
     fake.answers["explore"] = explored()
     start_review(page, base_url, fake, pgn(""))
     assert seen(page, "#coach-title") == "Posizione iniziale"
-    for button in ("#btn-start", "#btn-prev", "#btn-next", "#btn-end"):
+    for button in ("#btn-start", "#btn-prev", "#btn-play", "#btn-next", "#btn-end"):
         press(page, button)
     page.keyboard.press("ArrowRight")
     assert ply(page) == 0
@@ -882,10 +990,10 @@ def test_a_resized_board_still_takes_the_moves(page, base_url, fake):
 def test_a_tried_move_leaves_the_board_where_it_is(page, base_url, fake):
     fake.answers["explore"] = explored()
     start_review(page, base_url, fake)
-    before = [box(page, fixed) for fixed in (BOARD, "#btn-next", "#btn-prev")]
+    before = [box(page, fixed) for fixed in (BOARD, "#btn-next", "#btn-play", "#btn-prev")]
     play(page, "d2", "d4")
     assert tagged(page) == ("d4", "good")
-    assert [box(page, fixed) for fixed in (BOARD, "#btn-next", "#btn-prev")] == before
+    assert [box(page, fixed) for fixed in (BOARD, "#btn-next", "#btn-play", "#btn-prev")] == before
     expect(page.locator("#btn-next")).to_have_text("Torna alla partita")
 
 

@@ -285,8 +285,8 @@ app/
   that were right, and at most 40 points a puzzle. It answers the new Elo, the `change` and how much of it is the
   bonus for `speed`. The page calls it once per puzzle, at the first of: solved, a wrong move, a hint. The clock of the
   card shows the time that counts. The same card is on the waiting screen and, alone, behind "Puzzles" in the menu.
-- While the engines search, nothing on the waiting screen moves but the board of the puzzle and its clock, which writes
-  once a second: on a phone the drawing takes cores from them.
+- While the engines search, nothing on the waiting screen moves but the puzzle: its board, its clock, which writes once a
+  second, and the points of a solved one. On a phone the drawing takes cores from them.
 - The engines start with the first search and stay on until the app closes. On Windows they are `stockfish.exe`
   processes, on Android they are linked in. By default they are 80% of the cores on a PC and half on a phone.
 - `new_version()` gives a version newer than this one, or `null`. It answers at once with what the app already knows and
@@ -313,7 +313,10 @@ that share their globals; each screen has a script of its own.
   `show()` says that the last move has just been made: the piece it took breaks, and at a mate the king falls. The king
   lies whenever a mate is on the board. `mark()` takes the `effect` of a great or brilliant move: a ring if it took a
   piece, else a jump with sparks. A tried move gets its effect together with its class. The next position ends them
-  all, and with the system's reduced motion nothing moves.
+  all, and with the system's reduced motion nothing moves. The points won with a puzzle fly to the Elo and join it, first
+  those of the solution and then the bonus (`joinPoints()` in `puzzle.js`), unless the next puzzle ends the flight.
+- **Moves that play.** The play button of the review goes on by itself, a move a second (`goToPly(ply, true)`), and stops at
+  the classes of `STOPS`: from inaccuracy down and from great up, of both players. Whatever else one presses is a pause.
 - **Themes.** The colours are variables of `app.css`, a set for light and one for dark; the board and the classes are
   the same in both. `theme.js` writes `data-theme` on `<html>` before the first paint; the choice is System, the
   default, Light or Dark.

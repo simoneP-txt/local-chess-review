@@ -18,6 +18,7 @@ let puzzleTimer = null;          // the pending setup, reply or solution move
 let puzzleView = "";             // "level", "turn", "right", "wrong", "solved", "finished", "solution", "missing"
 let puzzleHint = null;           // the square of the piece to move
 let puzzleElo = null;            // {elo}, and once the puzzle is decided {change, speed, moves, right}
+let puzzleJoining = null;        // {elo}: the number to show while the points fly to it
 let puzzleError = null;
 
 // The themes that say little: shown when a puzzle has no others.
@@ -52,7 +53,7 @@ function showPuzzle() {
   const solver = puzzleData && (puzzleData.fen.split(" ")[1] === "w" ? "black" : "white");
   byId("puzzle-title").innerHTML = t(puzzleView === "turn" ? `puzzle.turn_${solver}` : `puzzle.${puzzleView}`);
   // Before the note, which is measured: the points take room from it.
-  const { elo, change, speed, moves, right } = puzzleElo ?? {};
+  const { elo, change, speed, moves, right } = puzzleJoining ?? puzzleElo ?? {};
   document.querySelector(".puzzle-elo").hidden = !puzzleElo;
   byId("puzzle-elo").textContent = elo ?? "";
   byId("puzzle-change").textContent = change === undefined ? "" : `${change > 0 ? "+" : change < 0 ? "−" : ""}${Math.abs(change)}`;
@@ -125,6 +126,7 @@ async function loadPuzzle() {
       return showPuzzle();
     }
     clearTimeout(puzzleTimer);  // a pending move of the old puzzle would land on the new one
+    stopJoining();
     puzzleData = next;
     puzzleChess = new Chess(next.fen);
     puzzleElo = { elo: next.elo };
@@ -180,8 +182,84 @@ async function decidePuzzle() {
     puzzleError = err;
   }
   byId("btn-puzzle-new").disabled = false;  // the next one is chosen on the new Elo
-  showPuzzle();
+  if (puzzleElo.change > 0 && !matchMedia("(prefers-reduced-motion: reduce)").matches) joinPoints();
+  else showPuzzle();
   if (puzzleView === "solution") keepFocus(byId("btn-puzzle-new"));
+}
+
+/* ---------- the points won, that join the Elo ---------- */
+
+/* Those of the solution come from the last move, then the bonus from the clock. The number is right from the start:
+   puzzleElo has it, and the next puzzle ends the flight. */
+async function joinPoints() {
+  const { elo, change, speed } = puzzleElo, number = byId("puzzle-elo");
+  puzzleJoining = { elo: elo - change };
+  showPuzzle();
+  try {
+    await number.animate(null, 200).finished;  // the last move slides
+    if (change > speed) await hitElo(change - speed, document.querySelector("#puzzle-board square.last-to"), 1);
+    if (speed) await hitElo(speed, byId("puzzle-time"), 1.35);
+  } catch (err) {
+    if (err.name === "AbortError") return;  // stopJoining()
+    throw err;
+  }
+  const before = number.getBoundingClientRect().x;
+  puzzleJoining = null;
+  showPuzzle();
+  number.animate([{ transform: `translateX(${before - number.getBoundingClientRect().x}px)` }, {}], { duration: 180, easing: "ease-out" });
+  for (const id of ["puzzle-change", "puzzle-why"]) byId(id).animate([{ opacity: 0 }, {}], 220);
+}
+
+function stopJoining() {
+  puzzleJoining = null;
+  for (const el of document.querySelectorAll("#puzzle-elo, .points, .points-spark")) {
+    for (const animation of el.getAnimations()) animation.cancel();
+    if (el.id !== "puzzle-elo") el.remove();
+  }
+}
+
+/* `points` appear on `source`, fly to the Elo and push it by `force`. */
+async function hitElo(points, source, force) {
+  const card = document.querySelector(".puzzle-card"), number = byId("puzzle-elo"), home = card.getBoundingClientRect();
+  const middle = (el) => {
+    const { x, y, width, height } = el.getBoundingClientRect();
+    return { x: x + width / 2 - home.x, y: y + height / 2 - home.y, width, height };
+  };
+  const from = middle(source), to = middle(number);
+  const far = Math.hypot(to.x - from.x, to.y - from.y), way = { x: (to.x - from.x) / far, y: (to.y - from.y) / far };
+  const add = (tag, name) => {
+    const el = document.createElement(tag);
+    el.className = name;
+    el.dataset.overlay = "";
+    el.ariaHidden = "true";
+    el.style.cssText = `left:${to.x}px;top:${to.y}px`;
+    card.append(el);
+    return el;
+  };
+  /* Where the points are, so many pixels before the middle of the number. */
+  const short = (by, scale) => ({ transform: `translate(${-way.x * by}px,${-way.y * by}px) scale(${scale})` });
+  const touch = Math.min(far, 1 / Math.max(Math.abs(way.x) / (to.width / 2 + 14), Math.abs(way.y) / (to.height / 2)));
+
+  const flying = add("span", "points");
+  flying.textContent = `+${points}`;
+  flying.style.fontSize = `max(1.25rem, ${to.height * .42}px)`;
+  await flying.animate([
+    { ...short(far, .3), opacity: 0, easing: "ease-out" }, { ...short(far, 1.2), opacity: 1, offset: .14 }, { ...short(far, 1), offset: .32 },
+    { ...short(far, 1), offset: .53 }, { ...short(far + 9, 1.05), offset: .66, easing: "cubic-bezier(.7, 0, 1, .7)" }, short(touch, 1),
+  ], { duration: 620, fill: "forwards" }).finished;
+
+  number.textContent = puzzleJoining.elo += points;
+  flying.animate([{ ...short(touch, 1), opacity: 1 }, { ...short(0, .5), opacity: 0 }], { duration: 110, fill: "forwards" }).onfinish = () => flying.remove();
+  for (let i = 0; i < 10; i++) {
+    const angle = (i + .5) * Math.PI / 5, out = (i % 2 ? 1 : .72) * (to.height * .75 + 14 * force);
+    const x = Math.cos(angle) * (to.width + out) / 2, y = Math.sin(angle) * out, spark = add("i", "points-spark");
+    spark.animate([{ transform: `translate(${x * .55}px,${y * .55}px)`, opacity: 1 }, { opacity: 1, offset: .5 },
+      { transform: `translate(${x}px,${y}px) scale(.3)`, opacity: 0 }], { duration: 380, easing: "cubic-bezier(.15, .7, .4, 1)" }).onfinish = () => spark.remove();
+  }
+  const push = (by, scale) => `translate(${way.x * by}px,${way.y * by}px) scale(${scale})`, strength = to.height * .15 * force;
+  number.animate([{ color: "var(--up)" }, { color: "var(--up)", offset: .5 }, {}], 620);
+  await number.animate([{ transform: "none" }, { transform: push(strength, 1 + .2 * force), offset: .28, easing: "ease-in-out" },
+    { transform: push(-strength * .3, .98), offset: .66 }, { transform: "none" }], { duration: 400, easing: "ease-out" }).finished;
 }
 
 /* A legal move of the player. */

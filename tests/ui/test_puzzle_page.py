@@ -359,8 +359,93 @@ def test_the_next_puzzle_waits_for_the_points(page, base_url, fake):
     play(page, "click", "a1", "a8")
     expect_status(page, SOLVED)
     expect(page.locator("#btn-puzzle-new")).to_be_disabled()
-    resolve(page, "save_puzzle", {"elo": 1213, "change": 13})
+    resolve(page, "save_puzzle", {"elo": 1213, "change": 13, "speed": 0})
     expect(page.locator("#btn-puzzle-new")).to_be_enabled()
+
+
+# ---------- the points that join the Elo ----------
+
+WATCH_POINTS = """() => {
+  window.thrown = [];  // what flies: its text and where it starts
+  window.sums = [];
+  window.wider = 0;  // how far the page would scroll sideways, at worst
+  const card = document.querySelector(".puzzle-card"), elo = byId("puzzle-elo");
+  new MutationObserver((list) => {
+    for (const { addedNodes } of list) for (const el of addedNodes) if (el.matches?.(".points")) {
+      const home = card.getBoundingClientRect(), from = new DOMMatrix(el.getAnimations()[0].effect.getKeyframes()[0].transform);
+      thrown.push([el.textContent, home.x + parseFloat(el.style.left) + from.e, home.y + parseFloat(el.style.top) + from.f]);
+    }
+  }).observe(card, { childList: true });
+  new MutationObserver(() => { if (sums.at(-1) !== elo.textContent) sums.push(elo.textContent); }).observe(elo, { childList: true });
+  (function frame() {
+    wider = Math.max(wider, document.scrollingElement.scrollWidth - innerWidth, document.scrollingElement.scrollHeight - innerHeight);
+    requestAnimationFrame(frame);
+  })();
+}"""
+
+
+def solve(page, base_url, fake, **points):
+    """The puzzle alone, solved with these points."""
+    page.add_init_script("""sessionStorage.review = '{"puzzles": true}';""")
+    fake.answers.update(puzzle=PUZZLE, save_puzzle=points)
+    page.goto(f"{base_url}/review.html")
+    page.wait_for_function("() => puzzleStep === 1")
+    page.evaluate(WATCH_POINTS)
+    play(page, "click", "e7", "e5")
+    page.wait_for_function("() => puzzleStep === 3")
+    play(page, "click", "b8", "c6")
+
+
+@pytest.mark.parametrize("page", [(390, 844), (1440, 900), (480, 456)], indirect=True, ids=["390x844", "1440x900", "480x456"])
+def test_the_points_join_the_elo_one_after_the_other(page, base_url, fake):
+    solve(page, base_url, fake, elo=1220, change=20, speed=8)
+    page.wait_for_function("() => thrown.length === 1")
+    expect_status(page, SOLVED)
+    expect_elo(page, "1200")
+    expect_elo(page, "1220", "+20")
+    expect(page.locator("#puzzle-why")).to_have_text("+12, +8 bonus tempo")
+    assert page.evaluate("sums") == ["1200", "1212", "1220"]
+    clock = page.locator("#puzzle-time").bounding_box()
+    sources = [boards.center(page, "c6"), (clock["x"] + clock["width"] / 2, clock["y"] + clock["height"] / 2)]
+    thrown = page.evaluate("thrown")
+    assert [text for text, *_ in thrown] == ["+12", "+8"]
+    for (_, x, y), source in zip(thrown, sources):
+        assert (x, y) == pytest.approx(source, abs=3)
+    expect(page.locator(".points, .points-spark")).to_have_count(0)
+    assert page.evaluate("wider") == 0
+
+
+def test_without_a_bonus_only_the_solution_joins(page, base_url, fake):
+    solve(page, base_url, fake, elo=1212, change=12, speed=0)
+    expect_elo(page, "1212", "+12")
+    assert [text for text, *_ in page.evaluate("thrown")] == ["+12"]
+    expect(page.locator("#puzzle-why")).to_have_text("il tuo Elo")
+
+
+@pytest.mark.parametrize("points, change, reduced", [
+    ({"elo": 1192, "change": -8, "speed": 0}, "−8", False), ({"elo": 1200, "change": 0, "speed": 0}, "0", False),
+    ({"elo": 1220, "change": 20, "speed": 8}, "+20", True)], ids=["lost", "none", "reduced-motion"])
+def test_the_points_that_do_not_fly(page, base_url, fake, points, change, reduced):
+    if reduced:
+        page.emulate_media(reduced_motion="reduce")
+    solve(page, base_url, fake, **points)
+    expect_elo(page, str(points["elo"]), change)
+    assert page.evaluate("thrown") == [] and len(page.evaluate("sums")) <= 2
+
+
+def test_the_next_puzzle_ends_the_flight_of_the_points(page, base_url, fake):
+    errors = []
+    page.on("pageerror", lambda err: errors.append(err))
+    solve(page, base_url, fake, elo=1220, change=20, speed=8)
+    page.wait_for_function("() => sums.at(-1) === '1212'")
+    fake.answers["puzzle"] = {**PUZZLE, "id": "t2", "elo": 1220}
+    page.click("#btn-puzzle-new")
+    page.wait_for_function("() => puzzleData.id === 't2'")
+    expect(page.locator(".points, .points-spark")).to_have_count(0)
+    page.wait_for_timeout(2500)
+    expect_elo(page, "1220")
+    assert page.evaluate("[sums, thrown.length]") == [["1200", "1212", "1220"], page.evaluate("thrown.length")]
+    assert page.evaluate("thrown.length") <= 2 and errors == []
 
 
 def test_puzzles_open_from_the_list_without_an_analysis(page, base_url, fake):

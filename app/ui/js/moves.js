@@ -12,13 +12,15 @@ let chess = null;                // the position on the board
    tried: the moves tried from here, each {uci, san, move_number, color} plus the `answer` or the `error` of `explore`.
    line: the continuation, moves of the same kind; `step` of them are on the board. */
 const now = { ply: 0, retry: false, tried: [], line: null, step: 0 };
-let lineTimer = null;
+let lineTimer = null;            // the next move of the continuation, or of the game that plays
+let playing = false;             // the game goes on by itself
+let stoppedAt = 0;               // when it last stopped by itself
 
 let exploreTurn = 0;             // the number of the last question: an older answer is dropped
 let exploreDepth = 0;            // the depth asked last
 
 {
-const NAV = [["btn-start", "moves.first", "first", "ends"], ["btn-prev", "moves.prev", "back", ""], ["btn-next", "", "", "amber"],
+const NAV = [["btn-start", "moves.first", "first", "ends"], ["btn-prev", "moves.prev", "back", ""], ["btn-play", "", "", "play"], ["btn-next", "", "", "amber"],
   ["btn-end", "moves.last", "last", "ends"], ["btn-list", "moves.all", "list", "list"], ["btn-flip", "menu.flip", "flip", "flip"]];
 
 byId("moves").innerHTML = `
@@ -107,16 +109,22 @@ function basePly() { return now.retry ? now.ply - 1 : now.ply; }
 /* The position after `ply` moves of the game. */
 function gameFen(ply) { return ply ? analysis.moves[ply - 1].fen_after : analysis.start_fen; }
 
-/* Any way through the game: what was tried or shown is gone. */
-function goToPly(ply) {
+/* Any way through the game: what was tried or shown is gone. With `on` the game plays from there, a move a second,
+   up to one worth a stop. */
+function goToPly(ply, on = false) {
   clearTimeout(lineTimer);
   exploreTurn++;
   Object.assign(now, { ply: Math.max(0, Math.min(ply, analysis.moves.length)), retry: false, tried: [], line: null, step: 0 });
+  playing = on && now.ply < analysis.moves.length && !STOPS.has(analysis.moves[now.ply - 1]?.classification);
+  if (playing) lineTimer = setTimeout(playOn, 1000);
+  else if (on) stoppedAt = performance.now();
   if (review.id !== undefined) {
     writeStored("chessreview.last", JSON.stringify({ id: review.id, account: review.account, ply: now.ply }));
   }
   renderMoves();
 }
+
+function playOn() { goToPly(now.ply + 1, true); }
 
 /* Opens the screen at the position after `ply` moves; from the start if there is no such position. */
 function openMoves(ply) {
@@ -132,6 +140,7 @@ function openMoves(ply) {
 function leaveExplorer() {
   board?.setOrientation(orientation);  // closes the choice of a promotion
   clearTimeout(lineTimer);
+  playing = false;
   exploreTurn++;
   Object.assign(now, { retry: false, tried: [], line: null, step: 0 });
 }
@@ -240,6 +249,7 @@ function put(el, html) {
 }
 
 const SPECIAL = new Set(["great", "brilliant"]);
+const STOPS = new Set([...SPECIAL, ...MISTAKES]);
 let shownPosition = "", shownPath = null, shownClass = null;  // the path: the moves that led there, a space before each
 
 /* The path without its last move. */
@@ -511,18 +521,32 @@ function renderStrip() {
 function renderNav() {
   const { ply } = now, count = analysis.moves.length, away = isAway();
   put(byId("btn-next"), review.board ? t("board.edit") : away ? t("moves.to_game") : `${t("moves.next")}${icon("next", 18)}`);
+  put(byId("btn-play"), icon(playing ? "pause" : "play"));
+  byId("btn-play").setAttribute("aria-label", t(playing ? "moves.pause" : "moves.play"));
   // still in the order of the keys, and the focus stays: the last press of many leads here
-  const off = { "btn-start": !ply && !away, "btn-prev": !ply && !away, "btn-end": ply === count && !away, "btn-next": ply === count && !away && !review.board };
+  const off = { "btn-start": !ply && !away, "btn-prev": !ply && !away, "btn-play": ply === count && !away, "btn-end": ply === count && !away,
+    "btn-next": ply === count && !away && !review.board };
   for (const [id, value] of Object.entries(off)) byId(id).setAttribute("aria-disabled", value);
 }
 
 /* ---------- buttons and keys ---------- */
 byId("btn-start").addEventListener("click", () => goToPly(0));
 byId("btn-prev").addEventListener("click", stepBack);
+byId("btn-play").addEventListener("click", () => {
+  if (playing) goToPly(now.ply);
+  else if (performance.now() - stoppedAt > 300) playOn();  // sooner, it was meant to pause
+});
 byId("btn-next").addEventListener("click", () => (review.board ? goBack() : stepOn()));
 byId("btn-end").addEventListener("click", () => goToPly(analysis.moves.length));
 byId("btn-flip").addEventListener("click", flipBoard);
 byId("btn-tab-summary").addEventListener("click", backToSummary);
+
+/* Whatever else one presses is a pause: a piece too, that the next move would take from the hand. */
+for (const event of ["pointerdown", "click"]) {
+  document.addEventListener(event, ({ target }) => {
+    if (playing && target.closest("button, summary, .board") && !target.closest("#btn-play")) goToPly(now.ply);
+  }, { capture: true });
+}
 
 function flipBoard() {
   orientation = orientation === "white" ? "black" : "white";

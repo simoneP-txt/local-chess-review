@@ -80,8 +80,9 @@
 .strip > .button { padding: 0 .875rem; }
 
 /* ---------- the buttons ---------- */
-.moves-nav { display: grid; gap: .5rem; }
-.moves-nav .button { min-width: 0; min-height: var(--nav); padding: 0 .25rem; white-space: normal; }
+.moves-nav { display: flex; gap: .5rem; }
+.moves-nav .button { flex: 1 1 0; min-width: 0; min-height: var(--nav); padding: 0 .25rem; white-space: normal; }
+.moves-nav .amber { flex-grow: 3; min-width: 6.25rem; }  /* "Torna alla partita" on two lines */
 .moves-nav .button[aria-disabled=true] { background: var(--dis); color: var(--dis-text); border-color: var(--card-line); cursor: default; }
 .moves-nav .list, .moves-head { display: none; }
 
@@ -107,7 +108,7 @@
   #board { grid-area: board; }
   .coach { grid-area: coach; width: max(var(--b) - 1.5rem, min(100vw - 1.5rem, 26.25rem)); padding: .5rem .875rem; }
   .strip { grid-area: strip; width: 100%; }
-  .moves-nav { grid-area: nav; width: 100%; padding: .625rem .875rem; background: var(--card); border-top: 1.5px solid var(--card-line); grid-template-columns: 1fr 1fr 3fr 1fr; }
+  .moves-nav { grid-area: nav; width: 100%; padding: .625rem .875rem; background: var(--card); border-top: 1.5px solid var(--card-line); }
 }
 @media (max-aspect-ratio: 1/1) and (max-width: 389px) { #coach-title { font-size: 1.0625rem; } }
 /* low, or nearly square: no strip, and the list has a button */
@@ -115,7 +116,6 @@
   #moves { --rest: 23rem; }
   .strip, .moves-nav .ends { display: none; }
   .moves-nav .list { display: inline-flex; }
-  .moves-nav { grid-template-columns: 1fr 3fr 1fr; }
 }
 @media (max-aspect-ratio: 1/1) and (max-height: 699px) {
   #moves { --who: 2.125rem; --nav: 3rem; --evh: 1.125rem; --coach: 3rem; --rest: 15rem; }
@@ -151,8 +151,8 @@
   #coach-title { font-size: 1.0625rem; }
   #coach-note { font-size: .875rem; }
   .coach > .button { width: 100%; min-height: 2.5rem; padding: 0; }
-  .moves-nav { grid-template-columns: 1fr 1fr; margin-top: auto; }
-  .moves-nav .amber { grid-area: 1 / 1 / 2 / 3; }
+  .moves-nav { flex-wrap: wrap; margin-top: auto; }
+  .moves-nav .amber { order: -1; flex-basis: 100%; }
   .moves-nav .list { display: inline-flex; }
 }
 @media (aspect-ratio > 1) and (min-width: 700px) and (max-height: 659px), (aspect-ratio > 1) and (min-width: 700px) and (max-width: 939px) {
@@ -178,11 +178,13 @@
   #coach-note { font-size: 1rem; }
   .moves-side > .moves-panel { display: flex; flex: 1 1 0; min-height: 8.75rem; }  /* a row of the list: a long comment scrolls */
   .move-row { grid-template-columns: 2.75rem 4.625rem 1fr; padding: 0 .5rem; }
-  .moves-nav { grid-template-columns: 1fr 1fr 2.4fr 1fr 1fr; margin-top: 0; }
-  .moves-nav .amber { grid-area: auto; }
+  .moves-nav { flex-wrap: nowrap; margin-top: 0; }
+  .moves-nav .amber { order: 0; flex-basis: 0; }
   .moves-nav .flip, .moves-nav .ends { display: inline-flex; }
   .moves-nav .list { display: none; }
 }
+/* the narrowest: six buttons do not fit, and the list leads to the first and the last move */
+@media (aspect-ratio > 1) and (min-width: 700px) and (max-width: 939px) and (min-height: 520px) { .moves-nav .ends { display: none; } }
 /* ---------- D: the commands are in the comment ---------- */
 @media (aspect-ratio > 1) and (min-width: 940px) and (min-height: 660px) {
   .moves-head { display: block; flex: none; padding: .5rem; }
@@ -237,4 +239,4 @@
 }
 
 /* ---------- the free board: no game, so no list, and no players but the two colours ---------- */
-.free :is(.moves-head, .moves-side > .moves-panel, .moves-nav .list) { display: none; }
+.free :is(.moves-head, .moves-side > .moves-panel, .moves-nav :is(.play, .list)) { display: none; }

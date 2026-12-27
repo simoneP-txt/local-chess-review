@@ -96,11 +96,11 @@ header nav [aria-current] { --ring: var(--petrol); }
 #stage button { position: absolute; touch-action: manipulation; }  /* two quick presses are two moves, not a zoom */
 #stage button:focus-visible { outline-offset: -3px; }
 .pc button { top: 85.1%; height: 6.2%; min-height: 2.75rem; border-radius: .5rem; }
-.pc .back { left: 38%; width: 5.9%; }
-.pc .next { left: 44.5%; width: 14.2%; }
+.pc .back { left: 36.6%; width: 5.4%; }
+.pc .next { left: 47.4%; width: 13.7%; }
 .phone button { top: 90%; height: 10%; border-radius: .75rem; }
-.phone .back { left: 16.8%; width: 19.7%; }
-.phone .next { left: 36.6%; width: 43.3%; }
+.phone .back { left: 15.1%; width: 19.7%; }
+.phone .next { left: 47.2%; width: 35.3%; }
 
 /* ---------- the sections ---------- */
 .petrol { background: var(--petrol); color: var(--on-petrol); --title: var(--on-petrol); --ring: var(--on-petrol); }

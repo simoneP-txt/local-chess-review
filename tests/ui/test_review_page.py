@@ -67,7 +67,7 @@ def open_review(page, base_url, fake, game=GAME, depth=15, ply=None, paused=Fals
         "game_details": [{"id": 1, "opening": "Italian Game: Two Knights Defense", "accuracy": None}],
         "game": {**card(**{"white_country": "IT", "black_country": "FR", **fields}), "pgn": game},
         "analyze": analysis(game), "saved_review": {"depth": 15, "analysis": analysis(game)},
-        "puzzle": PUZZLE, "save_puzzle": {"elo": 1213, "change": 13}, "settings": SETTINGS, "recent_accounts": [],
+        "puzzle": PUZZLE, "save_puzzle": {"elo": 1213, "change": 13, "speed": 0}, "settings": SETTINGS, "recent_accounts": [],
     }
     for command, answer in answers.items():
         fake.answers.setdefault(command, answer)

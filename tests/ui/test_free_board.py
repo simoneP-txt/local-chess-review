@@ -639,7 +639,7 @@ def test_explored_moves_get_tags_from_a_free_position(page, base_url, fake):
     expect(arrows(page)).to_have_count(1)  # the best move of the position itself
     expect(page.locator("#eval")).to_have_text("+0,8")  # the position's own evaluation
     expect(page.locator("#btn-next")).to_have_text("Modifica posizione")
-    for hidden in (".moves-head", "#moves-panel", "#btn-list", "#btn-all", ".who-clock", ".who-accuracy"):
+    for hidden in (".moves-head", "#moves-panel", "#btn-play", "#btn-list", "#btn-all", ".who-clock", ".who-accuracy"):
         expect(page.locator(f"#moves {hidden}:visible")).to_have_count(0)
 
     fixed = page.locator(BOARD).bounding_box()
