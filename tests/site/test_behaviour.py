@@ -230,6 +230,25 @@ def test_without_a_good_version_the_page_stays_whole(visit, body):
         "chess-review-windows.exe", "chess-review-android.apk"]
 
 
+# ---------- the download ----------
+
+@pytest.mark.parametrize("engine", ["chromium", "firefox"])  # there is no Safari where the app runs
+@pytest.mark.parametrize("agent, system, alone", [(ANDROID, "android", True), (WINDOWS, "windows", False)])
+def test_a_phone_gets_the_app_without_leaving_the_page(visit, engine, agent, system, alone):
+    asked = []
+
+    def before(page):
+        def give(route):
+            asked.append(route.request.frame != page.main_frame)
+            route.fulfill(body="app", headers={"content-type": "application/octet-stream", "content-disposition": "attachment"})
+        page.route("https://github.com/**/releases/latest/download/*", give)
+    page = visit("", engine, user_agent=agent, before=before)
+    for _ in range(2):  # who loses the file asks for it again
+        with page.expect_download():
+            page.click(f"#get > a.{system}")
+    assert asked == [alone, alone]
+
+
 # ---------- the rest ----------
 
 @pytest.mark.parametrize("agent, system", [(WINDOWS, "windows"), (ANDROID, "android")])

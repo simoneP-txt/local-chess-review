@@ -7,6 +7,16 @@ const versionFile = new URL("../version.json", document.currentScript.src);
 /* ---------- the device: its button and its card come first, for the keyboard too ---------- */
 for (const box of [byId("get"), byId("install")]) box.prepend(...box.querySelectorAll(`:scope > .${root.dataset.device}`));
 
+/* ---------- the download on Android ---------- */
+/* The page asks for the file from a frame. A tap on the link would go to the GitHub app, if there is one: it opens a small
+   window of the browser, where Brave never finishes a download (brave/brave-browser#57530). */
+if (root.dataset.device === "android") {
+  for (const link of all("a[href$='.apk']")) link.addEventListener("click", (e) => {
+    e.preventDefault();
+    document.body.append(Object.assign(document.createElement("iframe"), { hidden: true, src: link.href }));
+  });
+}
+
 /* ---------- the language ---------- */
 for (const link of all("header nav a")) link.addEventListener("click", () => store("lang", link.hreflang));
 
