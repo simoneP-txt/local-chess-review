@@ -520,6 +520,7 @@ site/
   let the action run once a day too, or the numbers stay those of the last run.
 - **Pictures.** `python scripts\site_shots.py` takes them again from the pages of the app, with an invented game
   (`scripts/site_game.pgn`). It needs `engine\stockfish.exe` and Cargo.
+- **Feedback.** The link at the bottom of the pages opens a Tally form, one for each language: `2jLXQb` and `xV2rO9`.
 - **Privacy.** The "Privacy" part says which data go where. Keep it true: it changes with whatever the app or the form of
   the crash reports sends.
 

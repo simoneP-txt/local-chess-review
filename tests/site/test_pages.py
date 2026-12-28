@@ -81,6 +81,13 @@ def test_the_privacy_part_says_what_the_gdpr_asks(visit, path):
         expect(privacy.locator(f'a[href="{link}"]')).to_have_count(1)
 
 
+@pytest.mark.parametrize("path, name, form", [("", "Dammi un feedback", "2jLXQb"), ("en/", "Give feedback", "xV2rO9")], ids=["it", "en"])
+def test_the_footer_asks_for_feedback_and_the_privacy_part_covers_it(visit, path, name, form):
+    page = visit(path)
+    expect(page.get_by_role("contentinfo").get_by_role("link", name=name, exact=True)).to_have_attribute("href", f"https://tally.so/r/{form}")
+    expect(page.locator("#privacy")).to_contain_text(name)
+
+
 def test_both_languages_have_the_same_page(visit):
     outline = "[...document.body.querySelectorAll('*')].map((el) => `${el.localName}#${el.id}.${el.className}`)"
     italian, english = (visit(path, java_script_enabled=False).evaluate(outline) for path in PAGES)
