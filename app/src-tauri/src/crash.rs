@@ -1,6 +1,6 @@
 //! After a crash: a panic leaves a line in a file, a normal end takes it away, and the next
 //! start offers to report it. Tally gets the three fields when its form opens, the developer when the
-//! person sends it.
+//! person sends it. The form for the feedback opens the same way.
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 use std::{fs, panic};
@@ -10,9 +10,9 @@ use tauri::{AppHandle, State, Url};
 use crate::error::AppError;
 use crate::release::open;
 
-// Two forms with the same fields: a form in two languages needs a paid plan.
-const FORM_IT: &str = "https://tally.so/r/peVpLb";
-const FORM_EN: &str = "https://tally.so/r/aOGqOX";
+// Italian and English, with the same fields: a form in two languages needs a paid plan.
+const CRASH: [&str; 2] = ["https://tally.so/r/peVpLb", "https://tally.so/r/aOGqOX"];
+const FEEDBACK: [&str; 2] = ["https://tally.so/r/2jLXQb", "https://tally.so/r/xV2rO9"];
 const MAX_CHARS: usize = 200;
 
 /// What the last run left, until a page asks for it.
@@ -63,11 +63,24 @@ pub fn report_crash(
     system: String,
     error: String,
 ) -> Result<(), AppError> {
+    open_form(&app, CRASH, &lang, &system, &[("error", &short(&error))])
+}
+
+/// Opens the form for the feedback, that receives the version and the system.
+#[tauri::command]
+pub fn give_feedback(app: AppHandle, lang: String, system: String) -> Result<(), AppError> {
+    open_form(&app, FEEDBACK, &lang, &system, &[])
+}
+
+fn open_form(
+    app: &AppHandle,
+    forms: [&str; 2],
+    lang: &str,
+    system: &str,
+    more: &[(&str, &str)],
+) -> Result<(), AppError> {
     let version = app.package_info().version.to_string();
-    open(
-        &app,
-        &form_url(&lang, &version, &short(&system), &short(&error)),
-    )
+    open(app, &form_url(forms, lang, &version, &short(system), more))
 }
 
 /// One line without paths, which may hold the name of the person: a path may have spaces, so what follows goes too.
@@ -79,10 +92,16 @@ fn short(message: &str) -> String {
     clean.join(" ").chars().take(MAX_CHARS).collect()
 }
 
-fn form_url(lang: &str, version: &str, system: &str, error: &str) -> String {
-    let form = if lang == "en" { FORM_EN } else { FORM_IT };
-    let fields = [("app", version), ("system", system), ("error", error)];
-    Url::parse_with_params(form, fields).map_or(form.to_string(), String::from)
+fn form_url(
+    forms: [&str; 2],
+    lang: &str,
+    version: &str,
+    system: &str,
+    more: &[(&str, &str)],
+) -> String {
+    let form = forms[usize::from(lang == "en")];
+    let fields = [("app", version), ("system", system)];
+    Url::parse_with_params(form, fields.iter().chain(more)).map_or(form.to_string(), String::from)
 }
 
 #[cfg(test)]
@@ -131,18 +150,20 @@ mod tests {
 
     #[test]
     fn test_the_form_gets_only_three_fields() {
+        let error = [("error", "a=b & c (crash.rs:1)")];
         let url = Url::parse(&form_url(
+            CRASH,
             "en",
             "2.0.0",
             "Android 16, A&B #1",
-            "a=b & c (crash.rs:1)",
+            &error,
         ))
         .unwrap();
         assert!(
             url.as_str()
-                .starts_with(&format!("{FORM_EN}?app=2.0.0&system="))
+                .starts_with(&format!("{}?app=2.0.0&system=", CRASH[1]))
         );
-        assert!(form_url("it", "", "", "").starts_with(FORM_IT));
+        assert!(form_url(CRASH, "it", "", "", &error).starts_with(CRASH[0]));
         assert_eq!(url.fragment(), None);
         let fields: Vec<_> = url.query_pairs().into_owned().collect();
         let field = |name: &str, value: &str| (name.to_string(), value.to_string());
@@ -154,5 +175,13 @@ mod tests {
                 field("error", "a=b & c (crash.rs:1)")
             ]
         );
+    }
+
+    #[test]
+    fn test_the_feedback_form_gets_no_error() {
+        let url = |lang| form_url(FEEDBACK, lang, "2.0.1", "Windows 11", &[]);
+        let fields = "?app=2.0.1&system=Windows+11";
+        assert_eq!(url("it"), format!("https://tally.so/r/2jLXQb{fields}"));
+        assert_eq!(url("en"), format!("https://tally.so/r/xV2rO9{fields}"));
     }
 }

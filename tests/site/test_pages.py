@@ -85,7 +85,8 @@ def test_the_privacy_part_says_what_the_gdpr_asks(visit, path):
 def test_the_footer_asks_for_feedback_and_the_privacy_part_covers_it(visit, path, name, form):
     page = visit(path)
     expect(page.get_by_role("contentinfo").get_by_role("link", name=name, exact=True)).to_have_attribute("href", f"https://tally.so/r/{form}")
-    expect(page.locator("#privacy")).to_contain_text(name)
+    [part] = [text for text in page.locator("#privacy p").all_text_contents() if name in text]
+    assert ("modello del telefono" if path == "" else "model of the phone") in part  # what the app adds to the form
 
 
 def test_both_languages_have_the_same_page(visit):

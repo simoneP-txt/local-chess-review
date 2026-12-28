@@ -263,7 +263,7 @@ app/
     │   ├── games.rs        # accounts, months, players, one game, saved positions
     │   ├── review.rs       # settings, analyze, saved reviews, explore, puzzles
     │   ├── release.rs      # the latest version, and the way to the website
-    │   ├── crash.rs        # the report of a crash
+    │   ├── crash.rs        # the report of a crash, and the feedback
     │   └── error.rs        # AppError: {key, params}, translated by the page
     ├── tauri.conf.json     # window, Content Security Policy, version
     ├── tauri.windows.conf.json  # NSIS installer, stockfish.exe and puzzles.db next to the app
@@ -311,10 +311,13 @@ app/
   The list shows a notice.
 - After a crash, the next start offers to report it, once. A panic leaves a line in `crash.txt`, which a normal end takes
   away; on Android the system says why the app ended (`lastExit()`) and has the last word. `report_crash(lang, system,
-  error)` opens a [Tally](https://tally.so/) form in the browser, one for each language (`FORM_IT` and `FORM_EN` in
+  error)` opens a [Tally](https://tally.so/) form in the browser, one for each language (`CRASH` in
   `crash.rs`), with version, system and error. What follows the first path of an error is cut: it may hold a name.
   Tally gets the three values as soon as the form opens: the panel says so and links to the "Privacy" part of the
   website.
+- `give_feedback(lang, system)` opens the form for the feedback (`FEEDBACK` in `crash.rs`) with version and system. Its button
+  is the last of the drawer and of the settings and, where there is no drawer, of the list of games. The website leads to
+  the same form without the two values.
 
 ### The pages
 
@@ -520,7 +523,7 @@ site/
   let the action run once a day too, or the numbers stay those of the last run.
 - **Pictures.** `python scripts\site_shots.py` takes them again from the pages of the app, with an invented game
   (`scripts/site_game.pgn`). It needs `engine\stockfish.exe` and Cargo.
-- **Feedback.** The link at the bottom of the pages opens a Tally form, one for each language: `2jLXQb` and `xV2rO9`.
+- **Feedback.** The link at the bottom of the pages opens the form of the app, one for each language: `2jLXQb` and `xV2rO9`.
 - **Privacy.** The "Privacy" part says which data go where. Keep it true: it changes with whatever the app or the form of
   the crash reports sends.
 

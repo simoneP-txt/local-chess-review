@@ -5,6 +5,8 @@ SIZES = [(320, 402), (320, 545), (341, 708), (344, 810), (360, 616), (390, 800),
          (853, 1019), (1000, 420), (1280, 672), (1280, 752), (1399, 1398), (1440, 900)]
 
 SCRIPT = r"""async ({scrolls, touch}) => {
+  // The board takes a new size from its own observer. On a busy PC that may come after two frames: this one comes after it.
+  await new Promise((done) => new ResizeObserver((_, observer) => { observer.disconnect(); done(); }).observe(document.body));
   await document.fonts.ready;
   // A panel halfway through sliding in is not a defect; one that never ends is not waited for.
   await Promise.all(document.getAnimations().filter((a) => a.effect.getComputedTiming().endTime < Infinity)

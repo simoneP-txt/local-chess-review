@@ -496,13 +496,6 @@ async function askAboutCrash() {
   openPanel(panel, byId(fullBar.matches ? "btn-gear" : "btn-menu"));
 }
 
-async function systemName() {
-  if (window.android) return window.android.system();
-  // the browser part of Windows 11 says 13 or more
-  const { platformVersion } = await navigator.userAgentData?.getHighEntropyValues(["platformVersion"]) ?? {};
-  return platformVersion ? `Windows ${parseInt(platformVersion, 10) >= 13 ? 11 : 10}` : "Windows";
-}
-
 document.fonts.ready.then(askAboutCrash);  // a panel hangs from its button, which is as wide as its text
 
 // Coming back from the review: the same account, month and filter, with its row in view. Else the site of the last account.

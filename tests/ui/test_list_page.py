@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from tests.ui.conftest import (AVATARS, DESKTOP, HOLD, PHONE, CoreError, choose_lang, close_menu, go_to, open_engine)
+from tests.ui.conftest import (AVATARS, DESKTOP, HOLD, PHONE, SIDEWAYS, CoreError, choose_lang, close_menu, go_to, open_engine)
 
 sync_api = pytest.importorskip("playwright.sync_api")
 expect = sync_api.expect
@@ -1082,6 +1082,23 @@ def test_a_new_version_is_told_above_the_list(page, base_url, fake):
     fake.answers["new_version"] = "2.2.0"  # the one after is told again
     page.reload()
     expect(news).to_contain_text("2.2.0")
+
+
+@pytest.mark.parametrize("page, shown", [(PHONE, False), (SIDEWAYS, False), (DESKTOP, True)], indirect=["page"], ids=["390x844", "844x360", "1440x900"])
+def test_the_list_ends_with_the_feedback_where_there_is_no_drawer(page, base_url, fake, shown):
+    fake.answers["give_feedback"] = None
+    answer_months(fake)
+    open_list(page, base_url, fake)
+    search(page)
+    expect(page.locator(".game")).to_have_count(1)
+    button = page.locator("#games > :last-child")
+    expect(button).to_have_text("Dammi un feedback")
+    assert button.is_visible() == shown
+    if shown:
+        assert button.bounding_box()["y"] > page.locator("#found").bounding_box()["y"]
+        button.click()
+        page.wait_for_timeout(200)
+        assert len(asked(fake, "give_feedback")) == 1
 
 
 def test_a_browser_that_does_not_open_says_the_address(page, base_url, fake):

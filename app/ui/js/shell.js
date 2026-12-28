@@ -60,6 +60,7 @@ document.body.insertAdjacentHTML("beforeend", `
     <div class="drawer-item drawer-theme">${icon("moon", 22)}<span class="grow" data-i18n="theme.title"></span>${themeChoice}</div>
     <div class="drawer-item">${icon("lang", 22)}<span class="grow" data-i18n="lang.title"></span>${langChoice(true)}</div>
     <button type="button" class="drawer-item" data-panel="credits-dialog">${icon("info", 22)}<span data-i18n="credits.title"></span></button>
+    <button type="button" class="drawer-item" data-feedback>${icon("feedback", 22)}<span data-i18n="feedback.give"></span></button>
   </dialog>
 
   <dialog class="sheet narrow" id="more-dialog" data-i18n-label="menu.more">
@@ -72,6 +73,7 @@ document.body.insertAdjacentHTML("beforeend", `
   <dialog class="sheet narrow" id="gear-dialog" data-i18n-label="menu.settings">
     ${sheetHead(heading("menu.settings"))}${langRow}
     <button type="button" class="setting" data-panel="credits-dialog"><span data-i18n="credits.title"></span>${icon("next", 18)}</button>
+    <button type="button" class="setting" data-feedback><span data-i18n="feedback.give"></span>${icon("arrow", 18)}</button>
   </dialog>
 
   <dialog class="sheet narrow" id="theme-dialog" data-i18n-label="theme.title">${sheetHead(heading("theme.title"))}${themeChoice}</dialog>
@@ -210,6 +212,7 @@ document.addEventListener("click", (e) => {
   if (lang) setLang(lang);
   if (theme || lang) showChoices();
 
+  if (at("[data-feedback]")) giveFeedback(at("[data-feedback]"));
   if (at(".sheet-close")) at("dialog").close();
   if (pressedOutside && e.detail < 2 && isOutside(e)) {  // not the second click on the button that opened it
     e.target.close();
@@ -217,6 +220,23 @@ document.addEventListener("click", (e) => {
     [...document.querySelectorAll(".window-button")].find((button) => isIn(button, e))?.click();
   }
 });
+
+async function systemName() {
+  if (window.android) return window.android.system();
+  // the browser part of Windows 11 says 13 or more
+  const { platformVersion } = await navigator.userAgentData?.getHighEntropyValues(["platformVersion"]) ?? {};
+  return platformVersion ? `Windows ${parseInt(platformVersion, 10) >= 13 ? 11 : 10}` : "Windows";
+}
+
+/* The form opens in the browser. Without one the button says the address. */
+async function giveFeedback(button) {
+  const text = button.querySelector("span");
+  try {
+    await invoke("give_feedback", { lang: getCurrentLang(), system: await systemName() });
+    say(text, () => t("feedback.give"));
+    button.closest("dialog")?.close();
+  } catch (err) { say(text, () => errorText(err)); }
+}
 
 function showChoices() {
   for (const button of document.querySelectorAll("[data-theme-choice]")) {

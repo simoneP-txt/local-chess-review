@@ -5,7 +5,7 @@ import re
 import pytest
 
 from tests.ui import boards
-from tests.ui.conftest import DESKTOP, HOLD, LIMITS, PHONE, choose_lang, choose_theme, close_menu, go_to, open_credits, open_engine, open_menu
+from tests.ui.conftest import DESKTOP, HOLD, LIMITS, PHONE, CoreError, choose_lang, choose_theme, close_menu, go_to, open_credits, open_engine, open_menu
 from tests.ui.layout import SIZES, check
 from tests.ui.test_free_board import ENDGAME, library, open_board, paste
 from tests.ui.test_list_page import asked, card, month_list, month_shown, open_list, search
@@ -401,6 +401,36 @@ def test_the_more_menu_of_a_screen(page, base_url, fake):
     page.click("#btn-back-nav")
     assert page.evaluate("ran") == ["one", "flip", "back"]
     expect(page.locator("#btn-menu")).to_be_hidden()
+
+
+@both_pages
+@pytest.mark.parametrize("open_page, lang, name", [(open_list, "it", "Dammi un feedback"), (open_board, "en", "Give feedback")], ids=["games", "board"])
+def test_the_menu_asks_for_feedback(page, base_url, fake, open_page, lang, name):
+    page.add_init_script(f'localStorage.setItem("chessreview.lang", "{lang}");')
+    fake.answers["give_feedback"] = None
+    open_page(page, base_url, fake)
+    menu = open_menu(page, "#btn-gear")
+    menu.get_by_role("button", name=name).click()
+    expect(menu).to_be_hidden()
+    [sent] = asked(fake, "give_feedback")
+    assert sent["lang"] == lang and sent["system"].startswith("Windows")
+
+
+@both_pages
+def test_feedback_without_a_browser_says_the_address(page, base_url, fake):
+    def give_feedback(args):
+        raise CoreError("error.browser", url="https://example.test/")
+    fake.answers["give_feedback"] = give_feedback
+    open_board(page, base_url, fake)
+    menu = open_menu(page, "#btn-gear")
+    button = menu.locator("[data-feedback]")
+    button.click()
+    expect(button).to_contain_text("https://example.test/")
+    assert check(page) == []
+    fake.answers["give_feedback"] = None
+    button.click()
+    expect(menu).to_be_hidden()
+    expect(open_menu(page, "#btn-gear").locator("[data-feedback]")).to_have_text("Dammi un feedback")
 
 
 # ---------- the state of the engine ----------

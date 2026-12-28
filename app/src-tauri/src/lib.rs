@@ -68,6 +68,7 @@ pub fn run() {
             release::open_site,
             crash::last_crash,
             crash::report_crash,
+            crash::give_feedback,
             review::engine_limits,
             review::settings,
             review::save_settings,
