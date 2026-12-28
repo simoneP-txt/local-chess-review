@@ -32,7 +32,7 @@ CARD = {"white": "marta_rossi", "black": "rapidito", "white_rating": 1251, "blac
         "black_country": "AR", "time_class": "blitz", "time_control": "300+3", "ended_at": 1797452100}
 PUZZLE = {"id": "site", "fen": "r4r1k/6pp/7N/3Q4/8/8/6PP/6K1 b - - 0 1", "moves": ["a8b8", "d5g8", "f8g8", "h6f7"],
           "rating": 1105, "themes": ["smotheredMate"], "elo": 1240}
-LEAD = {"it": "Rivedi le tue partite, mossa per mossa.", "en": "Review your games, move by move."}
+LANGS = ("it", "en")
 
 
 def analysis() -> dict:
@@ -95,14 +95,22 @@ def shoot(browser: Browser, base_url: str, result: dict, lang: str, theme: str) 
     return pictures, buttons
 
 
-def share(browser: Browser, base_url: str, lang: str, picture: bytes) -> bytes:
-    """What a chat shows for a link to the website."""
+def share(browser: Browser, base_url: str, lang: str, phone: bytes) -> bytes:
+    """What a chat shows for a link to the website. WhatsApp may cut it to its middle square: the phone is there, whole."""
+    icon = base64.b64encode((ROOT / "app/src-tauri/icons/icon.png").read_bytes()).decode()
     page = browser.new_page(viewport={"width": 1200, "height": 630})
-    page.goto(f"{base_url}/licenses.txt")  # the origin of the fonts
-    page.set_content(f"""<link rel="stylesheet" href="css/app.css"><style>
-        body {{ overflow: hidden; padding: 56px 0 0 72px; }} h1 {{ font: 500 84px/1.1 Fraunces; color: var(--title); }}
-        p {{ font: italic 400 34px/1.3 Fraunces; margin: 12px 0 40px; }} img {{ width: 1056px; border: 2px solid; border-radius: 12px; }}
-        </style><h1>Chess Review</h1><p>{LEAD[lang]}</p><img src="data:image/png;base64,{base64.b64encode(picture).decode()}">""")
+    page.goto(f"{base_url}/licenses.txt")  # the origin of the fonts and of the scripts
+    page.evaluate("(lang) => localStorage.setItem('chessreview.lang', lang)", lang)
+    page.set_content(f"""<link rel="stylesheet" href="css/app.css"><script src="js/theme.js"></script><script src="js/i18n.js"></script><script src="js/icons.js"></script><style>
+        body {{ display: grid; grid-template-columns: 1fr 385px 1fr; align-items: center; height: 630px; overflow: hidden; }}
+        #name {{ padding-left: 36px; }} h1 {{ margin-top: 16px; font: 500 74px/1 Fraunces; letter-spacing: -.02em; color: var(--title); }}
+        #phone {{ align-self: start; height: 630px; margin-top: 11px; overflow: hidden; border: 11px solid var(--line); border-radius: 45px 45px 0 0; }}
+        #phone img {{ width: 100%; margin-top: -52px; }}  /* without the bar of the app */
+        #tags {{ display: grid; gap: 32px; padding-left: 143px; }} #tags p {{ display: flex; align-items: center; gap: 16px; font-size: 30px; font-weight: 600; }}
+        </style><div id="name"><img width="96" src="data:image/png;base64,{icon}"><h1>Chess<br>Review</h1></div>
+        <div id="phone"><img src="data:image/png;base64,{base64.b64encode(phone).decode()}"></div><div id="tags"></div>""")
+    page.evaluate("""() => { document.getElementById("tags").innerHTML = ["brilliant", "best", "blunder"]
+        .map((cls) => `<p>${tagHtml(cls, 58)}${tagLabel(cls)}</p>`).join(""); }""")
     page.wait_for_load_state("networkidle")
     page.evaluate("document.fonts.ready")
     shot = page.screenshot(type="jpeg", quality=85)
@@ -119,7 +127,7 @@ def main() -> None:
         browser = playwright.chromium.launch()
         converter = browser.new_page()
         seen: dict[str, list] = {}
-        for lang in LEAD:
+        for lang in LANGS:
             (IMG / lang).mkdir(parents=True, exist_ok=True)
             for theme, ending in (("light", ""), ("dark", "-dark")):
                 pictures, buttons = shoot(browser, base_url, result, lang, theme)
@@ -131,7 +139,7 @@ def main() -> None:
                     if any(abs(a - b) > 1 for x, y in zip(first, boxes) for a, b in zip(x, y)):
                         raise SystemExit(f"{lang} {name}{ending}: the buttons are at {boxes}, elsewhere at {first}")
                 if theme == "light":
-                    (IMG / f"share-{lang}.jpg").write_bytes(share(browser, base_url, lang, pictures["pc-51"]))
+                    (IMG / f"share-{lang}.jpg").write_bytes(share(browser, base_url, lang, pictures["phone-51"]))
         icon = (ROOT / "app/src-tauri/icons/icon.png").read_bytes()
         (IMG / "icon.png").write_bytes(encode(converter, icon, "image/png", width=192))
         browser.close()
