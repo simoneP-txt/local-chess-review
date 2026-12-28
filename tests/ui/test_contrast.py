@@ -85,7 +85,7 @@ def ratio(one, other):
 
 
 def open_in(page, base_url, fake, theme):
-    page.emulate_media(color_scheme=theme)
+    page.add_init_script(f'localStorage.setItem("chessreview.theme", "{theme}");')
     open_list(page, base_url, fake)
     assert page.evaluate("document.documentElement.dataset.theme") == theme
 
@@ -163,7 +163,8 @@ READ = """selectors => {
 @pytest.mark.parametrize("page", [PHONE, DESKTOP], indirect=True, ids=["390x844", "1440x900"])
 def test_the_review_is_readable_in_each_state(page, base_url, fake, theme):
     """4.5:1 for every text of the comment, of the evaluation bar, of the clocks and of the marked move."""
-    page.emulate_media(color_scheme=theme, reduced_motion="reduce")
+    page.add_init_script(f'localStorage.setItem("chessreview.theme", "{theme}");')
+    page.emulate_media(reduced_motion="reduce")
     fake.answers["explore"] = explored()
     open_drawn(page, base_url, fake)
     places = ["#coach *", "#eval i", ".who-clock", ".who-material", ".who-elo", ".move-row[aria-current] *", "#strip .mono",

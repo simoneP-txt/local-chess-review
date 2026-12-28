@@ -843,7 +843,8 @@ def test_the_narrowest_window_of_windows_has_the_whole_title(browser, base_url, 
 @pytest.mark.parametrize("page", [PHONE, DESKTOP], indirect=True, ids=["390x844", "1440x900"])
 def test_the_free_board_is_readable(page, base_url, fake, theme):
     """4.5:1 for every text of the editor, and 3:1 for the pieces to pick on their tray."""
-    page.emulate_media(color_scheme=theme, reduced_motion="reduce")
+    page.add_init_script(f'localStorage.setItem("chessreview.theme", "{theme}");')
+    page.emulate_media(reduced_motion="reduce")
     library(fake, [{"id": 1, "name": "alpha", "fen": ENDGAME, "black_view": False, "created_at": NOON}])
     fake.answers["explore"] = fail("error.invalid_position", detail="x")
     open_board(page, base_url, fake)

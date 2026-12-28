@@ -16,10 +16,10 @@ function writeStored(key, value) {
 
 const darkSystem = matchMedia("(prefers-color-scheme: dark)");
 
-/* "light", "dark", or "system" for anything else. */
+/* "dark", "system", or "light" for anything else: the app starts light. */
 function getTheme() {
   const theme = readStored("chessreview.theme");
-  return theme === "light" || theme === "dark" ? theme : "system";
+  return theme === "dark" || theme === "system" ? theme : "light";
 }
 
 function setTheme(theme) {

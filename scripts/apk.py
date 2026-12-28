@@ -73,7 +73,7 @@ def main() -> int:
     if not same_but_signature(args.built, args.published):
         print("DIFFERENT: something else than the signature has changed")
         return 1
-    print("Equal: only the signature changes")
+    print("Equal: only the signature changes. Whose it is, apksigner says: \"Check a package\" in DEVELOPMENT.md")
     return 0
 
 

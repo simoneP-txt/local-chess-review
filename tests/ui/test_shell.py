@@ -39,10 +39,18 @@ def test_the_chosen_theme_holds_before_the_body_exists(page, base_url, fake):
     assert page.evaluate("themeAtBody") == "dark"
 
 
-@pytest.mark.parametrize("stored", [None, "system", "{broken"], ids=["none", "system", "broken"])
-def test_the_theme_follows_the_system(page, base_url, fake, stored):
+@pytest.mark.parametrize("stored", [None, "{broken"], ids=["none", "broken"])
+def test_the_theme_is_light_until_one_is_chosen(page, base_url, fake, stored):
     if stored:
         page.add_init_script(f'localStorage.setItem("chessreview.theme", "{stored}");')
+    page.emulate_media(color_scheme="dark")
+    open_list(page, base_url, fake)
+    assert page.evaluate(THEME) == "light"
+    assert page.evaluate("getTheme()") == "light"
+
+
+def test_the_theme_follows_the_system_if_asked(page, base_url, fake):
+    page.add_init_script('localStorage.setItem("chessreview.theme", "system");')
     page.emulate_media(color_scheme="light")
     open_list(page, base_url, fake)
     assert page.evaluate(THEME) == "light"
@@ -117,9 +125,9 @@ def test_the_text_size_is_read_again_when_the_page_comes_back(browser, base_url,
 
 def test_android_is_told_the_theme(browser, base_url, fake):
     page = android_page(browser, base_url, fake, 390, 1)
-    assert page.evaluate("themes") == ["system"]
+    assert page.evaluate("themes") == ["light"]
     page.evaluate("setTheme('dark')")
-    assert page.evaluate("themes") == ["system", "dark"]
+    assert page.evaluate("themes") == ["light", "dark"]
     page.reload()
     assert page.evaluate("themes") == ["dark"]
     page.context.close()

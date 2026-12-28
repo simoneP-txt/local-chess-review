@@ -53,6 +53,23 @@ def test_the_page_is_whole_without_scripts(visit, path):
 
 
 @both_pages
+def test_the_bar_leads_to_the_code(visit, path):
+    link = visit(path).get_by_role("banner").get_by_role("link", name="GitHub")
+    expect(link).to_have_attribute("href", "https://github.com/simoneP-txt/local-chess-review")
+    expect(link.locator("svg")).to_be_visible()
+
+
+@pytest.mark.parametrize("width", [280, 320, 360, 390, 430, 460, 768])
+def test_the_bar_is_one_line(visit, width):
+    page = visit(size=(width, 800))
+    tops = page.evaluate("""() => [...document.querySelectorAll("header .wrap > *")].map((el) => {
+        const box = el.getBoundingClientRect();
+        return Math.round(box.top + box.height / 2);
+    })""")
+    assert len(tops) == 4 and max(tops) - min(tops) <= 1, tops
+
+
+@both_pages
 def test_the_privacy_part_says_what_the_gdpr_asks(visit, path):
     """Art. 13: who, how to write to them, why, on what grounds, who else, for how long, the rights and the complaint."""
     privacy = visit(path).locator("#privacy")

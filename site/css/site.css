@@ -64,7 +64,8 @@ header nav > * { min-width: 2.75rem; line-height: 2.75rem; text-decoration: none
 header nav > [aria-current] { background: var(--on-petrol); color: var(--petrol); }
 header nav a:focus-visible { outline-offset: -5px; }
 header nav [aria-current] { --ring: var(--petrol); }
-#theme { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; }
+.github, #theme { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; }
+.github .icon { fill: currentColor; stroke: none; }
 
 /* ---------- the opening ---------- */
 .hero { display: grid; gap: 0 clamp(2rem, 6vw, 5rem); padding-block: clamp(2rem, 4vw, 4.5rem); }
@@ -157,8 +158,11 @@ footer nav a { display: inline-flex; align-items: center; min-height: 2.75rem; }
 @keyframes nudge { 0% { box-shadow: 0 0 0 0 rgb(232 163 61 / .8); } 100% { box-shadow: 0 0 0 .9rem rgb(232 163 61 / 0); } }
 
 /* ---------- the window decides, on any device ---------- */
-@media (max-width: 379px) {
+@media (max-width: 459px) {  /* the bar stays on one line; the title below has the name */
+  header .wrap { gap: .25rem; }
   .logo span { display: none; }
+}
+@media (max-width: 379px) {
   h1 { font-size: 2.5rem; }
   h3 { font-size: 1.35rem; }
   .button { padding-inline: 1rem; }

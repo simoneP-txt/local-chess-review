@@ -335,8 +335,8 @@ that share their globals; each screen has a script of its own.
 - **Moves that play.** The play button of the review goes on by itself, a move a second (`goToPly(ply, true)`), and stops at
   the classes of `STOPS`: from inaccuracy down and from great up, of both players. Whatever else one presses is a pause.
 - **Themes.** The colours are variables of `app.css`, a set for light and one for dark; the board and the classes are
-  the same in both. `theme.js` writes `data-theme` on `<html>` before the first paint; the choice is System, the
-  default, Light or Dark.
+  the same in both. `theme.js` writes `data-theme` on `<html>` before the first paint; the choice is Light, the
+  default, Dark or System.
 - **Sizes.** The window decides the layout, on any device. Lengths are in `rem`, and above 1900 px of width the text
   grows. The CSS files share these media queries:
 
@@ -439,15 +439,15 @@ GitHub builds the packages on its own machines, from the code of the tag, and si
 the commit and to the steps that made it. With the [GitHub command line](https://cli.github.com/) and Python:
 
 ```powershell
-gh attestation verify chess-review-windows.exe --repo simoneP-txt/local-chess-review
-gh attestation verify chess-review-android-github.zip --repo simoneP-txt/local-chess-review
+gh attestation verify chess-review-windows.exe --repo simoneP-txt/local-chess-review --source-ref refs/tags/v2.0.0
+gh attestation verify chess-review-android-github.zip --repo simoneP-txt/local-chess-review --source-ref refs/tags/v2.0.0
 python scripts\apk.py check chess-review-android-github.zip chess-review-android.apk
 ```
 
-The third line is for the Android app. The zip holds the package as GitHub built it, and the one to install is the same
+`v2.0.0` is the tag of the release you took them from. The third line is for the Android app. The zip holds the package as GitHub built it, and the one to install is the same
 with the signature of the app, added on the developer's PC because Android asks for the same key at every update. The
-command says if anything else has changed. `apksigner verify --print-certs` shows the certificate of the key, with this
-SHA-256: `016ba435da1d94cfde79cb258df18993bf1b80acb483a5e2346207899d6e1d1a`.
+command says if anything else has changed, not whose the signature is: `apksigner verify --print-certs` shows the
+certificate of the key, which must have this SHA-256: `016ba435da1d94cfde79cb258df18993bf1b80acb483a5e2346207899d6e1d1a`.
 
 This proves where a file comes from, not that the code is harmless: for that there is the code. The places to start
 from:
@@ -455,7 +455,8 @@ from:
 - **Network:** `core/src/sites/online.rs` is the only code that makes requests, for the games (`sites.rs`) and for the
   latest version (`release.rs`). The pages can only load pictures of the players (`csp` in `tauri.conf.json`).
 - **Third parties:** `app/ui/vendor/VENDOR.md` and `scripts/fetch_stockfish.py` have the source and the SHA-256 of each
-  file, `Cargo.lock` and `package-lock.json` those of the libraries.
+  file, `Cargo.lock` and `package-lock.json` those of the libraries. The Android libraries that Gradle takes and the
+  Python packages of the scripts have a fixed version, but no hash.
 - **Your own build** gives the same files as the package, but for the program itself (`chess-review.exe` in the
   installer, `libchess_review_lib.so` in the APK), where the folder of the build leaves small differences.
 
@@ -508,7 +509,7 @@ site/
 ```
 
 - **Publishing.** `.github/workflows/site.yml` runs only by hand: GitHub, Actions, "Site", "Run workflow", from `main`.
-  It asks GitHub for the releases, and `scripts/site_version.py` writes `version.json` from them: version, date and, for
+  The first time it needs Pages on: Settings, Pages, Source "GitHub Actions". It asks GitHub for the releases, and `scripts/site_version.py` writes `version.json` from them: version, date and, for
   each package, size, SHA-256 and downloads. It stops if the latest release lacks one of the two packages. The file is
   not in the repository.
 - **Download.** The buttons lead to `releases/latest/download/<name>`, so they work without scripts too. The page puts

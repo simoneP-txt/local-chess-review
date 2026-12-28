@@ -26,12 +26,12 @@ class MainActivity : TauriActivity() {
   private var webView: WebView? = null
   private val choices by lazy { getPreferences(MODE_PRIVATE) }
 
-  /** The theme chosen in the pages; "system" and anything unknown follow the phone. */
+  /** The theme chosen in the pages, light until then; "system" follows the phone. */
   private val isDark: Boolean
     get() = when (choices.getString("theme", null)) {
       "dark" -> true
-      "light" -> false
-      else -> resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+      "system" -> resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+      else -> false
     }
 
   override fun onCreate(savedInstanceState: Bundle?) {
