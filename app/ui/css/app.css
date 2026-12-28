@@ -23,10 +23,10 @@
   --ok: #5FA83B;
   /* the same in the two themes: the board and the classes of the moves */
   --square-light: #DCE8E6; --square-dark: #4A8590; --square-to: #E8A33D; --square-from: #F1C06E; --square-mate: #DB4C3F; --arrow: #5FA83B;
-  --tag-brilliant: #26C6DA; --tag-great: #5B95E6; --tag-best: #6CA165; --tag-excellent: #A5D69A;
-  --tag-good: #C6C8BC; --tag-book: #B7A18A; --tag-forced: #D8E4EB; --tag-inaccuracy: #F4D23C;
-  --tag-mistake: #E56519; --tag-miss: #D66A9A; --tag-blunder: #BF271C;
-  --on-tag: #14262B; --on-tag-blunder: #FFFFFF;
+  --tag-brilliant: #0F4C57; --tag-great: #3C707B; --tag-best: #5FA83B; --tag-excellent: #A3CF86;
+  --tag-good: #DBE6CB; --tag-book: #14262B; --tag-forced: #A8AFA8; --tag-inaccuracy: #F1C06E;
+  --tag-mistake: #E07A26; --tag-miss: #FBF8F0; --tag-blunder: #BF271C;
+  --on-tag: #14262B; --on-tag-dark: #FBF8F0;
 }
 [data-theme=dark] {
   color-scheme: dark;
@@ -119,8 +119,10 @@ body:has(.screen) { -webkit-tap-highlight-color: transparent; }  /* review.html:
 .avatar { flex: none; display: inline-flex; align-items: center; justify-content: center; width: var(--size, 2.75rem); height: var(--size, 2.75rem); border: 1.5px solid var(--card-line); border-radius: 50%; object-fit: cover; color: #14262B; font: 600 calc(var(--size, 2.75rem) * .42)/1 "Fraunces", Georgia, serif; }
 .tag { flex: none; display: inline-flex; align-items: center; justify-content: center; width: var(--size); height: var(--size); border: 1.5px solid var(--ring); border-radius: 50%; color: var(--on-tag); font: 700 calc(var(--size) * .5)/1 "Instrument Sans", sans-serif; }
 .tag svg { width: 56%; height: 56%; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.tag[data-cls=best] svg { fill: currentColor; }
-.tag[data-cls=blunder] { color: var(--on-tag-blunder); }
+.tag:is([data-cls=best], [data-cls=good]) svg { fill: currentColor; }
+.tag:is([data-cls=great], [data-cls=book], [data-cls=blunder]) { color: var(--on-tag-dark); }
+.tag[data-cls=brilliant] { color: var(--amber-hover); border-color: currentColor; }
+.tag[data-cls=miss] { color: var(--tag-blunder); }
 .tag[data-cls=pending] { border-style: dashed; color: inherit; }
 
 /* ---------- the bar ---------- */

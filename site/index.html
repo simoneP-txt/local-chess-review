@@ -71,14 +71,14 @@
         <ul class="reveal">
         <li><span class="tag brilliant" aria-hidden="true">!!</span>Brillante</li>
         <li><span class="tag great" aria-hidden="true">!</span>Ottima</li>
-        <li><span class="tag best" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M8 1.8l1.9 3.9 4.2.6-3.05 3 .72 4.2L8 11.5l-3.77 2 .72-4.2-3.05-3 4.2-.6z"/></svg></span>Migliore</li>
+        <li><span class="tag best" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M2.6 4.8l2.9 2.7L8 3.4l2.5 4.1 2.9-2.7-1 7.6H3.6z"/></svg></span>Migliore</li>
         <li><span class="tag excellent" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M3.5 8.4l3 3 6-6.8"/></svg></span>Eccellente</li>
-        <li><span class="tag good" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M8 4.2a3.8 3.8 0 1 1 0 7.6a3.8 3.8 0 1 1 0-7.6z"/></svg></span>Buona</li>
-        <li><span class="tag book" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M8 4.6C6.4 3.5 4.4 3.3 2.4 3.9v8.3c2-.6 4-.4 5.6.7 1.6-1.1 3.6-1.3 5.6-.7V3.9c-2-.6-4-.4-5.6.7zM8 4.6v8.3"/></svg></span>Teoria</li>
+        <li><span class="tag good" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M8 5.8a2.2 2.2 0 1 1 0 4.4a2.2 2.2 0 1 1 0-4.4z"/></svg></span>Buona</li>
+        <li><span class="tag book" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M4.7 2.9h6.6v10.4L8 10.7l-3.3 2.6z"/></svg></span>Teoria</li>
         <li><span class="tag forced" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M4.5 4.5h7v7h-7z"/></svg></span>Forzata</li>
         <li><span class="tag inaccuracy" aria-hidden="true">?!</span>Imprecisione</li>
         <li><span class="tag mistake" aria-hidden="true">?</span>Errore</li>
-        <li><span class="tag miss" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M4.6 4.6l6.8 6.8M11.4 4.6l-6.8 6.8"/></svg></span>Occasione mancata</li>
+        <li><span class="tag miss" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M8 2.8a5.2 5.2 0 1 1 0 10.4a5.2 5.2 0 1 1 0-10.4zM4.4 11.6l7.2-7.2"/></svg></span>Occasione mancata</li>
         <li><span class="tag blunder" aria-hidden="true">??</span>Svista</li>
         </ul>
       </div>
@@ -111,21 +111,21 @@
           <div class="box android">
             <h3>Android</h3>
             <ol><li>Apri il file scaricato.</li><li>Se il telefono lo chiede, permetti al browser di installare app. Se un Samsung blocca l’installazione, spegni <b>Blocco automatico</b> nelle Impostazioni e riaccendilo dopo.</li><li>Premi <b>Installa</b>.</li></ol>
-            <p class="fine why">Il telefono lo chiede perché l’app non arriva dal Play Store. Su alcuni telefoni più vecchi l’app non si installa, oppure si installa ma non riesce ad analizzare le partite.</p>
+            <p class="fine why">Il telefono lo chiede perché l’app non arriva dal Play Store. L’app non si installa sui telefoni con Android a 32 bit: quelli più vecchi, ma anche alcuni economici più recenti. Su pochi altri si installa ma non riesce ad analizzare le partite.</p>
           </div>
         </div>
         <details id="file">
           <summary>Controlla il file scaricato</summary>
-          <p>Per sapere se un file è quello originale, confronta la sua impronta SHA-256 con quella nella <a href="https://github.com/simoneP-txt/local-chess-review/releases/latest">pagina della versione su GitHub</a>.</p>
+          <p>Per sapere se un file è quello originale, confronta la sua impronta SHA-256 con quella nella <a href="https://github.com/simoneP-txt/local-chess-review/releases/latest">pagina della versione su GitHub</a>. Il file lo costruisce GitHub dal codice pubblico: la guida spiega <a href="https://github.com/simoneP-txt/local-chess-review/blob/main/DEVELOPMENT.md#check-a-package">come verificarlo</a>, in inglese.</p>
           <p>Su Windows l’impronta si legge così, in PowerShell. Lettere maiuscole o minuscole non fanno differenza.</p>
           <p><code>Get-FileHash $HOME\Downloads\chess-review-windows.exe</code></p>
           <dl id="hashes" hidden><dt>Windows</dt><dd><code data-hash="windows"></code></dd><dt>Android</dt><dd><code data-hash="android"></code></dd></dl>
         </details>
         <details id="privacy">
           <summary>Privacy</summary>
-          <p>Il titolare dei dati è Simone Paoletti, che sviluppa l’app per conto proprio, in Italia. Per domande e richieste scrivi a <a href="mailto:localchessreview@gmail.com">localchessreview@gmail.com</a>: il tuo indirizzo serve solo a risponderti.</p>
+          <p>Il titolare dei dati è Simone Paoletti, che sviluppa l’app per conto proprio, in Italia. Per domande e richieste scrivi a <a href="mailto:localchessreview@gmail.com">localchessreview@gmail.com</a>: il tuo indirizzo serve solo a risponderti, e le email sono cancellate entro un anno. La casella è di Gmail, quindi il messaggio passa anche dai server di Google, che possono essere fuori dall’Unione europea.</p>
           <p>Il sito non usa cookie e non conta le visite. Il browser ricorda la lingua e il tema, solo se li scegli. Lo ospita GitHub, che per sicurezza registra l’indirizzo IP di chi lo apre, anche negli Stati Uniti (<a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">informativa di GitHub</a>). Chi sviluppa l’app non lo vede.</p>
-          <p>L’app chiede a Chess.com o Lichess le partite, i profili e le immagini dei giocatori, con il nome utente che scrivi. Quando la apri legge su questo sito qual è l’ultima versione, di solito una volta al giorno. Ognuno di questi servizi vede il tuo indirizzo IP. Su Windows il componente di sistema che mostra le pagine può mandare dati diagnostici a Microsoft, secondo le tue impostazioni.</p>
+          <p>L’app chiede a Chess.com o Lichess le partite, i profili e le immagini dei giocatori, con il nome utente che scrivi. Quando la apri legge su questo sito qual è l’ultima versione, di solito una volta al giorno. Ognuno di questi servizi vede il tuo indirizzo IP. Su Windows il componente di sistema che mostra le pagine può mandare dati diagnostici a Microsoft, secondo le tue impostazioni. Se al PC manca, l’installazione lo scarica da Microsoft.</p>
           <p>Partite e analisi restano sul tuo dispositivo, anche se togli un account dai recenti. Per cancellarle disinstalla l’app: su Windows spunta anche la casella che elimina i dati.</p>
           <p>Se l’app si chiude all’improvviso puoi segnalarlo, ma non è obbligatorio. «Segnala» apre un modulo di Tally, una società belga, che riceve subito la versione dell’app, il tuo sistema con il modello del telefono, l’errore e il tuo indirizzo IP. L’indirizzo IP non è salvato con la segnalazione: resta nei registri di Tally e del suo fornitore Cloudflare, al massimo per 31 giorni. La segnalazione arriva a chi sviluppa l’app solo se premi Invia. Tally lascia nel browser un codice casuale e, per i propri errori, usa un servizio negli Stati Uniti (<a href="https://tally.so/help/gdpr">come Tally tratta i dati</a>).</p>
           <p>Le segnalazioni servono a correggere l’app: è un legittimo interesse di chi la sviluppa (art. 6.1.f del GDPR). Tally le conserva per suo conto nell’Unione europea. Sono cancellate entro un anno, e dalle copie di sicurezza di Tally entro altri 90 giorni.</p>

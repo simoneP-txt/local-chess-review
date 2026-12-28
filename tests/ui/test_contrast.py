@@ -55,13 +55,13 @@ ACCEPTED = {
     },
 }
 
-# Section 4 of the design: the eleven tags, in the order they are listed, and the ink of their symbol.
+# The eleven tags, in the order they are listed: their colour and that of their symbol.
+INK, CREAM = "#14262B", "#FBF8F0"
 TAGS = {
-    "brilliant": "#26C6DA", "great": "#5B95E6", "best": "#6CA165", "excellent": "#A5D69A", "good": "#C6C8BC",
-    "book": "#B7A18A", "forced": "#D8E4EB", "inaccuracy": "#F4D23C", "mistake": "#E56519", "miss": "#D66A9A",
-    "blunder": "#BF271C",
+    "brilliant": ("#0F4C57", "#F0B04F"), "great": ("#3C707B", CREAM), "best": ("#5FA83B", INK),
+    "excellent": ("#A3CF86", INK), "good": ("#DBE6CB", INK), "book": (INK, CREAM), "forced": ("#A8AFA8", INK),
+    "inaccuracy": ("#F1C06E", INK), "mistake": ("#E07A26", INK), "miss": (CREAM, "#BF271C"), "blunder": ("#BF271C", CREAM),
 }
-INK, WHITE = "#14262B", "#FFFFFF"
 
 themes = pytest.mark.parametrize("theme", ["light", "dark"])
 
@@ -127,12 +127,12 @@ def test_the_symbol_of_each_tag_stands_out_on_the_colour_of_the_design(page, bas
     drawn = page.evaluate("""classes => classes.map((cls) => {
         document.body.insertAdjacentHTML('beforeend', tagHtml(cls));
         const style = getComputedStyle(document.body.lastElementChild);
-        return [style.backgroundColor, style.color];
+        return [style.backgroundColor, style.color, style.borderTopColor];
     })""", list(TAGS))
-    for (cls, colour), (background, symbol) in zip(TAGS.items(), drawn):
-        ink = WHITE if cls == "blunder" else INK
+    for (cls, (colour, ink)), (background, symbol, _) in zip(TAGS.items(), drawn):
         assert (rgb(background), rgb(symbol)) == (rgb(colour), rgb(ink)), cls
         assert ratio(background, symbol) >= 4.5, cls
+    assert drawn[0][2] == drawn[0][1]  # brilliant is of the petrol of the comment: it has an edge of its own
 
 
 @themes

@@ -25,14 +25,14 @@ function icon(name, size = 20) {
 const CLASSES = [
   { cls: "brilliant", text: "!!" },
   { cls: "great", text: "!" },
-  { cls: "best", path: "M8 1.8l1.9 3.9 4.2.6-3.05 3 .72 4.2L8 11.5l-3.77 2 .72-4.2-3.05-3 4.2-.6z" },
+  { cls: "best", path: "M2.6 4.8l2.9 2.7L8 3.4l2.5 4.1 2.9-2.7-1 7.6H3.6z" },
   { cls: "excellent", path: "M3.5 8.4l3 3 6-6.8" },
-  { cls: "good", path: "M8 4.2a3.8 3.8 0 1 1 0 7.6a3.8 3.8 0 1 1 0-7.6z" },
-  { cls: "book", path: "M8 4.6C6.4 3.5 4.4 3.3 2.4 3.9v8.3c2-.6 4-.4 5.6.7 1.6-1.1 3.6-1.3 5.6-.7V3.9c-2-.6-4-.4-5.6.7zM8 4.6v8.3" },
+  { cls: "good", path: "M8 5.8a2.2 2.2 0 1 1 0 4.4a2.2 2.2 0 1 1 0-4.4z" },
+  { cls: "book", path: "M4.7 2.9h6.6v10.4L8 10.7l-3.3 2.6z" },
   { cls: "forced", path: "M4.5 4.5h7v7h-7z" },
   { cls: "inaccuracy", text: "?!" },
   { cls: "mistake", text: "?" },
-  { cls: "miss", path: "M4.6 4.6l6.8 6.8M11.4 4.6l-6.8 6.8" },
+  { cls: "miss", path: "M8 2.8a5.2 5.2 0 1 1 0 10.4a5.2 5.2 0 1 1 0-10.4zM4.4 11.6l7.2-7.2" },
   { cls: "blunder", text: "??" },
 ].map((entry) => ({ ...entry, color: `var(--tag-${entry.cls})` }));
 

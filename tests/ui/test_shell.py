@@ -252,7 +252,7 @@ def test_a_panel_closes_and_gives_the_keyboard_back(page, base_url, fake, how):
 def test_a_drag_that_ends_outside_keeps_the_panel(page, base_url, fake):
     open_list(page, base_url, fake)
     open_credits(page)
-    text = page.locator("#credits-dialog p").bounding_box()
+    text = page.locator("#credits-dialog p").first.bounding_box()
     page.mouse.move(text["x"] + 40, text["y"] + 10)
     page.mouse.down()
     page.mouse.move(5, 100)

@@ -113,7 +113,7 @@ function createBoard(el, { orientation, onMove, onChange }) {
   /* Elements over a square that fly once and go, each with its style and its keyframes. */
   function fly(square, name, flights, timing) {
     const [x, y] = at(square);
-    for (const { style, frames } of flights) {
+    for (const { style = "", frames } of flights) {
       const flying = document.createElement("i");
       flying.className = name;
       flying.style.cssText = `left:${x * 12.5}%;top:${y * 12.5}%;${style}`;
@@ -146,16 +146,16 @@ function createBoard(el, { orientation, onMove, onChange }) {
   }
 
   /* A great or brilliant move: a ring if it took a piece ("hit"), else the piece jumps and throws sparks. */
-  function celebrate({ square, cls, effect }) {
-    const side = el.clientWidth / 8, wait = landing(), style = `--tag:var(--tag-${cls})`;
+  function celebrate({ square, effect }) {
+    const side = el.clientWidth / 8, wait = landing();
     if (effect === "hit") {
-      fly(square, "ring", [{ style, frames: [{ transform: "scale(.5)", opacity: 1 },
+      fly(square, "ring", [{ frames: [{ transform: "scale(.5)", opacity: 1 },
         { transform: "scale(1.35)", opacity: 1, offset: .55 }, { transform: "scale(1.6)", opacity: 0 }] }],
       { delay: wait * .85, duration: 360, easing: "cubic-bezier(.2, .7, .3, 1)" });
     } else {
       fly(square, "spark", Array.from({ length: 8 }, (_, i) => {
         const angle = (i + .5) * Math.PI / 4, far = (i % 2 ? .88 : .66) * side;
-        return { style, frames: [{ transform: "scale(.4)", opacity: 1 }, { opacity: 1, offset: .55 },
+        return { frames: [{ transform: "scale(.4)", opacity: 1 }, { opacity: 1, offset: .55 },
           { transform: `translate(${Math.cos(angle) * far}px,${Math.sin(angle) * far}px) rotate(90deg) scale(1.1)`, opacity: 0 }] };
       }), { delay: wait + 280, duration: 420, easing: FLY_OUT });
     }

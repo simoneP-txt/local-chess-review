@@ -42,7 +42,7 @@
 .editor-status { overflow-wrap: anywhere; }
 .editor-status:not(:empty) { margin-top: .625rem; }
 .editor-status.failed { display: flex; gap: .5rem; font-weight: 600; line-height: 1.35; }
-.editor-status.failed::before { content: "!" / ""; flex: none; width: 1.5rem; height: 1.5rem; border: 1.5px solid var(--ring); border-radius: 50%; background: var(--tag-blunder); color: var(--on-tag-blunder); font: 700 .875rem/1.3125rem "Instrument Sans", sans-serif; text-align: center; }
+.editor-status.failed::before { content: "!" / ""; flex: none; width: 1.5rem; height: 1.5rem; border: 1.5px solid var(--ring); border-radius: 50%; background: var(--tag-blunder); color: var(--on-tag-dark); font: 700 .875rem/1.3125rem "Instrument Sans", sans-serif; text-align: center; }
 
 .editor-tools, .editor-foot, .editor-reset { display: flex; gap: .5rem; }
 .editor-reset { flex: 2 1 auto; }

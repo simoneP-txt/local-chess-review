@@ -71,8 +71,8 @@ square.move-dest.oc { background-image: radial-gradient(circle closest-side, tra
 /* What flies when a piece is taken or a move is great: under the piece that slides, over the others. */
 .board-effects { position: absolute; inset: 0; z-index: 7; overflow: hidden; pointer-events: none; }
 .board-effects i { position: absolute; width: 12.5%; height: 12.5%; opacity: 0; }
-.board-effects .ring { border: .375rem solid var(--tag); border-radius: 50%; box-shadow: 0 0 0 1.5px #14262B, inset 0 0 0 1.5px #14262B; }
-.board-effects .spark { width: 2.75%; height: 2.75%; margin: 4.875%; background: var(--tag);
+.board-effects .ring { border: .375rem solid var(--amber); border-radius: 50%; box-shadow: 0 0 0 1.5px #14262B, inset 0 0 0 1.5px #14262B; }
+.board-effects .spark { width: 2.75%; height: 2.75%; margin: 4.875%; background: var(--amber);
   clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%); }
 
 /* Over the pieces, under the one being dragged. */

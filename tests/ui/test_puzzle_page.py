@@ -640,8 +640,6 @@ def test_the_themes_shown(page, base_url, fake, themes, note):
 
 
 def test_every_theme_of_the_database_has_a_name():
-    if not PUZZLE_DB.exists():
-        pytest.skip("engine/puzzles.db is missing")
     with sqlite3.connect(f"{PUZZLE_DB.as_uri()}?mode=ro", uri=True) as db:
         themes = {theme for (row,) in db.execute("SELECT DISTINCT themes FROM puzzles") for theme in (row or "").split()}
     text = (UI / "js" / "i18n.js").read_text(encoding="utf-8")

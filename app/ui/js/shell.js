@@ -91,6 +91,8 @@ document.body.insertAdjacentHTML("beforeend", `
     <div lang="en">
       <p>Chess Review is free software under the GNU GPL 3, with no warranty. The code is at
         github.com/simoneP-txt/local-chess-review.</p>
+      <p>It is an independent project, not affiliated with Chess.com or Lichess: their names only say where the games
+        come from.</p>
       <ul>
         <li>Engine: Stockfish 19 (GNU GPL 3)</li>
         <li>Accuracy: formula adapted from Lichess (GNU AGPL 3)</li>

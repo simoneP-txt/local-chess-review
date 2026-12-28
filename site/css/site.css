@@ -13,9 +13,9 @@
   --amber: #E8A33D; --amber-hover: #F0B04F; --amber-line: #14262B; --on-amber: #14262B;
   --card-line: #8B7C5C; --ctrl: #708183; --ring: #14262B; --bezel: #14262B;
   /* the same in the two themes */
-  --tag-brilliant: #26C6DA; --tag-great: #5B95E6; --tag-best: #6CA165; --tag-excellent: #A5D69A; --tag-good: #C6C8BC; --tag-book: #B7A18A;
-  --tag-forced: #D8E4EB; --tag-inaccuracy: #F4D23C; --tag-mistake: #E56519; --tag-miss: #D66A9A; --tag-blunder: #BF271C;
-  --on-tag: #14262B; --on-tag-blunder: #FFFFFF;
+  --tag-brilliant: #0F4C57; --tag-great: #3C707B; --tag-best: #5FA83B; --tag-excellent: #A3CF86; --tag-good: #DBE6CB; --tag-book: #14262B;
+  --tag-forced: #A8AFA8; --tag-inaccuracy: #F1C06E; --tag-mistake: #E07A26; --tag-miss: #FBF8F0; --tag-blunder: #BF271C;
+  --on-tag: #14262B; --on-tag-dark: #FBF8F0;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme=light]) {
@@ -111,18 +111,18 @@ header nav [aria-current] { --ring: var(--petrol); }
 .tags li { display: flex; align-items: center; gap: .65rem; }
 .tag { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 2.125rem; height: 2.125rem; border: 1.5px solid #14262B; border-radius: 50%; color: var(--on-tag); font-size: 1.0625rem; font-weight: 700; line-height: 1; }
 .tag svg { width: 56%; height: 56%; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.tag.best svg { fill: currentColor; }
-.brilliant { background: var(--tag-brilliant); }
-.great { background: var(--tag-great); }
+.tag:is(.best, .good) svg { fill: currentColor; }
+.brilliant { background: var(--tag-brilliant); color: var(--amber-hover); border-color: currentColor; }
+.great { background: var(--tag-great); color: var(--on-tag-dark); }
 .best { background: var(--tag-best); }
 .excellent { background: var(--tag-excellent); }
 .good { background: var(--tag-good); }
-.book { background: var(--tag-book); }
+.book { background: var(--tag-book); color: var(--on-tag-dark); }
 .forced { background: var(--tag-forced); }
 .inaccuracy { background: var(--tag-inaccuracy); }
 .mistake { background: var(--tag-mistake); }
-.miss { background: var(--tag-miss); }
-.blunder { background: var(--tag-blunder); color: var(--on-tag-blunder); }
+.miss { background: var(--tag-miss); color: var(--tag-blunder); }
+.blunder { background: var(--tag-blunder); color: var(--on-tag-dark); }
 .sum .phone, .puzzles .phone { width: min(100%, 19rem); justify-self: center; aspect-ratio: 390 / 640; }  /* the bottom of the screen is cut */
 .sum .pc { display: none; }
 

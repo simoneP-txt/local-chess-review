@@ -400,7 +400,7 @@ def test_a_special_move_has_its_own_effect(board, uci, effect, flying):
     assert hopping(board) == [square]
     colour = board.page.evaluate("""() => { const style = getComputedStyle(document.querySelector(".board-effects i"));
         return style.borderTopWidth === "0px" ? style.backgroundColor : style.borderTopColor; }""")
-    assert colour == "rgb(38, 198, 218)"  # of the tag
+    assert colour == "rgb(232, 163, 61)"  # amber: the petrol of the tags does not show on the squares
     expect(board.page.locator(".board-tag.pop")).to_have_count(1)
     nothing_flies(board)
     assert hopping(board) == [] and board.pieces() == placement(board.page.evaluate("position"))

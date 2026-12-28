@@ -70,6 +70,16 @@ def test_both_languages_have_the_same_page(visit):
     assert italian == english
 
 
+def test_the_tags_are_those_of_the_app():
+    colours = re.compile(r"(--(?:on-)?tag-[a-z]+): (#[0-9A-F]{6})")
+    app, site = (dict(colours.findall(css.read_text(encoding="utf-8"))) for css in (UI / "css/app.css", SITE / "css/site.css"))
+    assert len(app) == 12 and site == app
+    symbols = dict(re.findall(r'cls: "([a-z]+)", (?:text|path): "([^"]+)"', (UI / "js/icons.js").read_text(encoding="utf-8")))
+    for page in PAGES.values():
+        drawn = re.findall(r'class="tag ([a-z]+)" aria-hidden="true">(?:<svg viewBox="0 0 16 16"><path d=")?([^"<]+)', (SITE / page).read_text(encoding="utf-8"))
+        assert len(symbols) == 11 and dict(drawn) == symbols
+
+
 class Links(HTMLParser):
     def __init__(self, text):
         super().__init__()
