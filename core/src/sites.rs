@@ -1,4 +1,4 @@
-//! The game sites (app spec 6): the only way to the network, one request at a time, and the rest
+//! The game sites: the only way to the network, one request at a time, and the rest
 //! of a site after a 429.
 pub mod chesscom;
 pub mod lichess;

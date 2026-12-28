@@ -1,4 +1,4 @@
-//! A UCI engine behind a line pipe, read as python-chess 1.11.2 reads Stockfish (spec 6.1).
+//! A UCI engine behind a line pipe, read as python-chess 1.11.2 reads Stockfish.
 use std::collections::BTreeMap;
 use std::num::IntErrorKind;
 

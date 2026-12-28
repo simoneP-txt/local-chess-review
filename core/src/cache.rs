@@ -1,4 +1,4 @@
-//! A cache of engine answers per position, in SQLite (spec 6.3, 6.4, 6.6).
+//! A cache of engine answers per position, in SQLite.
 use std::collections::HashMap;
 use std::path::Path;
 use std::time::Duration;
@@ -49,7 +49,7 @@ fn play(fen_text: &str, moves: &[String]) -> Option<String> {
     Some(fen(&pos))
 }
 
-/// Everything an answer depends on (spec 6.3, 6.6).
+/// Everything an answer depends on.
 ///
 /// Stockfish looks for repetitions in the last `h` positions (h = the halfmove clock), and the
 /// hash keys of those positions hold the castling rights and the en passant square. So the key

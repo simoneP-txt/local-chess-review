@@ -1,12 +1,3 @@
-Posiziona qui l'eseguibile di Stockfish.
-
-Windows: scarica l'ultima versione da https://stockfishchess.org/download/
-         (sezione "Windows", link "Download (x86-64)": il binario "universal"
-         sceglie da solo le istruzioni adatte alla CPU).
-         Estrai lo .zip e copia l'eseguibile .exe che contiene in questa cartella
-         rinominandolo in:   stockfish.exe
-
-Risultato finale atteso:
-   engine/stockfish.exe
-
-Linux/Mac (opzionale): metti l'eseguibile come "engine/stockfish".
+stockfish.exe   the engine of the Windows app: python scripts/fetch_stockfish.py windows
+puzzles.db      the puzzles of the app, from the public database of Lichess (CC0). scripts/download_puzzles.py made
+                it on 27 December 2026: it is kept here because Lichess changes its file over time.

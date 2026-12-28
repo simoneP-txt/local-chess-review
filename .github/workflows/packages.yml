@@ -1,0 +1,97 @@
+# Builds the two packages from the code of a version tag, and attests them: whoever downloads one can check that it was
+# made here, and from which commit. "Release" and "Check a package" in DEVELOPMENT.md say what comes before and after.
+# The machine that builds has no secret and no permission but to read the code.
+name: Packages
+on:
+  push:
+    tags: ["v*"]
+permissions: {}
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.22.1
+      - name: Take the version from the tag, after the check that it is a build of the one in the code
+        shell: bash
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          grep -F "\"version\": \"${version%%-*}\"" app/src-tauri/tauri.conf.json
+          echo "{\"version\": \"$version\"}" > app/version.json
+      - run: pip install -r requirements.txt
+      - run: python scripts/fetch_stockfish.py windows
+      - run: npm ci
+        working-directory: app
+      - run: npx tauri build --ci --config version.json
+        working-directory: app
+      - run: Copy-Item "app/src-tauri/target/release/bundle/nsis/*-setup.exe" chess-review-windows.exe
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows
+          path: chess-review-windows.exe
+          if-no-files-found: error
+
+  android:
+    runs-on: windows-2025
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    env:
+      NDK_HOME: C:\Android\android-sdk\ndk\29.0.14206865
+      CC_aarch64_linux_android: C:\Android\android-sdk\ndk\29.0.14206865\toolchains\llvm\prebuilt\windows-x86_64\bin\aarch64-linux-android24-clang.cmd
+      CXX_aarch64_linux_android: C:\Android\android-sdk\ndk\29.0.14206865\toolchains\llvm\prebuilt\windows-x86_64\bin\aarch64-linux-android24-clang++.cmd
+      AR_aarch64_linux_android: C:\Android\android-sdk\ndk\29.0.14206865\toolchains\llvm\prebuilt\windows-x86_64\bin\llvm-ar.exe
+      CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER: C:\Android\android-sdk\ndk\29.0.14206865\toolchains\llvm\prebuilt\windows-x86_64\bin\aarch64-linux-android24-clang.cmd
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.22.1
+      - name: Take the version from the tag, after the check that it is a build of the one in the code
+        shell: bash
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          grep -F "\"version\": \"${version%%-*}\"" app/src-tauri/tauri.conf.json
+          echo "{\"version\": \"$version\"}" > app/version.json
+      - run: pip install -r requirements.txt
+      - run: python scripts/fetch_stockfish.py android
+      - run: npm ci
+        working-directory: app
+      # no key of the app here, so the debug key signs: the real one never leaves the PC of the developer (scripts/apk.py)
+      - run: |
+          $env:JAVA_HOME = $env:JAVA_HOME_21_X64
+          npx tauri android build --ci --apk --target aarch64 --config version.json
+        working-directory: app
+      - run: |
+          Copy-Item app/src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk chess-review-android.apk
+          Compress-Archive chess-review-android.apk chess-review-android-github.zip
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android
+          path: chess-review-android-github.zip
+          if-no-files-found: error
+
+  attest:
+    needs: [windows, android]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          merge-multiple: true
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: chess-review-*
+      - run: sha256sum chess-review-* | tee -a "$GITHUB_STEP_SUMMARY"

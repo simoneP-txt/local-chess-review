@@ -1,4 +1,4 @@
-//! A month of an account (app spec 6): what to ask the site, what to keep, and when a month never
+//! A month of an account: what to ask the site, what to keep, and when a month never
 //! changes again.
 use crate::dates::Month;
 use crate::library::{Library, MonthState, Site, StoredGame};

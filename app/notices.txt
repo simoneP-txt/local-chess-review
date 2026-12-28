@@ -5,6 +5,8 @@ Chess Review
   License: GNU General Public License, version 3 or any later version (part 2 below)
   Free software with no warranty: see sections 15 and 16 of the license.
   Source: https://github.com/simoneP-txt/local-chess-review
+  An independent project, not affiliated with, endorsed by or sponsored by Chess.com or
+  Lichess: their names only say where the games come from.
 
 Stockfish 19, the chess engine
   Copyright (C) 2004-2026 The Stockfish developers

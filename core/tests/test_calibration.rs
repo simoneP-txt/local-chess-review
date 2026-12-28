@@ -1,4 +1,4 @@
-//! Model: its defaults (the Phase 1 thresholds and the Phase 3 calibration), the JSON file that
+//! Model: its defaults (the thresholds of analyzer.py and the calibration), the JSON file that
 //! overrides them field by field, and every rule that reads them.
 mod common;
 

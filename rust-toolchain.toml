@@ -1,0 +1,4 @@
+# The version that builds the packages: rustup installs it by itself.
+[toolchain]
+channel = "1.100.0"
+targets = ["aarch64-linux-android"]

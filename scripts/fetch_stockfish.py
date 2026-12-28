@@ -1,10 +1,11 @@
 """
-Downloads the Stockfish 19 sources and its network into core/vendor/Stockfish/, the tree that
-core/build.rs compiles for Android (see "Android build" in DEVELOPMENT.md).
+Downloads Stockfish 19, the engine of the app.
 
-  python scripts/fetch_stockfish.py
+  python scripts/fetch_stockfish.py windows   the official program, as engine/stockfish.exe
+  python scripts/fetch_stockfish.py android   the sources and the network, in core/vendor/Stockfish/: the tree that
+                                              core/build.rs compiles (see "Android build" in DEVELOPMENT.md)
 
-Both files are checked against the SHA-256 written below and a file with another hash is refused.
+Every file is checked against the SHA-256 written below and a file with another hash is refused.
 The tree is built in core/vendor/Stockfish.tmp and renamed at the end, so an interrupted run keeps
 the old tree. The downloaded files stay in core/vendor/ and are reused while their hash matches.
 
@@ -20,6 +21,7 @@ import os
 import shutil
 import sys
 import tarfile
+import zipfile
 from pathlib import Path
 
 import requests
@@ -32,13 +34,19 @@ NET_NAME = "nn-1a298aa575a0.nnue"
 NET_URL = f"https://tests.stockfishchess.org/api/nn/{NET_NAME}"
 NET_SHA256 = "1a298aa575a085434d29027978dc36867fe9c5bcea9376654b7a8eba1e52dfc2"
 
-VENDOR = Path(__file__).resolve().parent.parent / "core" / "vendor"
+EXE_ZIP_FILE = "stockfish-windows-x86-64-universal.zip"
+EXE_ZIP_URL = f"https://github.com/official-stockfish/Stockfish/releases/download/sf_19/{EXE_ZIP_FILE}"
+EXE_ZIP_SHA256 = "3c8bf1f9ea66a09350a40df4f632288285ac206d99f33ab5842c408fc30b48a7"
+EXE_MEMBER = "stockfish/stockfish-windows-x86-64-universal.exe"
+
+ROOT = Path(__file__).resolve().parent.parent
+VENDOR = ROOT / "core" / "vendor"
 
 # shm.h of sf_19 before and after SHM_EDITS.
 SHM_SHA256_BEFORE = "f0c660b640602b35f9fb324fb799cc37448e03c30b678200ce88f565d23a10d5"
 SHM_SHA256_AFTER = "59664c7f3622e1f2895bf91887ddd405b3874b4c8770508c99fab081f4c15304"
 
-# Shared network (spec 6.2, decision 7). Android has no system wide shared memory in sf_19, so
+# Shared network. Android has no system wide shared memory in sf_19, so
 # each Engine builds its own copy of the 98 MB network. With SF_SHARED_NETWORK the dummy backend
 # of shm.h is replaced by a registry of the process, shm_name -> weak_ptr to one read only copy,
 # the way the system wide memory of the other platforms shares it between processes. The last
@@ -182,11 +190,22 @@ def fetch(vendor: Path = VENDOR, download=download_file) -> Path:
     return tree
 
 
+def fetch_exe(vendor: Path = VENDOR, engine: Path = ROOT / "engine", download=download_file) -> Path:
+    for folder in (vendor, engine):
+        folder.mkdir(parents=True, exist_ok=True)
+    archive = get_file(vendor, EXE_ZIP_FILE, EXE_ZIP_URL, EXE_ZIP_SHA256, download)
+    exe = engine / "stockfish.exe"
+    with zipfile.ZipFile(archive) as z:
+        exe.write_bytes(z.read(EXE_MEMBER))
+    return exe
+
+
 def main() -> int:
-    argparse.ArgumentParser(description=__doc__.split("\n\n")[0]).parse_args()
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("system", choices=["windows", "android"])
     try:
-        print(f"Stockfish tree ready in {fetch()}")
-    except (OSError, ValueError, requests.RequestException, tarfile.TarError) as e:
+        print(f"Ready: {fetch_exe() if parser.parse_args().system == 'windows' else fetch()}")
+    except (OSError, ValueError, requests.RequestException, tarfile.TarError, zipfile.BadZipFile) as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
     return 0

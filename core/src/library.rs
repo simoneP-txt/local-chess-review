@@ -1,4 +1,4 @@
-//! The game library, in SQLite (app spec 5): games, downloaded months, players, accounts,
+//! The game library, in SQLite: games, downloaded months, players, accounts,
 //! settings and saved positions. Names compare ignoring case (the sites' names are ASCII) and keep the site's writing.
 use std::path::Path;
 use std::str::FromStr;
@@ -154,7 +154,7 @@ pub struct StoredGame {
 }
 
 impl StoredGame {
-    /// The ratings the analysis takes: a Lichess one on Chess.com's scale (app spec 6).
+    /// The ratings the analysis takes: a Lichess one on Chess.com's scale.
     pub fn analysis_ratings(&self) -> ByColor<Option<i64>> {
         let of = |rating: Option<i64>| match self.site {
             Site::ChessCom => rating,

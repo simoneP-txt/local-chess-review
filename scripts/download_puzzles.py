@@ -116,7 +116,7 @@ def main():
 
     inserted = 0
     seen = 0
-    last_commit = time.monotonic()
+    last_print = time.monotonic()
 
     # Per-rating-band counter to enforce MAX_PER_RATING_BAND.
     band_counter: dict[int, int] = {}
@@ -168,14 +168,12 @@ def main():
         )
         inserted += 1
 
-        # Periodic commit to avoid buffering too much in memory.
         now = time.monotonic()
-        if now - last_commit > 5.0:
-            conn.commit()
+        if now - last_print > 5.0:
             print(f"      ...seen {seen}, inserted {inserted}", flush=True)
-            last_commit = now
+            last_print = now
 
-    conn.commit()
+    conn.commit()  # only here: a commit by the clock would leave another file at each run
     if inserted == 0:
         conn.close()
         print(f"ERROR: no puzzle passed the filters; {DB_PATH} is unchanged.", file=sys.stderr)

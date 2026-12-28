@@ -6,6 +6,9 @@ Chess Review is an app for Windows and Android: the shell and the pages are in `
 The Python files are tools: they fetch Stockfish and the puzzles, and keep
 [the analyzer the core started from](#the-python-analyzer) with its recorded games.
 
+All the code of the app is here, and GitHub builds the packages from it: [Check a package](#check-a-package)
+says how to make sure of it.
+
 ---
 
 ## The Python analyzer
@@ -53,6 +56,20 @@ that reached it and the move played from it.
 
 ## Setup
 
+What the builds use. Other versions may work, but these made the packages:
+
+| | Version | For |
+| --- | --- | --- |
+| Python | 3.11 or later | the scripts |
+| Rust | 1.100.0 | all: `rust-toolchain.toml` makes [rustup](https://rustup.rs/) install it |
+| Visual Studio Build Tools, "Desktop development with C++" | 2022 or 2026 | Windows |
+| Node.js | 24.22.1 | all: the Tauri command line |
+| JDK | 21 | Android |
+| Android SDK | platform 37 | Android |
+| Android NDK | 29.0.14206865 | Android |
+
+On Windows the Android build also needs the Developer Mode of the system settings: Tauri makes a symbolic link.
+
 ### 1. Python and dependencies
 
 ```powershell
@@ -63,22 +80,19 @@ pip install -r requirements.txt
 
 ### 2. Stockfish
 
-1. Download the latest build from
-   <https://stockfishchess.org/download/> (Windows: *Download (x86-64)*,
-   a universal binary that picks the best instructions for your CPU).
-2. Extract the zip.
-3. Copy the executable into `engine/`, renaming it to **`stockfish.exe`**:
+```powershell
+python scripts\fetch_stockfish.py windows
+```
 
-   ```text
-   engine/stockfish.exe
-   ```
-
-The Windows build of the app, the tests and the `analyze` command look for it there.
+Downloads the official program of Stockfish 19 from its release on GitHub, checks its SHA-256 and puts it in
+`engine/stockfish.exe`, where the Windows build of the app, the tests and the `analyze` command look for it. It is a
+universal one: it picks the best instructions for the CPU.
 
 ### 3. Lichess puzzle database
 
-Generates `engine/puzzles.db` (~19 MiB, at most 5000 puzzles per 100-point
-rating band), the puzzles of the app. The build needs it:
+Nothing to do: `engine/puzzles.db`, the puzzles of the app, is in the repository (~19 MiB, at most 5000 puzzles per
+100-point rating band). Lichess changes its database over time, so the same file could not be made again later. To make
+a newer one, or to compare it with the one of Lichess:
 
 ```powershell
 python scripts\download_puzzles.py
@@ -156,13 +170,16 @@ which is not tracked.
   engine; always runs.
 - `test_puzzles_db.py` — `engine/puzzles.db`, opened read only: columns, at
   least one row, an even number of plies, ratings in 400-2800, legal solutions (the
-  slowest test; skipped without the file). `trim_puzzles.trim` on a
+  slowest test). `trim_puzzles.trim` on a
   temporary DB, and `download_puzzles.stream_csv` and `main` on a fake
   download (a failed one keeps the old DB), always run.
 - `test_chess_api.py` — `get_current_month_games` on a stubbed archive, with
   no network request: it skips the variant games. Always runs.
 - `test_fetch_stockfish.py` — `fetch_stockfish.py` on a fake download,
   with no network request. Always runs.
+- `test_apk.py` — `apk.py` on small invented APKs. Always runs.
+- `test_workflows.py` — the actions of `.github/workflows/` have a fixed version, and the packages
+  the names the website leads to. Always runs.
 - `test_licenses.py` — `app/ui/licenses.txt` holds the credits, the two GNU licenses and
   the crate versions of `Cargo.lock`. Always runs.
 - `test_site_version.py` — `site_version.py` on invented answers of GitHub. Always runs.
@@ -365,7 +382,7 @@ uninstalling on Windows keeps it unless you tick the box.
 
 ### Build
 
-For both: `npm ci` in `app/`, and `engine/puzzles.db` (see "Setup").
+For both: the tools of "Setup", and `npm ci` in `app/`.
 
 Windows, with `engine\stockfish.exe` in place:
 
@@ -375,9 +392,8 @@ npx tauri build                # installer in src-tauri\target\release\bundle\ns
 npx tauri build --no-bundle    # only src-tauri\target\release\chess-review.exe
 ```
 
-Android, only `arm64-v8a`: SDK platform 37, NDK r29, a JDK, the Rust target, the Stockfish sources and the four
-compiler variables of "Android build" below, plus `ANDROID_HOME`, `NDK_HOME` and `JAVA_HOME`. The first build downloads
-Gradle.
+Android, only `arm64-v8a`: the Stockfish sources and the four compiler variables of "Android build" below, plus
+`ANDROID_HOME`, `NDK_HOME` and `JAVA_HOME`. The first build downloads Gradle.
 
 ```powershell
 cd app
@@ -390,13 +406,8 @@ The release APK is signed with the key named in `app/src-tauri/gen/android/keyst
 updates an app only if the key is the same: without the key, a new version means uninstalling the old one and losing
 its data.
 
-Rust writes the paths of the sources in the program, and with them the Windows user name of who builds it. For a package
-to publish, first set these two variables, which put `~` in its place:
-
-```powershell
-$env:CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS = "--remap-path-prefix=$env:USERPROFILE=~"
-$env:CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS = $env:CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS
-```
+Rust writes the paths of the sources in the program, and with them the Windows user name of who builds it: do not give
+others a package of your PC. Those to publish are built by GitHub.
 
 ### Release
 
@@ -404,12 +415,52 @@ $env:CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS = $env:CARGO_TARGET_X86_64_PC_
    `bundle.android.versionCode` in `tauri.conf.json` by one: Android refuses a lower number than the one installed.
 2. If `Cargo.lock` changed, run `python scripts\licenses.py`: it writes `app/ui/licenses.txt`, the text behind "Credits
    and licenses" in the app. The part written by hand is `app/notices.txt`.
-3. Run the tests, build both packages and try them.
-4. Publish them in a GitHub release with a tag like `v2.0.0`, as the latest one and not as a pre-release. The files are
-   always called `chess-review-windows.exe` and `chess-review-android.apk`: the buttons of the website lead to these
-   names. The GPL asks for the source of what is published, so the tag must hold the code of the packages.
-5. Run the "Site" action **at once** (see "The website"). Until it ends the buttons already give the new files, but the
+3. Run the tests and bring the code into `main`.
+4. Push a tag like `v2.0.0`: the "Packages" action (`.github/workflows/packages.yml`) builds both packages from it and
+   attests them. A tag like `v2.0.0-beta.1` gives a version to try, with that number.
+5. Take the two files from the page of the run and sign the Android one with the key of the app, which never leaves the
+   PC of the developer:
+
+   ```powershell
+   python scripts\apk.py sign chess-review-android-github.zip chess-review-android.apk
+   ```
+
+6. Try both packages.
+7. Draft a GitHub release on that tag, as the latest one and not as a pre-release, with three files:
+   `chess-review-windows.exe`, `chess-review-android.apk` and `chess-review-android-github.zip`. The buttons of the
+   website lead to the first two names. Then publish it: from that moment nobody can change the files or the tag
+   (immutable releases, in the settings of the repository).
+8. Run the "Site" action **at once** (see "The website"). Until it ends the buttons already give the new files, but the
    page shows the old version and fingerprints, and the app does not know that there is a new version.
+
+### Check a package
+
+GitHub builds the packages on its own machines, from the code of the tag, and signs a statement that ties each file to
+the commit and to the steps that made it. With the [GitHub command line](https://cli.github.com/) and Python:
+
+```powershell
+gh attestation verify chess-review-windows.exe --repo simoneP-txt/local-chess-review
+gh attestation verify chess-review-android-github.zip --repo simoneP-txt/local-chess-review
+python scripts\apk.py check chess-review-android-github.zip chess-review-android.apk
+```
+
+The third line is for the Android app. The zip holds the package as GitHub built it, and the one to install is the same
+with the signature of the app, added on the developer's PC because Android asks for the same key at every update. The
+command says if anything else has changed. `apksigner verify --print-certs` shows the certificate of the key, with this
+SHA-256: `016ba435da1d94cfde79cb258df18993bf1b80acb483a5e2346207899d6e1d1a`.
+
+This proves where a file comes from, not that the code is harmless: for that there is the code. The places to start
+from:
+
+- **Network:** `core/src/sites/online.rs` is the only code that makes requests, for the games (`sites.rs`) and for the
+  latest version (`release.rs`). The pages can only load pictures of the players (`csp` in `tauri.conf.json`).
+- **Third parties:** `app/ui/vendor/VENDOR.md` and `scripts/fetch_stockfish.py` have the source and the SHA-256 of each
+  file, `Cargo.lock` and `package-lock.json` those of the libraries.
+- **Your own build** gives the same files as the package, but for the program itself (`chess-review.exe` in the
+  installer, `libchess_review_lib.so` in the APK), where the folder of the build leaves small differences.
+
+Three things are not in the repository: the key that signs the Android app, the working notes, and the games of real
+people used for the tests, with the reference reviews behind the [calibrated rules](#calibrated-rules).
 
 ### License
 
@@ -503,7 +554,8 @@ Toolchain: Rust 1.100 (stable, MSVC), edition 2024. Dependencies:
 ### Calibrated rules
 
 The core gave the same analysis as `analyzer.py`, field by field, up to commit `291d828`. Its rules were then
-calibrated (Phase 3), so its classes, accuracy and performance Elo differ from those of `analyzer.py` on purpose.
+calibrated on a private set of reference reviews, which is not published, so its classes, accuracy and performance Elo
+differ from those of `analyzer.py` on purpose.
 The numbers are the fields of `Model` (`model.rs`), and the calibrated values are its defaults:
 
 | Rule | What it does | Fields and defaults |
@@ -518,7 +570,7 @@ The numbers are the fields of `Model` (`model.rs`), and the calibrated values ar
 | Performance Elo | `0.7 * rating + 0.3 * curve(accuracy) + 150`, kept within 100 and 3500; the curve alone without a rating, or for a colour that never moved | `elo_rating_weight` 0.7, `elo_offset` 150 |
 | Phases | As in `analyzer.py`, but the 20 plies of the opening count from the move number of the FEN. A FEN that says move 1 is past the opening, unless its position is in the openings database or is the starting array, whole or with pieces missing. Each phase of a player also has an accuracy, the one the summary shows: the formula of the game on the moves of the phase | none |
 
-The four WP thresholds of the other classes are still those of Phase 1. The order is forced, Brilliant, Great,
+The four WP thresholds of the other classes are still those of `analyzer.py`. The order is forced, Brilliant, Great,
 Book, Miss, then the class of the WP drop. `analyze --replay <dir> --model <file>` tries other values on recorded
 answers, with no engine and no build; a value is good when it holds from depth 12 to 18, not at 15 alone.
 
@@ -575,8 +627,7 @@ not exe processes. Only `aarch64-linux-android` is built, with NDK r29 (`%NDK_HO
 From PowerShell, in the project root:
 
 ```powershell
-rustup target add aarch64-linux-android                 # once
-.\.venv\Scripts\python.exe scripts\fetch_stockfish.py   # once: sources and net into core\vendor\
+.\.venv\Scripts\python.exe scripts\fetch_stockfish.py android   # once: sources and net into core\vendor\
 $bin = "$env:NDK_HOME\toolchains\llvm\prebuilt\windows-x86_64\bin"
 $env:CC_aarch64_linux_android = "$bin\aarch64-linux-android24-clang.cmd"
 $env:CXX_aarch64_linux_android = "$bin\aarch64-linux-android24-clang++.cmd"
@@ -689,7 +740,8 @@ local-chess-review/
 ├── requirements-dev.txt    # extra deps: pytest, playwright
 ├── DEVELOPMENT.md          # this file
 ├── LICENSE                 # GPL 3; core/LICENSE-AGPL.txt is for the accuracy (see "License")
-├── .github/workflows/site.yml # publishes the website, by hand
+├── .github/workflows/      # packages.yml builds the packages of a tag, site.yml publishes the website, by hand
+├── rust-toolchain.toml     # the version of Rust
 ├── app/                    # the Windows and Android app: Tauri shell and pages (see "The app")
 ├── site/                   # the website (see "The website")
 ├── core/                   # Rust core: analysis, engines, cache, game sites, library (package review-core)
@@ -697,7 +749,7 @@ local-chess-review/
 │   ├── Cargo.lock
 │   ├── build.rs            # Android only: compiles vendor/Stockfish and cpp/sfshim.cpp
 │   ├── cpp/sfshim.cpp      # Stockfish's Engine class behind a C line API (Android)
-│   ├── vendor/             # git-ignored: sf_19 sources and net, from scripts/fetch_stockfish.py
+│   ├── vendor/             # git-ignored: sf_19 sources and net, from scripts/fetch_stockfish.py android
 │   ├── src/
 │   │   ├── lib.rs          # modules, ByColor<T>, pub use of analyze_pgn
 │   │   ├── engine.rs       # Score, Line, EngineRequest, trait Engine
@@ -718,7 +770,7 @@ local-chess-review/
 │   │   ├── pool.rs         # Pool: N engines on the positions of a game
 │   │   ├── cache.rs        # Cache: engine answers per position, in SQLite
 │   │   ├── live.rs         # Variant, analyze_game: plies as soon as they are final
-│   │   ├── model.rs        # Model: the numbers of classes, accuracy and Elo, calibrated in Phase 3
+│   │   ├── model.rs        # Model: the numbers of classes, accuracy and Elo, calibrated
 │   │   ├── record.rs       # Recorder: writes <id>.engine.json
 │   │   ├── dates.rs        # Month, UTC dates
 │   │   ├── sites.rs        # the way to the game sites: one request at a time, rest after a 429
@@ -750,7 +802,8 @@ local-chess-review/
 │   ├── licenses.py         # writes app/ui/licenses.txt, the credits shown in the app
 │   ├── site_version.py     # writes version.json of the website from the GitHub releases
 │   ├── site_shots.py       # takes the pictures of the website, with the game of site_game.pgn
-│   ├── fetch_stockfish.py  # downloads sf_19 and its net into core/vendor/, checks the hashes
+│   ├── fetch_stockfish.py  # downloads Stockfish 19, for Windows or for Android, and checks the hashes
+│   ├── apk.py              # signs the APK built by GitHub, checks that only the signature changes
 │   ├── download_puzzles.py # one-shot: downloads + filters Lichess puzzles
 │   ├── trim_puzzles.py     # one-shot: trims an existing puzzles.db
 │   └── baseline.py         # baseline: fetch, fixtures, engine-diff, replay, diff, timing
@@ -759,11 +812,13 @@ local-chess-review/
 │   ├── test_analyzer.py
 │   ├── test_accuracy.py    # game accuracy: lila's test cases, series computed by hand
 │   ├── test_openings.py    # Book and result["opening"]: the real TSVs, a scripted engine
-│   ├── test_puzzles_db.py  # engine/puzzles.db (that check skipped without it), trim, download
+│   ├── test_puzzles_db.py  # engine/puzzles.db, trim, download
 │   ├── test_chess_api.py   # get_current_month_games on a stubbed archive: the variant filter
 │   ├── test_engine_replay.py
 │   ├── test_baseline.py
 │   ├── test_fetch_stockfish.py # fetch_stockfish.py on a fake download
+│   ├── test_apk.py         # apk.py on small invented APKs
+│   ├── test_workflows.py   # the actions have a fixed version, the packages have their names
 │   ├── test_licenses.py    # app/ui/licenses.txt is up to date
 │   ├── test_site_version.py # site_version.py on invented answers
 │   ├── test_fixtures.py    # skipped without fixtures/
@@ -775,9 +830,9 @@ local-chess-review/
 ├── data/
 │   └── chess-openings/     # a.tsv ... e.tsv (lichess-org/chess-openings, CC0) + README.md
 └── engine/
-    ├── README.txt          # how to download Stockfish
-    ├── stockfish.exe       # (DOWNLOAD MANUALLY)
-    └── puzzles.db          # (CREATED BY scripts\download_puzzles.py)
+    ├── README.txt          # where the two files come from
+    ├── stockfish.exe       # git-ignored: scripts\fetch_stockfish.py windows
+    └── puzzles.db          # the puzzles, made by scripts\download_puzzles.py
 ```
 
 ---
@@ -798,7 +853,7 @@ local-chess-review/
 
 ## Troubleshooting
 
-- **`cargo test` or the Windows build does not find Stockfish** → check that
-  `engine/stockfish.exe` exists.
+- **`cargo test` or the Windows build does not find Stockfish** → run
+  `python scripts\fetch_stockfish.py windows`.
 - **429 from a game site** → the app waits a minute before it asks again.
 - **Analysis too slow** → lower the depth in the **Engine** panel.

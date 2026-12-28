@@ -47,7 +47,7 @@ const SOURCES: &[&str] = &[
 // refuses and the app cannot analyze. Add a build without dotprod and pick one at start if those
 // phones matter.
 // CXXFLAGS of `make build ARCH=armv8-dotprod COMP=ndk` in sf_19, the target the official binary
-// picked on the phone in the phase 4 spike, minus -fPIE (cc builds -fPIC) and -flto=full (rustc
+// picked on the phone in a trial, minus -fPIE (cc builds -fPIC) and -flto=full (rustc
 // runs the final link).
 const FLAGS: &[&str] = &[
     "-std=c++17",
@@ -89,7 +89,7 @@ fn link_stockfish() {
     let src = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap()).join("vendor/Stockfish/src");
     assert!(
         src.join("shm.h").exists(),
-        "no Stockfish sources in {}: run scripts/fetch_stockfish.py",
+        "no Stockfish sources in {}: run scripts/fetch_stockfish.py android",
         src.display()
     );
     let mut build = cc::Build::new();

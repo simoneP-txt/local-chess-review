@@ -18,21 +18,25 @@ shows the better move: the queen to e3.*
 for Windows and Android. The page also says what to do when Windows or Android ask for
 a confirmation. An update keeps your games and reviews.
 
+GitHub builds both packages from the code of this repository, and
+[anyone can check it](DEVELOPMENT.md#check-a-package).
+
 What the app needs:
 
 | | Windows | Android |
 | --- | --- | --- |
-| System | 10 or 11, 64-bit | 7 or later, 64-bit |
+| System | 10 or 11, 64-bit | 7 or later, 64-bit: some low-cost phones have a 32-bit Android, and the app does not install there |
 | Processor | any 64-bit Intel or AMD | ARM; some older ones cannot run the analysis, and the app tells you |
 | Memory | 4 GB (estimate) | 4 GB (estimate) |
 | Free space | 140 MB, plus your games | 140 MB, plus your games |
 
 On a PC each engine takes about 170 MB of memory. If your device is short of it, lower
-the number of engines in the **Engine** panel. The app needs the internet only to
-download games and to check for a new version.
+the number of engines in the **Engine** panel.
 
-[Version 1.0.0](../../releases/tag/v1.0.0), which opens in the browser, is still
-there but no longer developed.
+The app uses the internet to download games, player profiles and pictures, to check
+for a new version, and to report a crash if you choose to. On Windows the installer
+also downloads WebView2 from Microsoft, the system part that draws the pages, if your
+PC does not have it.
 
 ## What it does
 
@@ -65,10 +69,11 @@ the developer.
 
 ## Disclaimer
 
-This is a personal, non-commercial project, not affiliated with or endorsed by
-any chess platform. It downloads games only through the platform's public API,
-whose terms and rate limits you are responsible for respecting. The analysis runs
-on your device, and no server of this project receives your games.
+This is a personal, non-commercial project. It is not affiliated with, endorsed by or
+sponsored by Chess.com or Lichess: their names only say where the games come from. It
+downloads games only through their public APIs, whose terms and rate limits you are
+responsible for respecting. The analysis runs on your device, and no server of this
+project receives your games.
 
 ## License and credits
 

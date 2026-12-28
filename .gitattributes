@@ -1,0 +1,4 @@
+# The same bytes on every computer: the pages of app/ui go into the program as they are on the disk.
+* text=auto eol=lf
+*.bat text eol=crlf
+*.db binary

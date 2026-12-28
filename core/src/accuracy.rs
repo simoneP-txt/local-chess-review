@@ -1,5 +1,5 @@
 //! Accuracy: lila's AccuracyPercent, with the move decay and the weight of the two means taken
-//! from the Model (calibrated in Phase 3).
+//! from the Model (calibrated).
 //!
 //! Adapted from lila, modules/analyse AccuracyPercent.scala (<https://github.com/lichess-org/lila>),
 //! copyright (c) 2012-2026 the lila authors; rewritten in Rust and changed in 2026.
@@ -16,7 +16,7 @@ pub fn lichess_win_pct(cp: i32) -> f64 {
 }
 
 /// Accuracy 0-100 of a move from the mover's win% before and after it: lila's formula with the
-/// decay of the model (calibrated in Phase 3, see Model::acc_decay).
+/// decay of the model (calibrated, see Model::acc_decay).
 pub fn move_accuracy_lichess(before_pct: f64, after_pct: f64, model: &Model) -> f64 {
     if after_pct >= before_pct {
         return 100.0;

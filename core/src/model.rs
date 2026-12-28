@@ -1,7 +1,7 @@
 //! The numbers of the classification and of the accuracy: thresholds on the WP drop, the Great and
 //! the Brilliant rules, the WP slope by rating, the cost of a mate that moves, the accuracy decay
 //! and mean, and the performance Elo blend. The thresholds default to the constants of scoring.rs,
-//! the rest to the Phase 3 calibration. A JSON file overrides them.
+//! the rest to the calibration. A JSON file overrides them.
 use crate::scoring::{EXCELLENT_MAX, GOOD_MAX, INACCURACY_MAX, MISTAKE_MAX};
 
 #[derive(Clone, Debug, PartialEq, serde::Deserialize)]
@@ -73,7 +73,7 @@ impl Default for Model {
             good_max: GOOD_MAX,
             inaccuracy_max: INACCURACY_MAX,
             mistake_max: MISTAKE_MAX,
-            // calibrated in Phase 3
+            // calibrated
             great_only_2nd_drop: 0.10,
             great_wp_floor: 0.40,
             great_wp_ceiling: 0.90,

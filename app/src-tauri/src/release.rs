@@ -1,4 +1,4 @@
-//! The website: which version is the latest (spec 6), and the way there.
+//! The website: which version is the latest, and the way there.
 use std::io::Read;
 
 use review_core::library::Library;

@@ -34,6 +34,8 @@ android {
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
         versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
     }
+    // a list of the libraries that only Google can read: nothing in the package has to be taken on trust
+    dependenciesInfo { includeInApk = false }
     signingConfigs {
         create("release") {
             if (keystoreFile.exists()) {

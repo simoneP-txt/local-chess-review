@@ -1,6 +1,7 @@
 import hashlib
 import io
 import tarfile
+import zipfile
 
 import pytest
 
@@ -115,3 +116,18 @@ def test_archive_member_outside_the_tree_is_refused(tmp_path, fake, monkeypatch)
     with pytest.raises(Exception):
         fs.fetch(tmp_path, lambda url, dest: dest.write_bytes(evil if url == fs.ARCHIVE_URL else NET))
     assert not (tmp_path.parent / "evil").exists()
+
+
+def test_fetch_exe_takes_the_program_out_of_the_official_zip(tmp_path, monkeypatch):
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("stockfish/README.md", "readme")
+        z.writestr(fs.EXE_MEMBER, b"program")
+    monkeypatch.setattr(fs, "EXE_ZIP_SHA256", sha(buf.getvalue()))
+    vendor, engine = tmp_path / "vendor", tmp_path / "engine"
+    assert fs.fetch_exe(vendor, engine, lambda url, dest: dest.write_bytes(buf.getvalue())) == engine / "stockfish.exe"
+    assert (engine / "stockfish.exe").read_bytes() == b"program"
+    monkeypatch.setattr(fs, "EXE_ZIP_SHA256", "0" * 64)
+    with pytest.raises(ValueError, match="SHA-256"):
+        fs.fetch_exe(vendor, engine, lambda url, dest: dest.write_bytes(b"something else"))
+    assert (engine / "stockfish.exe").read_bytes() == b"program"

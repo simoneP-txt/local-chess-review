@@ -535,7 +535,7 @@ fn test_classify_checks_the_engine_answers() {
 
 #[test]
 fn test_engine_requests_carry_start_fen_and_moves() {
-    // spec 6.3, note 2: request i holds the game's first position and the first i moves, so a
+    // request i holds the game's first position and the first i moves, so a
     // real engine sees what python-chess shows Stockfish; the values are python-chess's
     let from_fen = "[SetUp \"1\"]\n[FEN \"4k3/8/8/8/8/8/4P3/4K3 w KQkq - 0 0\"]\n\n\
                     1. e4 Kd7 2. Kd2 Ke6 *\n";

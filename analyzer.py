@@ -1,5 +1,5 @@
 """
-PHASE 2 + PHASE 3 (strict refactor) - Stockfish-based analysis engine using
+Stockfish-based analysis engine using
 the "Expected Points Model".
 
 Per-move pipeline (Stockfish searches every position once, with multipv=2):

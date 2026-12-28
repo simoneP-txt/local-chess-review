@@ -1,7 +1,6 @@
 """engine/puzzles.db and the scripts that build it.
 
-Only the check of the real file needs engine/puzzles.db, and it opens the file read only.
-The tests of the scripts run on a temporary DB and on a fake download.
+The check of the real file opens it read only. The tests of the scripts run on a temporary DB and on a fake download.
 """
 import io
 import sqlite3
@@ -46,7 +45,6 @@ def puzzle_ids(monkeypatch, tmp_path):
     return ids
 
 
-@pytest.mark.skipif(not trim_puzzles.DB_PATH.exists(), reason="engine/puzzles.db is missing")
 def test_puzzles_db_has_the_columns_lengths_ratings_and_legal_solutions():
     uri = f"{trim_puzzles.DB_PATH.as_uri()}?mode=ro"
     with closing(sqlite3.connect(uri, uri=True)) as conn:

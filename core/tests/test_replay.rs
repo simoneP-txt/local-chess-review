@@ -220,7 +220,7 @@ fn read_json(path: &Path) -> Value {
 
 #[test]
 fn test_replay_command_matches_the_stored_mini_game() {
-    // the stored file is the core's own analysis with the Phase 3 rules, not analyzer.py's
+    // the stored file is the core's own analysis with the calibrated rules, not analyzer.py's
     let out = temp_dir("test_replay_command_matches_the_stored_mini_game");
     let (code, stdout, _) = run_replay(&[&data_dir(), &out]);
     assert_eq!(code, Some(0), "{stdout}");

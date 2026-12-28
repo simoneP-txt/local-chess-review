@@ -1,4 +1,4 @@
-//! After a crash (spec 7): a panic leaves a line in a file, a normal end takes it away, and the next
+//! After a crash: a panic leaves a line in a file, a normal end takes it away, and the next
 //! start offers to report it. Tally gets the three fields when its form opens, the developer when the
 //! person sends it.
 use std::path::{Path, PathBuf};

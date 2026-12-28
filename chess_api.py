@@ -1,5 +1,5 @@
 """
-PHASE 1 (refactor) - Public chess platform API wrapper with enriched data.
+Public chess platform API wrapper with enriched data.
 
 For each game returns: date, opponent, result, time class, PGN,
 post-game Elo of both players, ISO country code (for flags).

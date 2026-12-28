@@ -28,11 +28,10 @@ __pycache__/
 Thumbs.db
 desktop.ini
 
-# --- Engine binaries and large databases (download locally, don't ship) ---
+# --- Engine binaries and downloads ---
 engine/stockfish
 engine/stockfish.exe
 engine/stockfish-*
-engine/puzzles.db
 engine/puzzles.tmp.db*
 engine/lichess_puzzles.csv
 
@@ -76,7 +75,7 @@ docs/measurements/
 .superpowers/
 .taste-skill/
 
-# --- Stockfish sources and net for the Android build (scripts/fetch_stockfish.py) ---
+# --- Stockfish sources and net for the Android build (scripts/fetch_stockfish.py android) ---
 core/vendor/
 
 # --- Tauri app: build output, npm packages, the APK signing key ---
