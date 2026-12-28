@@ -16,7 +16,7 @@ expect = sync_api.expect
 
 SOLVED = "Risolto!"
 FINISHED = "Finito"
-WRONG = "Non è questa"
+WRONG = "Non è questa, riprova"
 PUZZLE_DB = ROOT / "engine" / "puzzles.db"
 HINT, SOLUTION = "Suggerimento", "Mostra la soluzione"
 PROMOTION_FEN = "k7/4P3/8/8/8/7r/8/K7 b - - 0 1"
@@ -639,6 +639,16 @@ def test_the_themes_shown(page, base_url, fake, themes, note):
     expect_note(page, note)
 
 
+@pytest.mark.parametrize("page, lang, status", [((320, 545), "it", "Non è questa"), ((320, 545), "en", "Not this one"),
+                                                ((360, 616), "it", WRONG)], indirect=["page"], ids=["320-it", "320-en", "360-it"])
+def test_a_wrong_move_says_to_try_again_where_it_fits(page, base_url, fake, lang, status):
+    page.add_init_script(f'localStorage.setItem("chessreview.lang", "{lang}");')
+    open_waiting(page, base_url, fake)
+    page.wait_for_function("() => puzzleStep === 1")
+    play(page, "click", "a7", "a6")
+    expect_status(page, status)
+
+
 def test_every_theme_of_the_database_has_a_name():
     with sqlite3.connect(f"{PUZZLE_DB.as_uri()}?mode=ro", uri=True) as db:
         themes = {theme for (row,) in db.execute("SELECT DISTINCT themes FROM puzzles") for theme in (row or "").split()}
@@ -656,7 +666,7 @@ def test_a_decided_puzzle_changes_language(page, base_url, fake):
     play(page, "click", "a7", "a6")
     expect_note(page, "Matto del corridoio, forchetta")
     choose_lang(page, "en")
-    expect_status(page, "Not this one")
+    expect_status(page, "Not this one, try again")
     expect_note(page, "Back-rank mate, fork")
     expect(page.get_by_role("button", name="Show the solution")).to_be_visible()
     expect(page.get_by_role("button", name="Next puzzle")).to_be_enabled()

@@ -51,8 +51,9 @@ function showPuzzle() {
   card.classList.toggle("failed", puzzleError !== null && !puzzleData);
 
   const solver = puzzleData && (puzzleData.fen.split(" ")[1] === "w" ? "black" : "white");
-  byId("puzzle-title").innerHTML = t(puzzleView === "turn" ? `puzzle.turn_${solver}` : `puzzle.${puzzleView}`);
-  // Before the note, which is measured: the points take room from it.
+  const title = byId("puzzle-title");
+  title.innerHTML = t(puzzleView === "turn" ? `puzzle.turn_${solver}` : `puzzle.${puzzleView}`);
+  // Before the title and the note, which are measured: the points take room from them.
   const { elo, change, speed, moves, right } = puzzleJoining ?? puzzleElo ?? {};
   document.querySelector(".puzzle-elo").hidden = !puzzleElo;
   byId("puzzle-elo").textContent = elo ?? "";
@@ -61,6 +62,7 @@ function showPuzzle() {
   // Why these points, when there is something to explain.
   byId("puzzle-why").textContent = speed > 0 ? t("puzzle.with_speed", { points: change - speed, speed })
     : change < 0 && right > 0 ? t("puzzle.moves_right", { right, moves }) : t("puzzle.your_elo");
+  if (puzzleView === "wrong" && title.scrollWidth > title.clientWidth) title.textContent = t("puzzle.wrong_short");
 
   showPuzzleTime();
   const note = byId("puzzle-note");
