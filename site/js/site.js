@@ -82,10 +82,10 @@ async function readVersion() {
   for (const el of all("[data-version]")) el.textContent = ` ${el.dataset.version}\u00a0${version}.`;
   for (const el of all("[data-hash]")) el.textContent = files[el.dataset.hash].sha256;
   byId("hashes").hidden = false;
-  const downloads = { windows: windows.downloads, android: android.downloads, total: windows.downloads + android.downloads };
-  for (const el of all("[data-downloads]")) el.textContent = downloads[el.dataset.downloads].toLocaleString(root.lang);
+  document.querySelector("#downloads b").textContent = (windows.downloads + android.downloads).toLocaleString(root.lang);
+  byId("downloads").hidden = false;
 }
-readVersion().catch(() => {});  // without it only sizes, version and fingerprints are missing
+readVersion().catch(() => {});  // without it only sizes, version, fingerprints and downloads are missing
 
 /* ---------- a link to a closed part opens it ---------- */
 const openPart = (hash) => { if (hash) document.querySelector(`details${hash}`)?.setAttribute("open", ""); };

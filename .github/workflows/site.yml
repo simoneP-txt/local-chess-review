@@ -1,7 +1,10 @@
-# Publishes the website, only by hand and from main: Actions, Site, Run workflow.
+# Publishes the website from main: by hand (Actions, Site, Run workflow) and once a day, for the count of the downloads.
 # The release goes out first: version.json and the buttons of the website lead to its two packages.
 name: Site
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 3 * * *"
 permissions:
   contents: read
   pages: write

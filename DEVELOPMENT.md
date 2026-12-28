@@ -511,7 +511,8 @@ site/
 └── img/                # icon, pictures of the app (it/, en/) and for shared links
 ```
 
-- **Publishing.** `.github/workflows/site.yml` runs only by hand: GitHub, Actions, "Site", "Run workflow", from `main`.
+- **Publishing.** `.github/workflows/site.yml` runs by hand (GitHub, Actions, "Site", "Run workflow", from `main`) and once a day by
+  itself, so what is in `main` is online within a day. GitHub stops the daily run after 60 days without commits.
   The first time it needs Pages on: Settings, Pages, Source "GitHub Actions". It asks GitHub for the releases, and `scripts/site_version.py` writes `version.json` from them: version, date and, for
   each package, size, SHA-256 and downloads. It stops if the latest release lacks one of the two packages. The file is
   not in the repository.
@@ -519,8 +520,8 @@ site/
   first the one for the device it is on. Without `version.json` only sizes, version and fingerprints are missing.
   On Android the page asks for the file from a hidden frame, or the GitHub app would open the link in a window of the
   browser, where Brave does not finish downloads.
-- **Counter.** The line with the downloads (`#downloads`) is hidden. To show it take `hidden` away on both pages, and
-  let the action run once a day too, or the numbers stay those of the last run.
+- **Counter.** The line with the downloads (`#downloads`) shows the sum of all the versions, as of the last run of the
+  action. Without `version.json` it stays hidden.
 - **Pictures.** `python scripts\site_shots.py` takes them again from the pages of the app, with an invented game
   (`scripts/site_game.pgn`). It needs `engine\stockfish.exe` and Cargo.
 - **Feedback.** The link at the bottom of the pages opens the form of the app, one for each language: `2jLXQb` and `xV2rO9`.

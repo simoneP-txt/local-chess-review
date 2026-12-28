@@ -201,16 +201,16 @@ def test_a_phone_does_not_ask_for_the_screens_of_the_pc(visit):
 
 @pytest.mark.parametrize("path, windows, android, count", [
     ("", "Gratis, 84 MB. Per Windows 10 o 11 a 64 bit. Versione 2.0.0. Come si installa", "Gratis, 139 MB. Da Android 7 in su, ARM a 64 bit. Versione 2.0.0. Come si installa",
-     "Scaricata 1057 volte: 1040 su Windows, 17 su Android."),
+     "Scaricata 1057 volte"),
     ("en/", "Free, 84 MB. For 64-bit Windows 10 or 11. Version 2.0.0. How to install it", "Free, 139 MB. For Android 7 or later, 64-bit ARM. Version 2.0.0. How to install it",
-     "Downloaded 1,057 times: 1,040 on Windows, 17 on Android."),
+     "Downloaded 1,057 times"),
 ], ids=["it", "en"])
 def test_the_version_fills_the_page(visit, path, windows, android, count):
     page = visit(path, before=answer(json.dumps(VERSION)), user_agent=WINDOWS)
     expect(page.locator("#get p.windows")).to_have_text(windows)
     expect(page.locator("#get p.android")).to_have_text(android)
     expect(page.locator("#downloads")).to_have_text(count)
-    expect(page.locator("#downloads")).to_be_hidden()  # until Simone says so
+    expect(page.locator("#downloads")).to_be_visible()
     page.click("#file summary")
     expect(page.locator("#hashes dd")).to_have_text(["a1" * 32, "b2" * 32])
     expect(page.locator("#hashes")).to_be_visible()
@@ -225,6 +225,7 @@ def test_without_a_good_version_the_page_stays_whole(visit, body):
     page.wait_for_load_state("networkidle")
     expect(page.locator("#get p.windows")).to_have_text("Gratis. Per Windows 10 o 11 a 64 bit. Come si installa")
     expect(page.locator("#hashes")).to_be_hidden()
+    expect(page.locator("#downloads")).to_be_hidden()
     assert not re.search("undefined|NaN|null", page.inner_text("body"))
     assert page.locator("#get > a").evaluate_all("(all) => all.map((el) => el.href.split('/').pop())") == [
         "chess-review-windows.exe", "chess-review-android.apk"]
