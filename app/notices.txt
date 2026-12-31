@@ -16,6 +16,9 @@ Stockfish 19, the chess engine
   Windows: the official program, unmodified
   Android: built into the app, with a patch that lets the engines share one copy of
   the neural network (scripts/fetch_stockfish.py in our source)
+  In a browser: Stockfish.js 19.0.2, the "lite single-threaded" build, unmodified
+  Copyright (C) 2026 Chess.com, LLC, under the same license, with a small network by Chris Bao
+  Source: https://github.com/nmrugg/stockfish.js/tree/v19.0.2
   Neural network: CC0, trained on data of the Leela Chess Zero project, which is under
   the Open Database License: https://storage.lczero.org/files/training_data
 

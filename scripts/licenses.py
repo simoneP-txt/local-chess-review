@@ -1,10 +1,10 @@
 """
 Writes app/ui/licenses.txt, the text behind "Credits and licenses" in the app: app/notices.txt, the
-two GNU licenses and the licenses of the Rust crates in the Windows and Android packages.
+two GNU licenses and the licenses of the Rust crates in the Windows and Android packages and in the web-app.
 
   python scripts/licenses.py
 
-Run it after a change to app/notices.txt or to app/src-tauri/Cargo.lock. It needs Cargo.
+Run it after a change to app/notices.txt or to the Cargo.lock of app/src-tauri/ or web/. It needs Cargo.
 """
 import json
 import re
@@ -12,23 +12,24 @@ import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-MANIFEST = ["--manifest-path", str(ROOT / "app/src-tauri/Cargo.toml"), "--locked"]
-TARGETS = ("x86_64-pc-windows-msvc", "aarch64-linux-android")
-OURS = {"chess-review", "review-core"}
+TARGETS = {"app/src-tauri": ("x86_64-pc-windows-msvc", "aarch64-linux-android"), "web": ("wasm32-unknown-unknown",)}
+OURS = {"chess-review", "review-core", "review-web"}
 LICENSE_FILE = re.compile(r"(licen[cs]e|copying|copyright|notice|unlicen[cs]e)", re.I)
 
 
-def cargo(*args: str) -> str:
-    return subprocess.run(["cargo", *args, *MANIFEST], check=True, capture_output=True, encoding="utf-8").stdout
+def cargo(folder: str, *args: str) -> str:
+    manifest = ["--manifest-path", str(ROOT / folder / "Cargo.toml"), "--locked"]
+    return subprocess.run(["cargo", *args, *manifest], check=True, capture_output=True, encoding="utf-8").stdout
 
 
 def crates() -> list[dict]:
-    """The packages that end up in the app, on either system."""
-    packages = {(p["name"], p["version"]): p for p in json.loads(cargo("metadata", "--format-version", "1"))["packages"]}
-    used = set()
-    for target in TARGETS:
-        tree = cargo("tree", "--target", target, "-e", "normal", "--prefix", "none", "-f", "{p}")
-        used |= {(name, version[1:]) for name, version in (line.split()[:2] for line in tree.splitlines() if line)}
+    """The packages that end up in the app, on any system."""
+    packages, used = {}, set()
+    for folder, targets in TARGETS.items():
+        packages |= {(p["name"], p["version"]): p for p in json.loads(cargo(folder, "metadata", "--format-version", "1"))["packages"]}
+        for target in targets:
+            tree = cargo(folder, "tree", "--target", target, "-e", "normal", "--prefix", "none", "-f", "{p}")
+            used |= {(name, version[1:]) for name, version in (line.split()[:2] for line in tree.splitlines() if line)}
     return [packages[key] for key in sorted(used) if key[0] not in OURS]
 
 

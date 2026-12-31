@@ -1,0 +1,53 @@
+# The web-app in the real Safari, on a Mac and in the simulator of the iPhone: tests/web/safari.py. It publishes nothing.
+name: Safari
+on:
+  workflow_dispatch:
+  push:
+    branches: [web-app]
+permissions:
+  contents: read
+concurrency:
+  group: safari-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup target add wasm32-unknown-unknown
+      - run: python3 scripts/web_app.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-app
+          path: site/app
+          if-no-files-found: error
+
+  safari:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        where: [mac, iphone]
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: web-app
+          path: build/app
+      - run: |
+          python3 -m venv .venv
+          .venv/bin/pip install pytest
+          .venv/bin/python -um tests.web.safari ${{ matrix.where }} build/app pictures
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pictures-${{ matrix.where }}
+          path: pictures
+          if-no-files-found: ignore

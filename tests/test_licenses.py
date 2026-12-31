@@ -12,10 +12,10 @@ def test_the_credits_and_the_two_gnu_licenses_are_whole():
         assert (ROOT / name).read_text(encoding="utf-8").strip() in SHOWN, name
 
 
-def test_the_rust_crates_have_the_versions_of_the_lock_file():
+def test_the_rust_crates_have_the_versions_of_the_lock_files():
     # a crate added since then goes unseen: only scripts/licenses.py asks Cargo what the app contains
-    lock = tomllib.loads((ROOT / "app/src-tauri/Cargo.lock").read_text(encoding="utf-8"))
-    locked = {(package["name"], package["version"]) for package in lock["package"]}
+    locks = [tomllib.loads((ROOT / folder / "Cargo.lock").read_text(encoding="utf-8")) for folder in ("app/src-tauri", "web")]
+    locked = {(package["name"], package["version"]) for lock in locks for package in lock["package"]}
     crates = SHOWN.partition("https://crates.io/crates/<name>/<version>")[2].partition("---")[0]
     shown = set(re.findall(r"^  (\S+) (\S+), ", crates, re.M))
     assert len(shown) > 200
