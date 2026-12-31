@@ -289,6 +289,10 @@ SCRIPT = r"""async ({scrolls, touch}) => {
 }"""
 
 
+# on Windows the bar stays and <main> scrolls
+SCROLLER = "(document.querySelector('body:has(.window-button) > main') ?? document.scrollingElement)"
+
+
 def check(page, scrolls=False, touch=48):
     """The problems of the page as it is now, one sentence each; [] when there is none.
 
@@ -300,12 +304,8 @@ def check(page, scrolls=False, touch=48):
     options = {"scrolls": scrolls, "touch": touch}
     problems = page.evaluate(SCRIPT, options)
     if scrolls:  # again at the end, where a fixed bar would hide what cannot be scrolled out from under it
-        scroller = page.evaluate_handle("""() => {
-            const main = document.querySelector('body:has(.window-button) > main');  // on Windows
-            return main ?? document.scrollingElement;
-        }""")
-        top = scroller.evaluate("(el) => el.scrollTop")
-        scroller.evaluate("(el) => el.scrollTo({top: el.scrollHeight, behavior: 'instant'})")
+        top = page.evaluate(f"{SCROLLER}.scrollTop")
+        page.evaluate(f"{SCROLLER}.scrollTo({{top: {SCROLLER}.scrollHeight, behavior: 'instant'}})")
         problems = list(dict.fromkeys(problems + page.evaluate(SCRIPT, options)))
-        scroller.evaluate("(el, top) => el.scrollTo({top, behavior: 'instant'})", top)
+        page.evaluate(f"(top) => {SCROLLER}.scrollTo({{top, behavior: 'instant'}})", top)
     return problems

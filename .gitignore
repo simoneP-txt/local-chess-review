@@ -55,6 +55,12 @@ tests/fixtures/
 tests/fixtures-*/
 core/target/
 
+# --- The web-app: scripts/web_app.py builds it ---
+web/target/
+web/vendor/
+site/app/
+site/app.new/
+
 # --- Local planning, state and measurement docs: never published ---
 docs/BRIEF.md
 docs/DECISIONS.md
@@ -71,6 +77,7 @@ docs/phase-3/
 docs/phase-4/
 docs/phase-5/
 docs/phase-6/
+docs/phase-7/
 docs/measurements/
 .superpowers/
 .taste-skill/

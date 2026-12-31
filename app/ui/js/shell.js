@@ -183,6 +183,7 @@ function placePanel() {
   dialog.style.maxHeight = `${innerHeight - top - 8}px`;  // what opens inside it scrolls
 }
 addEventListener("resize", placePanel);
+fullBar.addEventListener("change", placePanel);  // in Safari it changes after the resize
 
 function isIn(el, { clientX, clientY }) {
   const box = el.getBoundingClientRect();
@@ -360,7 +361,7 @@ document.addEventListener("langchange", () => {
 });
 
 /* ---------- Windows has no frame: its three buttons are here. The empty parts of the bar move the window. ---------- */
-if (navigator.userAgent.includes("Windows")) {
+if (navigator.userAgent.includes("Windows") && window.__TAURI__.window) {  // not in a browser
   const appWindow = window.__TAURI__.window.getCurrentWindow();
   const buttons = [["min", () => appWindow.minimize()], ["max", () => appWindow.toggleMaximize()], ["close", () => appWindow.close()]];
   for (const [name, run] of buttons) {

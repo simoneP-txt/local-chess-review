@@ -4,6 +4,7 @@ The server is local and nothing else answers, so a page that needs the internet 
 The tests skip when Playwright or its Chromium is not installed.
 """
 import json
+import os
 import sys
 import threading
 from functools import partial
@@ -15,6 +16,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 UI = ROOT / "app" / "ui"
 CSP = json.loads((ROOT / "app/src-tauri/tauri.conf.json").read_text(encoding="utf-8"))["app"]["security"]["csp"]
+BROWSER = os.environ.get("UI_BROWSER", "chromium")  # webkit is what Safari shows the web-app with
 PHONE, SIDEWAYS, DESKTOP = (390, 844), (844, 360), (1440, 900)
 AVATARS = "https://avatars.test/"  # the only remote address a page may ask for; it never answers
 WINDOWS = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/140.0.0.0 Safari/537.36"
@@ -87,9 +89,11 @@ def browser():
     sync_api = pytest.importorskip("playwright.sync_api")
     with sync_api.sync_playwright() as playwright:
         try:
-            browser = playwright.chromium.launch()
+            browser = getattr(playwright, BROWSER).launch()
         except sync_api.Error:
-            pytest.skip("Chromium for Playwright is not installed: run python -m playwright install chromium")
+            pytest.skip(f"no browser: run python -m playwright install {BROWSER}")
+        if BROWSER != "chromium":  # some tests move a finger, or change the monitor, as only Chromium lets them
+            sync_api.BrowserContext.new_cdp_session = lambda *_: pytest.skip("only in Chromium")
         yield browser
         browser.close()
 

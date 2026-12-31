@@ -481,6 +481,7 @@ function openSite(privacy) {
 async function askAboutCrash() {
   // "": Android knows that nothing went wrong. Nothing at all, where the system does not say: the core may know.
   const reason = window.android?.lastExit?.();
+  await window.__TAURI__.web?.firstPanel();  // only in a browser: how to add it to the Home Screen
   if (welcome() || reason === "") return;
   const error = [await invoke("last_crash").catch(() => null), reason].filter(Boolean).join("; ");
   if (!error) return;

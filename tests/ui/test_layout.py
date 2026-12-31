@@ -168,6 +168,8 @@ def test_low_and_narrow_windows_want_less(page, size, wanted):
      ["8px, 14 wanted"]),
 ], ids=["plain", "zoom", "field", "overlay", "svg"])
 def test_small_text(page, body, words):
+    if "zoom" in body and not page.evaluate("'currentCSSZoom' in document.body"):
+        pytest.skip("this browser does not tell the zoom of an element")
     assert_one(problems(page, f"<main>{body}</main>"), *words)
 
 

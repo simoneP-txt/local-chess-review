@@ -165,7 +165,7 @@ def test_a_bare_game(page, base_url, fake):
     phases = page.locator(".summary-own-phases dd" if page.is_visible("#btn-copy") else ".summary-side")
     assert phases.count() == 6
     for phase in phases.all():
-        assert phase.inner_text().split() == ["–", "Non", "giocata"]  # the words are for the screen reader
+        assert phase.inner_text().replace("–", "– ").split() == ["–", "Non", "giocata"]  # the words are for the screen reader
         assert phase.locator("[aria-hidden]").inner_text() == "–"
     page.click("#btn-start-review")
     expect(page.locator("#moves")).to_be_visible()

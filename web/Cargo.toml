@@ -1,0 +1,27 @@
+[package]
+name = "review-web"
+version = "0.0.0"
+license = "GPL-3.0-or-later"
+edition = "2024"
+rust-version = "1.100"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+review-core = { path = "../core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# the feature gives SQLite the clock and the random numbers of the browser
+sqlite-wasm-rs = { version = "0.6", features = ["wasm-bindgen"] }
+sqlite-wasm-vfs = { version = "0.3", features = ["sahpool"] }
+# the same version as the program of scripts/web_app.py
+wasm-bindgen = "=0.2.131"
+wasm-bindgen-futures = "0.4"
+web-sys = { version = "0.3", features = ["XmlHttpRequest", "XmlHttpRequestResponseType"] }
+js-sys = "0.3"
+
+[profile.release]
+opt-level = "s"
+lto = true

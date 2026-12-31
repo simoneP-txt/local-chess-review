@@ -1,0 +1,7 @@
+/* The panels that only the web-app has (web/panels.js), on top of the styles of the app. */
+.web-panel:focus { outline: 0; }  /* it opens by itself: no button is chosen yet */
+.web-panel .sheet-head { padding-bottom: .375rem; }
+.web-panel > .heading { padding: 1.25rem 0 .5rem; }
+.web-panel p { margin-bottom: .875rem; }
+.web-panel ol { margin: 0 0 .875rem; padding-left: 1.5rem; list-style: decimal; font-weight: 600; }
+.web-panel .button { width: 100%; margin-top: .375rem; }

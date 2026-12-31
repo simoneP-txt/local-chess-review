@@ -5,7 +5,7 @@ import json
 import pytest
 
 from tests.ui.boards import center, click_last_move, drag, effects, king, pieces, settle, squares, tap, turned, watch_effects
-from tests.ui.conftest import (DESKTOP, HOLD, PHONE, SIDEWAYS, choose_lang, close_menu, open_engine)
+from tests.ui.conftest import (BROWSER, DESKTOP, HOLD, PHONE, SIDEWAYS, choose_lang, close_menu, open_engine)
 from tests.ui.test_list_page import asked
 from tests.ui.test_review_page import (GAME, SETTINGS, SETTINGS_SENT, analysis, box, explored, fail, held, open_review, pgn,
                                        reject, resolve)
@@ -267,6 +267,13 @@ def open_command(page, button):
     page.click(button)
 
 
+def after_the_mouse(page, selector):
+    """The keyboard is on this button after a click. In Safari a click gives it to none: Tab brings it there."""
+    if BROWSER == "webkit":
+        page.focus(selector)
+    expect(page.locator(selector)).to_be_focused()
+
+
 @both_sizes
 @pytest.mark.parametrize("leave", ["#btn-prev", "#btn-next", "ArrowLeft", "ArrowRight"])
 def test_the_continuation(page, base_url, fake, leave):
@@ -281,7 +288,7 @@ def test_the_continuation(page, base_url, fake, leave):
     assert tagged(page, wait=False) is None and arrows(page).count() == 0
     assert squares(page, "last-to", BOARD) == {"e4"} and squares(page, "last-from", BOARD) == {"d3"}
     expect(page.locator("#btn-next")).to_have_text("Torna alla partita")
-    expect(page.locator("#btn-next")).to_be_focused()  # the button pressed is gone
+    after_the_mouse(page, "#btn-next")  # the button pressed is gone
     page.clock.run_for(1100)
     expect(line.nth(1)).to_have_class("line-move on")
     page.clock.run_for(20_000)
@@ -368,7 +375,7 @@ def test_the_moves_go_on_by_themselves_up_to_a_mistake(page, base_url, fake):
     page.clock.run_for(2000)
     assert ply(page) == MISTAKE
     plays(page, False)
-    expect(page.locator(PLAY)).to_be_focused()
+    after_the_mouse(page, PLAY)
     page.clock.run_for(5000)
     assert (ply(page), last_review(page)["ply"]) == (MISTAKE, MISTAKE)
 

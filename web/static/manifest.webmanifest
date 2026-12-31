@@ -1,0 +1,12 @@
+{
+  "name": "Chess Review",
+  "short_name": "Chess Review",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#E9E1CE",
+  "theme_color": "#0F4C57",
+  "icons": [
+    { "src": "icons/icon-180.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

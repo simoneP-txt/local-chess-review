@@ -234,15 +234,16 @@ def test_a_recent_account_starts_the_search(page, base_url, fake):
 
 
 def test_removing_a_recent_account(page, base_url, fake):
-    accounts = [{"site": "chesscom", "name": "alpha"}, {"site": "lichess", "name": "gamma"}]
+    accounts = [{"site": "chesscom", "name": name} for name in ("alpha", "gamma", "delta")]
     fake.answers["recent_accounts"] = lambda args: list(accounts)
     fake.answers["forget_account"] = lambda args: accounts.remove(args)
     open_list(page, base_url, fake)
     page.dblclick("button[aria-label='Rimuovi alpha']")  # the second click finds the next search under it
     page.wait_for_selector("#recent-list >> text=alpha", state="detached")
     assert asked(fake, "forget_account") == [{"site": "chesscom", "name": "alpha"}]
-    assert page.locator(".recent-chip").count() == 1
-    assert page.evaluate("document.activeElement.ariaLabel") == "Rimuovi gamma"  # the keyboard goes on
+    assert page.locator(".recent-chip").count() == 2
+    page.press("button[aria-label='Rimuovi gamma']", "Enter")
+    page.wait_for_function("() => document.activeElement.ariaLabel === 'Rimuovi delta'")  # the keyboard goes on
     page.keyboard.press("Enter")
     page.wait_for_function("() => document.activeElement.id === 'username'")
     assert page.is_hidden("#recents")
@@ -945,7 +946,7 @@ def test_the_fold_hands_the_keyboard_to_change(page, base_url, fake, start):
     answer_months(fake)
     open_list(page, base_url, fake)
     page.fill("#username", "alpha")
-    page.click(start)
+    page.press(start, "Enter")
     page.wait_for_selector(".game")
     settle(page)
     assert page.evaluate("document.activeElement.id") == "btn-change"

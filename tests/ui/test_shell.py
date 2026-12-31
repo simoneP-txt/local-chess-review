@@ -306,9 +306,10 @@ def test_a_panel_drops_from_its_button_and_follows_the_window(page, base_url, fa
     assert panel["y"] == pytest.approx(button["y"] + button["height"] + 8, abs=1)
     assert panel["x"] + panel["width"] == pytest.approx(button["x"] + button["width"], abs=1)
     page.set_viewport_size({"width": 390, "height": 844})
-    page.wait_for_timeout(100)
-    panel = page.locator("#engine-dialog").bounding_box()
-    assert (panel["x"], panel["y"] + panel["height"]) == (0, 844)  # from the bottom
+    page.wait_for_function("""() => {
+        const { left, bottom } = document.querySelector("#engine-dialog").getBoundingClientRect();
+        return left === 0 && bottom === 844;  // from the bottom
+    }""")
 
 
 @both_pages
@@ -538,6 +539,16 @@ def test_the_window_buttons_work_with_a_panel_open(page, base_url, fake):
 def test_a_phone_has_no_window_buttons(page, base_url, fake):
     open_list(page, base_url, fake)
     assert page.locator(".window-button").count() == 0
+
+
+@pytest.mark.parametrize("page", [DESKTOP], indirect=True, ids=["1440x900"])
+def test_a_browser_on_windows_has_no_window_buttons(page, base_url, fake):
+    errors = []
+    page.on("pageerror", lambda error: errors.append(error))
+    page.add_init_script("delete window.__TAURI__.window")  # as in the web-app
+    open_list(page, base_url, fake)
+    expect(page.locator("#btn-engine")).to_be_enabled()
+    assert page.locator(".window-button").count() == 0 and not errors
 
 
 # ---------- the texts all the screens share ----------
