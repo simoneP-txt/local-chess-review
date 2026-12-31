@@ -2630,6 +2630,7 @@ name = "review-core"
 version = "0.1.0"
 dependencies = [
  "cc",
+ "js-sys",
  "pgn-reader",
  "rusqlite",
  "rustls",

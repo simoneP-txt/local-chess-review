@@ -1,5 +1,4 @@
 mod crash;
-mod error;
 mod games;
 mod release;
 mod review;
@@ -7,6 +6,8 @@ mod review;
 use std::sync::Arc;
 use std::time::Duration;
 
+use review_core::commands::games::Games;
+use review_core::sites::online::UreqHttp;
 use tauri::webview::PageLoadEvent;
 use tauri::{Manager, RunEvent, WebviewWindowBuilder};
 
@@ -33,7 +34,8 @@ pub fn run() {
             std::fs::create_dir_all(&dir)?;
             app.manage(crash::watch(dir.join(CRASH_FILE)));
             let (library, cache) = (dir.join("library.db"), dir.join("cache.db"));
-            app.manage(games::Data::new(library.clone(), cache.clone()));
+            let http = Box::new(UreqHttp::new());
+            app.manage(Arc::new(Games::new(library.clone(), cache.clone(), http)));
             let resources = app.path().resource_dir()?;
             app.manage(Arc::new(review::Reviews::new(library, cache, resources)));
             review::load_openings();

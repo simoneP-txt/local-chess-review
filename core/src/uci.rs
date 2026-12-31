@@ -11,11 +11,19 @@ use crate::engine::{Engine, EngineRequest, Line, Score};
 
 const STARTING_FEN: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 
-/// The Hash of every engine, in MB.
-pub const HASH_MB: u32 = 128;
+/// The Hash of every engine, in MB. A phone keeps several engines in the memory of one web page.
+pub const HASH_MB: u32 = if cfg!(target_arch = "wasm32") {
+    16
+} else {
+    128
+};
 /// The engine id of the cache keys for the bundled Stockfish with `HASH_MB`: its name and the
 /// Hash, for reading the cache with no engine to ask.
-pub const BUNDLED_ENGINE_ID: &str = "Stockfish 19 hash 128";
+pub const BUNDLED_ENGINE_ID: &str = if cfg!(target_arch = "wasm32") {
+    "Stockfish 19 Lite hash 16"
+} else {
+    "Stockfish 19 hash 128"
+};
 
 /// One command line in, one answer line out.
 pub trait EngineIo: Send {
@@ -85,40 +93,53 @@ impl<I: EngineIo> Engine for UciEngine<I> {
                 .send(&format!("setoption name MultiPV value {multipv}"))?;
             self.multipv = multipv;
         }
-        let mut position = if request.start_fen == STARTING_FEN {
-            "position startpos".to_string()
-        } else {
-            format!("position fen {}", request.start_fen)
-        };
-        if !request.moves.is_empty() {
-            position = format!("{position} moves {}", request.moves.join(" "));
-        }
-        self.io.send(&position)?;
+        self.io.send(&position_command(request))?;
         self.io.send(&format!("go depth {}", request.depth))?;
-        // multipv -> its last info line with a score
-        let mut answers = BTreeMap::new();
-        loop {
-            let text = self.io.read_line()?;
-            match text.split_whitespace().next() {
-                Some("bestmove") => {
-                    check_bestmove(&text, request.fen)?;
-                    break;
-                }
-                Some("info") => {
-                    if let Some((multipv, line, info)) = parse_info(&text)? {
-                        answers.insert(multipv, (line, info));
-                    }
-                }
-                _ => {}
-            }
-        }
-        let (lines, infos) = answers.into_values().unzip();
+        let (lines, infos) = read_answer(&mut || self.io.read_line(), request.fen)?;
         self.last_infos = Some(infos);
         Ok(lines)
     }
 
     fn last_infos(&self) -> Option<Vec<Value>> {
         self.last_infos.clone()
+    }
+}
+
+/// The game so far, from its first position: the engine sees the repetitions.
+pub fn position_command(request: &EngineRequest) -> String {
+    let start = if request.start_fen == STARTING_FEN {
+        "position startpos".to_string()
+    } else {
+        format!("position fen {}", request.start_fen)
+    };
+    if request.moves.is_empty() {
+        start
+    } else {
+        format!("{start} moves {}", request.moves.join(" "))
+    }
+}
+
+/// The lines of a search up to "bestmove", as the answer and the infos of an engine.json call. `fen` is the position.
+pub fn read_answer(
+    read_line: &mut dyn FnMut() -> Result<String, String>,
+    fen: &str,
+) -> Result<(Vec<Line>, Vec<Value>), String> {
+    // multipv -> its last info line with a score
+    let mut answers = BTreeMap::new();
+    loop {
+        let text = read_line()?;
+        match text.split_whitespace().next() {
+            Some("bestmove") => {
+                check_bestmove(&text, fen)?;
+                return Ok(answers.into_values().unzip());
+            }
+            Some("info") => {
+                if let Some((multipv, line, info)) = parse_info(&text)? {
+                    answers.insert(multipv, (line, info));
+                }
+            }
+            _ => {}
+        }
     }
 }
 

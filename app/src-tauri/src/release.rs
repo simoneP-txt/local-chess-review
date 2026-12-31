@@ -1,6 +1,9 @@
 //! The website: which version is the latest, and the way there.
 use std::io::Read;
+use std::sync::Arc;
 
+use review_core::commands::games::Games;
+use review_core::commands::{AppError, now, open_library};
 use review_core::library::Library;
 use review_core::sites::online::UreqHttp;
 use review_core::sites::{Http, HttpRequest, USER_AGENT};
@@ -10,8 +13,7 @@ use serde_json::json;
 use tauri::{AppHandle, State};
 use tauri_plugin_opener::OpenerExt;
 
-use crate::error::AppError;
-use crate::games::{Data, blocking, now, open_library};
+use crate::games::blocking;
 
 pub const SITE: &str = "https://simonep-txt.github.io/local-chess-review/";
 /// GitHub Pages gives the same copy of version.json for this long.
@@ -61,10 +63,10 @@ fn refresh(library: &mut Library, http: &dyn Http, now: i64) -> Result<(), Strin
 #[tauri::command]
 pub async fn new_version(
     app: AppHandle,
-    data: State<'_, Data>,
+    games: State<'_, Arc<Games>>,
     ask: bool,
 ) -> Result<Option<String>, AppError> {
-    let path = data.library.clone();
+    let path = games.library.clone();
     blocking(move || {
         let mut library = open_library(&path)?;
         if ask {

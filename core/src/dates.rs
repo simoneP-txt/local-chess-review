@@ -1,6 +1,36 @@
-//! UTC calendar arithmetic (days to date and back as Howard Hinnant's civil_from_days).
+//! The clock, and UTC calendar arithmetic (days to date and back as Howard Hinnant's civil_from_days).
 use std::fmt;
 use std::str::FromStr;
+#[cfg(target_arch = "wasm32")]
+use std::time::Duration;
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) use std::time::Instant;
+
+/// The clock of std panics in a browser: there it is the one of the page.
+#[cfg(target_arch = "wasm32")]
+#[derive(Clone, Copy)]
+pub(crate) struct Instant(f64);
+
+#[cfg(target_arch = "wasm32")]
+impl Instant {
+    pub fn now() -> Instant {
+        Instant(js_sys::Date::now())
+    }
+
+    pub fn elapsed(self) -> Duration {
+        Duration::from_millis((js_sys::Date::now() - self.0).max(0.0) as u64)
+    }
+}
+
+/// Seconds since 1970.
+pub fn now() -> i64 {
+    #[cfg(target_arch = "wasm32")]
+    return (js_sys::Date::now() / 1000.0) as i64;
+    #[cfg(not(target_arch = "wasm32"))]
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs() as i64)
+}
 
 /// A calendar month, in UTC. Written and read as "2026-12".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]

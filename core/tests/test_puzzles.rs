@@ -4,7 +4,7 @@ mod common;
 use std::path::PathBuf;
 
 use common::temp_db;
-use review_core::puzzles::Puzzles;
+use review_core::puzzles::{Puzzles, band};
 use rusqlite::Connection;
 
 /// A database of `scripts/download_puzzles.py` with one puzzle for each rating.
@@ -86,4 +86,32 @@ fn test_a_database_in_memory() {
     let bytes: &'static [u8] = std::fs::read(path).unwrap().leak();
     let puzzles = Puzzles::from_bytes(bytes).unwrap();
     assert_eq!(puzzles.near(900.0, &[]).unwrap().id, "p900");
+    let puzzles = Puzzles::copied(bytes).unwrap();
+    assert_eq!(puzzles.near(900.0, &[]).unwrap().id, "p900");
+    assert!(Puzzles::copied(b"<html>").is_ok_and(|p| p.near(900.0, &[]).is_err()));
+}
+
+#[test]
+fn test_the_bands_are_those_near_the_elo() {
+    let shares = |elo: f64| {
+        let mut found: Vec<(i64, usize)> = Vec::new();
+        for i in 0..300 {
+            let band = band(elo, i as f64 / 300.0);
+            match found.last_mut() {
+                Some((last, times)) if *last == band => *times += 1,
+                _ => found.push((band, 1)),
+            }
+        }
+        found
+    };
+    // from 200 points below to 100 above, each band as much as it is covered
+    assert_eq!(shares(1200.0), [(1000, 100), (1100, 100), (1200, 100)]);
+    assert_eq!(
+        shares(1234.0),
+        [(1000, 66), (1100, 100), (1200, 100), (1300, 34)]
+    );
+    // the ends of the database
+    assert_eq!(shares(100.0), [(400, 300)]);
+    assert_eq!(shares(400.0), [(400, 300)]);
+    assert_eq!(shares(3500.0), [(2700, 300)]);
 }

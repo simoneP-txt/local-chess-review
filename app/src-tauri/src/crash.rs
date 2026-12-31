@@ -5,9 +5,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 use std::{fs, panic};
 
+use review_core::commands::AppError;
 use tauri::{AppHandle, State, Url};
 
-use crate::error::AppError;
 use crate::release::open;
 
 // Italian and English, with the same fields: a form in two languages needs a paid plan.

@@ -2,6 +2,7 @@ pub mod accuracy;
 pub mod analysis;
 pub mod archive;
 pub mod cache;
+pub mod commands;
 pub mod compare;
 pub mod dates;
 pub mod engine;

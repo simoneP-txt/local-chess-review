@@ -2,15 +2,15 @@
 //! of a site after a 429.
 pub mod chesscom;
 pub mod lichess;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod online;
 
 use std::io::BufRead;
 use std::sync::{Mutex, PoisonError};
-use std::time::Instant;
 
 use serde::de::DeserializeOwned;
 
-use crate::dates::Month;
+use crate::dates::{Instant, Month};
 use crate::library::{Player, Site, SiteGame};
 
 pub const USER_AGENT: &str =

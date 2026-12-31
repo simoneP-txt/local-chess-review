@@ -1,41 +1,36 @@
 //! The commands of the review: analysis, saved reviews, explorer, settings and puzzles.
-use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::ops::Deref;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError, TryLockError};
 
 use review_core::ByColor;
 use review_core::analysis::Analysis;
 use review_core::cache::Cache;
-use review_core::game::{game_from_moves, read_game};
-use review_core::library::{Library, StoredGame};
+use review_core::commands::reviews::{
+    self, DEPTH_MAX, DEPTH_MIN, GameDetails, NextPuzzle, Progress, PuzzlePoints, SavedReview,
+    Settings, SettingsAndSpace, check_position, engine_error, game_key,
+};
+use review_core::commands::{AppError, BOOK, open_library, stored_game};
+use review_core::game::read_game;
 #[cfg(target_os = "android")]
 use review_core::linked::LinkedIo;
 use review_core::live::{self, Event, Explored, Variant, analyze_game};
 use review_core::model::Model;
-use review_core::openings::Book;
-use review_core::pool::{CANCELLED, OLD_CPU, Pool, start_pool};
+use review_core::pool::{CANCELLED, Pool, start_pool};
 #[cfg(not(target_os = "android"))]
 use review_core::process::ProcessIo;
 use review_core::puzzle_elo::PuzzleResult;
-use review_core::puzzles::{Puzzle, Puzzles};
+use review_core::puzzles::Puzzles;
 use review_core::uci::{BUNDLED_ENGINE_ID, HASH_MB};
-use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tauri::State;
 use tauri::ipc::Channel;
 
-use crate::error::AppError;
-use crate::games::{blocking, now, open_library, stored_game};
-
-const DEPTH_MIN: u32 = 10;
-const DEPTH_MAX: u32 = 22;
-const MIB: u64 = 1024 * 1024;
+use crate::games::blocking;
 
 #[cfg(target_os = "android")]
 static PUZZLES: &[u8] = include_bytes!("../../../engine/puzzles.db");
-
-static BOOK: LazyLock<Book> = LazyLock::new(Book::load);
 
 fn cores() -> u32 {
     // the kernel's list, such as "0-7": Android may give the app fewer cores for a while
@@ -49,171 +44,9 @@ fn cores() -> u32 {
     std::thread::available_parallelism().map_or(1, |n| n.get() as u32)
 }
 
-/// 80% of the cores on a PC, half on a phone: the fastest counts measured.
-fn default_engines(cores: u32, android: bool) -> u32 {
-    let share = if android { cores / 2 } else { cores * 8 / 10 };
-    share.max(1)
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Settings {
-    depth: u32,
-    explore_depth: u32,
-    engines: u32,
-    cache_limit_mb: Option<u64>,
-}
-
-impl Settings {
-    fn default_for(cores: u32) -> Settings {
-        let depth = Variant::default_for_app().depth();
-        Settings {
-            depth,
-            explore_depth: depth,
-            engines: default_engines(cores, cfg!(target_os = "android")),
-            cache_limit_mb: None,
-        }
-    }
-
-    /// The nearest settings the app offers.
-    fn inside(self, cores: u32) -> Settings {
-        Settings {
-            depth: self.depth.clamp(DEPTH_MIN, DEPTH_MAX),
-            explore_depth: self.explore_depth.clamp(DEPTH_MIN, DEPTH_MAX),
-            engines: self.engines.clamp(1, cores),
-            cache_limit_mb: self.cache_limit_mb.filter(|mb| [500, 1024].contains(mb)),
-        }
-    }
-
-    fn read(library: &Library, cores: u32) -> Result<Settings, String> {
-        let number = |key: &str| -> Result<Option<u32>, String> {
-            Ok(library.setting(key)?.and_then(|text| text.parse().ok()))
-        };
-        let default = Settings::default_for(cores);
-        Ok(Settings {
-            depth: number("depth")?.unwrap_or(default.depth),
-            explore_depth: number("explore_depth")?.unwrap_or(default.explore_depth),
-            engines: number("engines")?.unwrap_or(default.engines),
-            cache_limit_mb: number("cache_limit_mb")?.map(u64::from),
-        }
-        .inside(cores))
-    }
-
-    fn write(&self, library: &mut Library) -> Result<(), String> {
-        library.set_setting("depth", &self.depth.to_string())?;
-        library.set_setting("explore_depth", &self.explore_depth.to_string())?;
-        library.set_setting("engines", &self.engines.to_string())?;
-        let limit = self
-            .cache_limit_mb
-            .map_or("none".into(), |mb| mb.to_string());
-        library.set_setting("cache_limit_mb", &limit)
-    }
-
-    fn limit_bytes(&self) -> Option<u64> {
-        self.cache_limit_mb.map(|mb| mb * MIB)
-    }
-}
-
-#[derive(Serialize)]
-pub struct SettingsAndSpace {
-    #[serde(flatten)]
-    settings: Settings,
-    cache_used_bytes: u64,
-}
-
-/// What `analyze` tells the page while it runs.
-#[derive(Clone, Debug, PartialEq, Serialize)]
-#[serde(tag = "step", rename_all = "lowercase")]
-pub enum Progress {
-    /// An earlier search has to end first.
-    Waiting,
-    /// The engines start.
-    Starting,
-    Searching {
-        done: usize,
-        total: usize,
-    },
-    Classifying,
-    /// A move is classified for good; they come in game order.
-    Ply {
-        move_number: u32,
-        color: &'static str,
-        san: String,
-        classification: &'static str,
-        eval_white_cp: i32,
-    },
-    /// The answers cannot be kept: the review will be lost once the page leaves it.
-    Unsaved,
-}
-
-#[derive(Serialize)]
-pub struct SavedReview {
-    depth: u32,
-    analysis: Analysis,
-}
-
-/// What the list adds to a game once it is shown.
-#[derive(Serialize)]
-pub struct GameDetails {
-    id: i64,
-    /// The full name.
-    opening: Option<String>,
-    accuracy: Option<ByColor<f64>>,
-}
-
-/// The name of a game in the index of the cache.
-fn game_key(stored: &StoredGame) -> String {
-    format!("{}:{}", stored.site.as_str(), stored.game.site_id)
-}
-
-/// Refuses what the explorer cannot play; the free board saves only what passes.
-pub fn check_position(start_fen: &str, moves: &[String]) -> Result<(), AppError> {
-    game_from_moves(start_fen, moves, &BOOK)
-        .map(drop)
-        .map_err(|_| AppError::new("error.invalid_position", json!({})))
-}
-
-/// The depths each of these games is analyzed at, by game id. A cache that does not open has none:
-/// the list works without.
-pub fn analyzed_depths(cache: &Path, games: &[StoredGame]) -> HashMap<i64, Vec<u32>> {
-    let keys: Vec<String> = games.iter().map(game_key).collect();
-    let mut found = Cache::open(cache, None)
-        .and_then(|cache| cache.analyzed(BUNDLED_ENGINE_ID, &keys))
-        .unwrap_or_default();
-    games
-        .iter()
-        .zip(&keys)
-        .filter_map(|(game, key)| Some((game.id, found.remove(key)?)))
-        .collect()
-}
-
-fn engine_error(detail: String) -> AppError {
-    match detail.as_str() {
-        CANCELLED => AppError::new("error.cancelled", json!({})),
-        OLD_CPU => AppError::new("error.old_cpu", json!({})),
-        _ => AppError::new("error.engine", json!({ "detail": detail })),
-    }
-}
-
-/// A puzzle to play and the player's Elo before it.
-#[derive(Serialize)]
-pub struct NextPuzzle {
-    #[serde(flatten)]
-    puzzle: Puzzle,
-    elo: i64,
-}
-
-/// The Elo after a puzzle, as the page shows it, the difference with the one shown before, and how much of
-/// that difference is the bonus for speed.
-#[derive(Serialize)]
-pub struct PuzzlePoints {
-    elo: i64,
-    change: i64,
-    speed: i64,
-}
-
+/// The commands of the core, and the engines of this device.
 pub struct Reviews {
-    library: PathBuf,
-    cache: PathBuf,
+    saved: reviews::Reviews,
     /// The folder that holds engine/stockfish.exe and engine/puzzles.db.
     #[cfg_attr(target_os = "android", allow(dead_code))]
     resources: PathBuf,
@@ -226,42 +59,29 @@ pub struct Reviews {
     explore: Arc<AtomicU64>,
 }
 
+impl Deref for Reviews {
+    type Target = reviews::Reviews;
+
+    fn deref(&self) -> &reviews::Reviews {
+        &self.saved
+    }
+}
+
 impl Reviews {
     pub fn new(library: PathBuf, cache: PathBuf, resources: PathBuf) -> Reviews {
         Reviews {
-            library,
-            cache,
+            saved: reviews::Reviews {
+                library,
+                cache,
+                cores: cores(),
+                phone: cfg!(target_os = "android"),
+            },
             resources,
             pool: Mutex::new(None),
             start_error: Mutex::new(None),
             analysis: Arc::default(),
             explore: Arc::default(),
         }
-    }
-
-    fn settings(&self) -> Result<SettingsAndSpace, AppError> {
-        let settings =
-            Settings::read(&open_library(&self.library)?, cores()).map_err(AppError::storage)?;
-        // the panel opens even if the cache does not
-        let used = Cache::open(&self.cache, None).and_then(|mut cache| cache.used_bytes());
-        Ok(SettingsAndSpace {
-            settings,
-            cache_used_bytes: used.unwrap_or(0),
-        })
-    }
-
-    fn save_settings(&self, settings: Settings) -> Result<SettingsAndSpace, AppError> {
-        let settings = settings.inside(cores());
-        settings
-            .write(&mut open_library(&self.library)?)
-            .map_err(AppError::storage)?;
-        // opening the cache applies the limit
-        let used = Cache::open(&self.cache, settings.limit_bytes())
-            .and_then(|mut cache| cache.used_bytes());
-        Ok(SettingsAndSpace {
-            settings,
-            cache_used_bytes: used.map_err(AppError::storage)?,
-        })
     }
 
     /// Stops the analysis and the explores that are running or waiting. Gives the number of the
@@ -324,15 +144,8 @@ impl Reviews {
 
     /// What the engine panel offers and says. No lock on the engines.
     fn limits(&self) -> Value {
-        let cores = cores();
-        let default = Settings::default_for(cores);
-        json!({
-            "cores": cores,
-            "engines": { "min": 1, "max": cores, "default": default.engines },
-            "depth": { "min": DEPTH_MIN, "max": DEPTH_MAX, "default": default.depth },
-            "version": BUNDLED_ENGINE_ID.split(" hash ").next(),
-            "error": self.start_error().clone().map(engine_error),
-        })
+        self.saved
+            .limits(self.start_error().clone().map(engine_error))
     }
 
     /// Gives the engines the cache and what cancels search `number` of `last`. False: no cache.
@@ -372,7 +185,7 @@ impl Reviews {
         if self.analysis.load(Ordering::SeqCst) != number {
             return Err(engine_error(CANCELLED.to_string()));
         }
-        let settings = Settings::read(&library, cores()).map_err(AppError::storage)?;
+        let settings = self.settings_of(&library)?;
         // an engine that failed has left the pool
         if guard.as_ref().map(Pool::len) != Some(settings.engines as usize) {
             progress(Progress::Starting);
@@ -399,77 +212,11 @@ impl Reviews {
                         progress(Progress::Classifying);
                     }
                 }
-                Event::Ply(m) => progress(Progress::Ply {
-                    move_number: m.move_number,
-                    color: m.color,
-                    san: m.san.clone(),
-                    classification: m.classification,
-                    eval_white_cp: m.eval_white_cp,
-                }),
+                Event::Ply(m) => progress(m.into()),
                 Event::CacheOff(_) => progress(Progress::Unsaved),
             },
         )
         .map_err(engine_error)
-    }
-
-    fn saved_review(&self, id: i64) -> Result<SavedReview, AppError> {
-        let stored = stored_game(&open_library(&self.library)?, id)?;
-        self.cached_review(&stored, true)
-    }
-
-    /// The games of these ids that are there, in their order. A game that does not read has no
-    /// opening, one without a saved review no accuracy.
-    fn game_details(&self, ids: &[i64]) -> Result<Vec<GameDetails>, AppError> {
-        let library = open_library(&self.library)?;
-        let mut games = Vec::new();
-        for &id in ids {
-            games.extend(library.game(id).map_err(AppError::storage)?);
-        }
-        drop(library);
-        let details = games.iter().map(|stored| GameDetails {
-            id: stored.id,
-            opening: read_game(&stored.game.pgn, &BOOK)
-                .ok()
-                .and_then(|game| game.opening)
-                .map(|(_, name)| name),
-            accuracy: self
-                .cached_review(stored, false)
-                .ok()
-                .map(|review| review.analysis.accuracy),
-        });
-        Ok(details.collect())
-    }
-
-    /// The deepest analysis whose positions are all in the cache. No engine, so no lock on them.
-    /// `used`: what it reads counts as used, so that the size limit drops it later.
-    fn cached_review(&self, stored: &StoredGame, used: bool) -> Result<SavedReview, AppError> {
-        let none = || AppError::new("error.no_review", json!({}));
-        let key = game_key(stored);
-        let cache = Cache::open(&self.cache, None).map_err(AppError::storage)?;
-        let depths = cache
-            .analyzed(BUNDLED_ENGINE_ID, std::slice::from_ref(&key))
-            .map_err(AppError::storage)?;
-        let depth = depths.get(&key).and_then(|d| d.last().copied());
-        let depth = depth.ok_or_else(none)?;
-        let ratings = stored.analysis_ratings();
-        let mut pool = Pool::cache_only(cache, BUNDLED_ENGINE_ID.to_string());
-        if !used {
-            pool = pool.keep_order();
-        }
-        let analysis = analyze_game(
-            &stored.game.pgn,
-            ratings.white,
-            ratings.black,
-            &BOOK,
-            &mut pool,
-            &Variant::one_pass(depth),
-            &Model::default(),
-            None,
-            &mut |_| {},
-        )
-        // a position went away meanwhile
-        .map_err(|_| none())?;
-        Ok(SavedReview { depth, analysis })
     }
 
     /// `number` comes from `next_explore`.
@@ -487,8 +234,7 @@ impl Reviews {
         if self.explore.load(Ordering::SeqCst) != number {
             return Err(engine_error(CANCELLED.to_string()));
         }
-        let settings =
-            Settings::read(&open_library(&self.library)?, cores()).map_err(AppError::storage)?;
+        let settings = self.settings_of(&open_library(&self.library)?)?;
         // one position after the other: more engines wait for the next analysis
         if guard.as_ref().is_none_or(|pool| pool.len() == 0) {
             self.start(&mut guard, 1)?;
@@ -508,42 +254,12 @@ impl Reviews {
         .map_err(engine_error)
     }
 
-    /// None until the player chooses the Elo to start from.
     fn puzzle(&self) -> Result<Option<NextPuzzle>, AppError> {
-        let library = open_library(&self.library)?;
-        let Some(now) = library.puzzle_elo().map_err(AppError::storage)? else {
-            return Ok(None);
-        };
-        let seen = library.seen_puzzles().map_err(AppError::storage)?;
         #[cfg(target_os = "android")]
-        let puzzles = Puzzles::from_bytes(PUZZLES);
+        let open = || Puzzles::from_bytes(PUZZLES);
         #[cfg(not(target_os = "android"))]
-        let puzzles = Puzzles::open(&self.resources.join("engine").join("puzzles.db"));
-        puzzles
-            .and_then(|puzzles| puzzles.near(now.elo, &seen))
-            .map(|puzzle| {
-                let elo = now.elo.round() as i64;
-                Some(NextPuzzle { puzzle, elo })
-            })
-            .map_err(|_| AppError::new("error.puzzle_db", json!({})))
-    }
-
-    fn start_puzzles(&self, elo: i64) -> Result<(), AppError> {
-        open_library(&self.library)?
-            .start_puzzles(elo as f64, now())
-            .map_err(AppError::storage)
-    }
-
-    fn save_puzzle(&self, id: &str, result: &PuzzleResult) -> Result<PuzzlePoints, AppError> {
-        let (before, after, slow) = open_library(&self.library)?
-            .save_puzzle(id, result, now())
-            .map_err(AppError::storage)?;
-        let elo = after.elo.round() as i64;
-        Ok(PuzzlePoints {
-            elo,
-            change: elo - before.elo.round() as i64,
-            speed: elo - slow.elo.round() as i64,
-        })
+        let open = || Puzzles::open(&self.resources.join("engine").join("puzzles.db"));
+        self.saved.puzzle(open)
     }
 }
 
@@ -649,13 +365,18 @@ pub async fn save_puzzle(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::HashMap;
+    use std::path::Path;
     use std::process::Command;
     use std::sync::mpsc::{Receiver, Sender, channel};
     use std::thread;
     use std::time::Duration;
 
+    use review_core::commands::reviews::{analyzed_depths, default_engines};
     use review_core::engine::{Engine, EngineRequest, Line};
-    use review_core::library::{MonthState, Side, Site, SiteGame, Winner};
+    use review_core::library::{MonthState, Side, Site, SiteGame, StoredGame, Winner};
+    use review_core::pool::OLD_CPU;
+    use review_core::puzzles::Puzzle;
     use review_core::replay::ReplayEngine;
 
     const PGN: &str = include_str!("../../../core/tests/data/mini.pgn");
@@ -790,7 +511,7 @@ mod tests {
             assert_eq!(default_engines(cores, false), pc, "{cores} cores");
             assert_eq!(default_engines(cores, true), phone, "{cores} cores");
         }
-        let default = Settings::default_for(8);
+        let default = Settings::default_for(8, false);
         assert_eq!((default.depth, default.explore_depth), (15, 15));
         assert_eq!(default.cache_limit_mb, None);
     }
@@ -822,7 +543,7 @@ mod tests {
         for name in ["depth", "explore_depth", "engines", "cache_limit_mb"] {
             library.set_setting(name, "many").unwrap();
         }
-        assert_eq!(read(), Settings::default_for(cores()));
+        assert_eq!(read(), Settings::default_for(cores(), false));
     }
 
     #[test]

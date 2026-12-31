@@ -1,9 +1,23 @@
-//! What a command rejects with: a key of `i18n.js` and its parameters.
-use review_core::archive::ArchiveError;
-use review_core::sites::SiteError;
+//! The commands of the pages that need no engine: the app and the web-app answer with the same code.
+pub mod games;
+pub mod reviews;
+pub mod search;
+
+use std::path::Path;
+use std::sync::LazyLock;
+
 use serde::Serialize;
 use serde_json::{Value, json};
 
+use crate::archive::ArchiveError;
+pub use crate::dates::now;
+use crate::library::{Library, StoredGame};
+use crate::openings::Book;
+use crate::sites::SiteError;
+
+pub static BOOK: LazyLock<Book> = LazyLock::new(Book::load);
+
+/// What a command rejects with: a key of `i18n.js` and its parameters.
 #[derive(Debug, Serialize)]
 pub struct AppError {
     key: &'static str,
@@ -41,4 +55,15 @@ impl From<ArchiveError> for AppError {
             ArchiveError::Storage(detail) => AppError::storage(detail),
         }
     }
+}
+
+pub fn open_library(path: &Path) -> Result<Library, AppError> {
+    Library::open(path).map_err(AppError::storage)
+}
+
+pub fn stored_game(library: &Library, id: i64) -> Result<StoredGame, AppError> {
+    library
+        .game(id)
+        .map_err(AppError::storage)?
+        .ok_or_else(|| AppError::new("error.game_not_found", json!({})))
 }
