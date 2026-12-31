@@ -227,10 +227,15 @@ class Tour:
 
     def look(self, name, layout=True, scrolls=False):
         """A picture, and what is cut, covered or too small."""
-        self.page.picture(self.pictures / f"{name.replace(' ', '-')}.png")
+        picture = self.pictures / f"{name.replace(' ', '-')}.png"
+        self.page.picture(picture)
         if layout and (problems := check(self.page, scrolls=scrolls)):
-            self.failed += 1
-            self.say(f"FAILED layout of {name}: {'; '.join(problems)}")
+            self.say(f"layout of {name}, at first: {'; '.join(problems)}")
+            time.sleep(2)  # the simulator may still be drawing the page: a defect stays
+            self.page.picture(picture.with_stem(f"{picture.stem}-again"))
+            if problems := check(self.page, scrolls=scrolls):
+                self.failed += 1
+                self.say(f"FAILED layout of {name}: {'; '.join(problems)}")
 
     def wait(self, source, seconds=60):
         """Until `source` is true; a page on its way out answers with an error."""

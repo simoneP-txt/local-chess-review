@@ -92,6 +92,7 @@ class Handler(SimpleHTTPRequestHandler):
         elif path == "/app/web/core.js" and self.sites.private:
             self.reply(200, PRIVATE + Path(self.translate_path(path)).read_text(encoding="utf-8"), "text/javascript")
         else:
+            del self.headers["If-Modified-Since"]  # it counts in seconds: two versions made in the same one are different
             super().do_GET()
 
     def do_POST(self):
