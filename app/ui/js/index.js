@@ -29,7 +29,7 @@ let tapped = 0;   // the timer of the months
 const asking = new Map();  // the searches being answered: the same one again joins it
 const details = new Map();  // what `game_details` answered, by id
 let lastReview = null;    // {id, account, ply}, and the `game` and `accuracy` of it once they are known
-let newVersion = null;    // newer than this one, and not hidden
+let newVersion = null;    // newer than this one, once told
 let formInUse = false;    // somebody is writing in the form since the last request: its answer does not fold it
 
 setBar({ section: "games", title: "Chess Review", back: () => window.android.leave() });
@@ -95,12 +95,21 @@ async function showRecent() {
 }
 
 // =============================================================
-// A newer version of the app: the core already knows it, or tells it the next time
+// A newer version of the app: what the core already knows, then what the site says
 // =============================================================
-async function loadNews() {
-  newVersion = await invoke("new_version").catch(() => null);
-  if (newVersion && newVersion !== readStored("chessreview.hidden-version")) showNews();
+async function loadNews(ask) {
+  const version = await invoke("new_version", { ask }).catch(() => null);
+  if (!version || version === newVersion || version === readStored("chessreview.hidden-version")) return;
+  newVersion = version;
+  const late = ask && byId("news").hidden;
+  if (late) page.append(byId("news"));  // at the bottom of the window: nothing moves from under a finger
+  showNews();
+  if (late) page.ariaNotify?.(t("news.out", { version }));
 }
+
+// The app back in front, maybe after days: a phone tells the page that it is visible, Windows only that it has the focus.
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") loadNews(true); });
+addEventListener("focus", () => loadNews(true));
 
 function showNews() {
   const news = byId("news");
@@ -112,7 +121,7 @@ function showNews() {
   hide.addEventListener("click", () => {
     writeStored("chessreview.hidden-version", newVersion);
     news.hidden = true;
-    page.focus();
+    page.focus({ preventScroll: true });
   });
   news.hidden = false;
 }
@@ -515,7 +524,8 @@ document.fonts.ready.then(askAboutCrash);  // a panel hangs from its button, whi
   // from the top down, so that nothing is pushed away from under a finger
   const accounts = await showRecent();
   if (!saved && accounts.length) form.elements.site.value = accounts[0].site;
-  await loadNews();
+  await loadNews(false);
+  loadNews(true);  // not waited for: without a good network it takes long
   loadLastReview();
   if (!saved || latest) return;  // somebody has already asked for something else
   await loadList(saved.site, saved.username, saved.month, true);

@@ -1124,6 +1124,90 @@ def test_no_news_when_there_are_none_or_the_library_fails(page, base_url, fake):
         expect(page.locator("#status .notice")).to_have_count(0)
 
 
+def told(known=None, site=None):
+    """What `new_version` answers from what the app knows, and after asking the site."""
+    return lambda args: site if args["ask"] else known
+
+
+def places(page):
+    """Where the buttons of the page are, but for those of the notice."""
+    return page.locator("button:visible").evaluate_all(
+        "all => all.filter((el) => !el.closest('#news')).map((el) => JSON.stringify(el.getBoundingClientRect()))")
+
+
+@pytest.mark.parametrize("scrolled", [False, True], ids=["top", "scrolled"])
+@pytest.mark.parametrize("page", [PHONE, SIDEWAYS, DESKTOP], indirect=True, ids=["390x844", "844x360", "1440x900"])
+def test_the_site_tells_a_version_without_moving_the_page(page, base_url, fake, scrolled):
+    page.add_init_script("""localStorage.setItem("chessreview.last", JSON.stringify({ id: 1, account: "alpha", ply: 12 }));
+        window.announced = []; Element.prototype.ariaNotify = (text) => announced.push(text);""")
+    fake.answers.update(new_version=told(site=HOLD), games=month_list(games=[card(i) for i in range(1, 21)]),
+                        game={**card(), "pgn": ""},
+                        game_details=lambda args: [{"id": i, "opening": None, "accuracy": {"white": 86.3, "black": 71.8}}
+                                                   for i in args["ids"]])
+    open_list(page, base_url, fake)
+    come_back(page)
+    expect(page.locator(".game")).to_have_count(20)  # the site has not answered yet
+    expect(page.locator("#last-review dd").first).to_have_text("86,3")
+    page.wait_for_timeout(200)
+    if scrolled:
+        page.locator(".game").nth(10).scroll_into_view_if_needed()
+    before = places(page)
+    page.evaluate("fakeHeld.new_version.at(-1).resolve('2.1.0')")
+    news = page.locator("#news")
+    expect(news).to_contain_text("È uscita la versione 2.1.0.")
+    expect(news).to_be_in_viewport(ratio=1)
+    assert places(page) == before
+    assert page.evaluate("announced") == ["È uscita la versione 2.1.0."]
+    news.get_by_role("button", name="Nascondi l'avviso").click()
+    expect(news).to_be_hidden()
+    assert places(page) == before
+
+
+def test_the_site_corrects_the_version_already_told(page, base_url, fake):
+    fake.answers["new_version"] = told("2.1.0", HOLD)
+    open_list(page, base_url, fake)
+    news = page.locator("#news")
+    expect(news).to_contain_text("2.1.0")
+    box = news.bounding_box()
+    page.evaluate("fakeHeld.new_version[0].resolve('2.2.0')")
+    expect(news).to_contain_text("2.2.0")
+    assert news.bounding_box() == box
+
+
+def test_a_hidden_version_is_not_told_again_by_the_site(page, base_url, fake):
+    fake.answers["new_version"] = told("2.1.0", HOLD)
+    open_list(page, base_url, fake)
+    news = page.locator("#news")
+    news.get_by_role("button", name="Nascondi l'avviso").click()
+    page.evaluate("fakeHeld.new_version[0].resolve('2.1.0')")
+    page.wait_for_timeout(200)
+    expect(news).to_be_hidden()
+    fake.answers["new_version"] = told("2.1.0", "2.1.0")
+    page.reload()
+    page.wait_for_timeout(300)
+    expect(news).to_be_hidden()
+
+
+def test_the_app_back_in_front_asks_the_site_again(page, base_url, fake):
+    fake.answers["new_version"] = told()
+    open_list(page, base_url, fake)
+    page.wait_for_timeout(300)
+    assert asked(fake, "new_version") == [{"ask": False}, {"ask": True}]
+    fake.answers["new_version"] = told(site="2.1.0")
+    for state, times in (("hidden", 2), ("visible", 3)):  # as when the app goes to the background, and back
+        page.evaluate("""state => {
+            Object.defineProperties(document, { visibilityState: { value: state, configurable: true },
+                                                hidden: { value: state === "hidden", configurable: true } });
+            document.dispatchEvent(new Event("visibilitychange"));
+        }""", state)
+        page.wait_for_timeout(200)
+        assert len(asked(fake, "new_version")) == times
+    expect(page.locator("#news")).to_contain_text("2.1.0")
+    page.evaluate("dispatchEvent(new Event('focus'))")  # all that a window of Windows says when it is back
+    page.wait_for_timeout(200)
+    assert len(asked(fake, "new_version")) == 4
+
+
 def test_the_news_come_before_what_is_under_them(page, base_url, fake):
     answer_months(fake)
     open_list(page, base_url, fake)

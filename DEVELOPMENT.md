@@ -306,9 +306,10 @@ app/
   second, and the points of a solved one. On a phone the drawing takes cores from them.
 - The engines start with the first search and stay on until the app closes. On Windows they are `stockfish.exe`
   processes, on Android they are linked in. By default they are 80% of the cores on a PC and half on a phone.
-- `new_version()` gives a version newer than this one, or `null`. It answers at once with what the app already knows and
-  meanwhile reads `version.json` of the website for the next opening: once a day, or at every opening until it succeeds.
-  The list shows a notice.
+- `new_version(ask)` gives a version newer than this one, or `null`: the one the app already knows or, with `ask`, after
+  reading `version.json` of the website, at most every ten minutes. The list asks for the first and shows a notice above
+  itself. Then, without waiting, it asks for the second, and again when the app comes back to the front: a notice that
+  comes late goes to the bottom of the window, so that nothing moves.
 - After a crash, the next start offers to report it, once. A panic leaves a line in `crash.txt`, which a normal end takes
   away; on Android the system says why the app ended (`lastExit()`) and has the last word. `report_crash(lang, system,
   error)` opens a [Tally](https://tally.so/) form in the browser, one for each language (`CRASH` in

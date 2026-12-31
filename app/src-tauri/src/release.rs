@@ -14,7 +14,8 @@ use crate::error::AppError;
 use crate::games::{Data, blocking, now, open_library};
 
 pub const SITE: &str = "https://simonep-txt.github.io/local-chess-review/";
-const DAY_SECONDS: i64 = 86400;
+/// GitHub Pages gives the same copy of version.json for this long.
+const REST_SECONDS: i64 = 600;
 const MAX_BYTES: u64 = 64 * 1024;
 
 /// What the app needs of version.json (scripts/site_version.py).
@@ -32,12 +33,12 @@ fn newer(known: Option<String>, installed: &Version) -> Option<String> {
     })
 }
 
-/// Reads version.json at most once a day. A failed or odd answer changes nothing, and the next opening asks again.
+/// Reads version.json, unless it did a moment ago. A failed or odd answer changes nothing, and the next call asks again.
 fn refresh(library: &mut Library, http: &dyn Http, now: i64) -> Result<(), String> {
     let asked_at = library.setting("release.asked_at")?;
     if asked_at.is_some_and(|at| {
         at.parse()
-            .is_ok_and(|at: i64| (0..DAY_SECONDS).contains(&(now - at)))
+            .is_ok_and(|at: i64| (0..REST_SECONDS).contains(&(now - at)))
     }) {
         return Ok(());
     }
@@ -55,22 +56,23 @@ fn refresh(library: &mut Library, http: &dyn Http, now: i64) -> Result<(), Strin
     library.set_setting("release.asked_at", &now.to_string())
 }
 
-/// A version newer than this one, as the app already knows; meanwhile it asks the site, for the next time.
+/// A version newer than this one: the one the app already knows or, with `ask`, after asking the site,
+/// which on a bad network takes up to 45 seconds.
 #[tauri::command]
 pub async fn new_version(
     app: AppHandle,
     data: State<'_, Data>,
+    ask: bool,
 ) -> Result<Option<String>, AppError> {
     let path = data.library.clone();
     blocking(move || {
-        let known = open_library(&path)?
+        let mut library = open_library(&path)?;
+        if ask {
+            let _ = refresh(&mut library, &UreqHttp::new(), now());
+        }
+        let known = library
             .setting("release.version")
             .map_err(AppError::storage)?;
-        std::thread::spawn(move || {
-            if let Ok(mut library) = open_library(&path) {
-                let _ = refresh(&mut library, &UreqHttp::new(), now());
-            }
-        });
         Ok(newer(known, &app.package_info().version))
     })
     .await
@@ -166,15 +168,15 @@ mod tests {
     }
 
     #[test]
-    fn test_the_site_is_asked_once_a_day() {
+    fn test_the_site_is_asked_every_ten_minutes() {
         let (mut library, http) = (
             library(),
             fake(200, r#"{"version": "2.1.0", "date": "2027-01-10"}"#),
         );
         for (at, asked) in [
             (NOW, 1),
-            (NOW + 23 * HOUR, 1),
-            (NOW + 24 * HOUR, 2),
+            (NOW + 599, 1),
+            (NOW + 600, 2),
             (NOW - 30 * 24 * HOUR, 3), // the clock was set back
         ] {
             refresh(&mut library, &http, at).unwrap();

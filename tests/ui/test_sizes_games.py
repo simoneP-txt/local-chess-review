@@ -74,9 +74,11 @@ def show_page(page, base_url, fake, state):
         fill(page, fake, LONG if state == "long names" else ME, last=state != "before")
     if state in ("before", "long names"):
         fake.answers["new_version"] = "2.10.12"
+    else:  # the site tells it late, at the bottom of the window
+        fake.answers["new_version"] = lambda args: "2.10.12" if args["ask"] else None
     open_list(page, base_url, fake)
+    page.wait_for_selector("#news", state="visible")
     if state == "before":
-        page.wait_for_selector("#news", state="visible")
         return page.wait_for_selector(".recent-chip")
     search(page, fake.answers["games"]["username"] if state != "error" else ME)
     if state in ("list", "long names"):
