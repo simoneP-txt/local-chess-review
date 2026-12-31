@@ -5,15 +5,12 @@
 Every step runs, also after one that failed; the exit code says at the end if one did. Playwright's browsers are for
 trying these steps on a PC: Safari only runs on Apple's computers, those of .github/workflows/safari.yml.
 """
-import base64
 import json
 import os
 import subprocess
 import sys
 import threading
 import time
-import urllib.error
-import urllib.request
 from contextlib import contextmanager
 from functools import partial
 from pathlib import Path
@@ -22,7 +19,6 @@ from tests.ui.conftest import PageServer
 from tests.ui.layout import check
 from tests.web.conftest import PGN, SHORT, Handler, Sites, ask_the_tests, make_newer
 
-DRIVER = "http://127.0.0.1:4444"
 PORT = 8765
 # what goes wrong in a page, kept from one page to the next
 WATCH = """(function () {
@@ -48,73 +44,10 @@ ASKS = """(function () {
 """
 
 
-class Safari:
-    """The few commands of WebDriver the steps need. `evaluate` is as Playwright's: the text of a function, or of a value."""
-
-    def __init__(self):
-        self.driver = subprocess.Popen(["safaridriver", "-p", "4444"])
-        for _ in range(60):
-            try:
-                self.session = self.send("POST", "", capabilities={"alwaysMatch": {"browserName": "safari"}})["sessionId"]
-                break
-            except urllib.error.URLError:
-                time.sleep(1)
-        self.send("POST", "/timeouts", script=60_000, pageLoad=60_000)
-
-    def send(self, method, path, **body):
-        session = getattr(self, "session", None)
-        request = urllib.request.Request(f"{DRIVER}/session{f'/{session}' if session else ''}{path}", method=method,
-                                         data=json.dumps(body).encode() if method == "POST" else None,
-                                         headers={"Content-Type": "application/json"})
-        try:
-            with urllib.request.urlopen(request, timeout=180) as answer:
-                return json.load(answer)["value"]
-        except urllib.error.HTTPError as err:
-            value = json.load(err)["value"]
-            raise RuntimeError(f"{value['error']}: {value['message']}") from None
-
-    def evaluate(self, source, arg=None):
-        answer = self.send("POST", "/execute/async", script=f"const [arg, done] = arguments; {CALL % source}", args=[arg])
-        if "error" in answer:
-            raise RuntimeError(answer["error"])
-        return answer["value"]
-
-    @property
-    def viewport_size(self):
-        return self.evaluate("({ width: innerWidth, height: innerHeight })")
-
-    def goto(self, url):
-        self.send("POST", "/url", url=url)
-
-    def reload(self):
-        self.send("POST", "/refresh")
-
-    def go_back(self):
-        self.send("POST", "/back")
-
-    def picture(self, path):
-        path.write_bytes(base64.b64decode(self.send("GET", "/screenshot")))
-
-    def resize(self, width, height):
-        self.send("POST", "/window/rect", width=width, height=height)
-
-    @contextmanager
-    def second_tab(self):
-        first = self.send("GET", "/window")
-        self.send("POST", "/window", handle=self.send("POST", "/window/new", type="tab")["handle"])
-        try:
-            yield self
-        finally:
-            self.send("DELETE", "/window")
-            self.send("POST", "/window", handle=first)
-
-    def close(self):
-        self.send("DELETE", "")
-        self.driver.terminate()
-
-
 class Driven:
-    """A browser that only opens an address: its page asks for the commands (ASKS) and sends the answers back."""
+    """A browser that only opens an address: its page asks for the commands (ASKS) and sends the answers back.
+
+    safaridriver would be the way of Apple: on the Macs of GitHub it does not find the Safari it has opened."""
 
     def __init__(self):
         self.turn = threading.Condition()
@@ -159,7 +92,7 @@ class Driven:
         if old is not None:
             self.evaluate(f"() => {{ setTimeout(() => {{ {how}; }}); }}")
         with self.turn:
-            if not self.turn.wait_for(lambda: self.page != old, 60):
+            if not self.turn.wait_for(lambda: self.page != old, 60 if old else 240):  # a simulator just started is slow
                 raise TimeoutError("no other page came")
 
     @property
@@ -178,9 +111,18 @@ class Driven:
         self.leave("history.back()")
 
 
-class Phone(Driven):
-    """The simulator, without safaridriver: on GitHub it did not find the Safari it had opened."""
+class Mac(Driven):
+    def open(self, url):
+        subprocess.run(["open", "-a", "Safari", url], check=True)
 
+    def picture(self, path):
+        subprocess.run(["screencapture", "-x", str(path)])
+
+    def close(self):
+        pass
+
+
+class Phone(Driven):
     def __init__(self):
         super().__init__()
         listed = self.simctl("list", "devices", "available", "--json")
@@ -195,19 +137,17 @@ class Phone(Driven):
         return subprocess.run(["xcrun", "simctl", *args], check=True, capture_output=True)
 
     def open(self, url):
-        for left in (2, 1, 0):  # a simulator just started may be too slow to answer
-            try:
-                return self.simctl("openurl", self.udid, url)
-            except subprocess.CalledProcessError as err:
-                print("openurl:", err.stderr.decode().strip(), flush=True)
-                if not left:
-                    raise
+        # on a slow simulator it gives an error and opens the address all the same; a second time would open a second tab
+        subprocess.run(["xcrun", "simctl", "openurl", self.udid, url])
 
     def picture(self, path):
         self.simctl("io", self.udid, "screenshot", str(path))
 
     def close(self):
         pass
+
+
+SAFARI = {"mac": Mac, "iphone": Phone}
 
 
 class TourHandler(Handler):
@@ -331,7 +271,7 @@ class Tour:
             self.say(page.evaluate("`${navigator.userAgent}, ${innerWidth} x ${innerHeight}, secure: ${isSecureContext}`"))
             self.wait("engineSettings")
             self.say("engines: " + json.dumps(page.evaluate("engineLimits")))
-            if where in ("mac", "iphone"):
+            if where in SAFARI:
                 self.wait("document.querySelector('#install-dialog')?.open")
                 self.look("the panel of the icon")
                 self.press("#install-dialog form button")
@@ -388,7 +328,7 @@ class Tour:
             page.goto(f"{self.base}/review.html")
             self.wait("!document.querySelector('#editor').hidden")
             self.look("the editor")
-        if where != "iphone":  # one size, and no way to close a tab
+        if where not in SAFARI:  # it cannot change the window, nor close a tab
             with self.step("other sizes"):
                 self.open_list()
                 for size in ((1440, 900), (1280, 752), (673, 780)):
@@ -422,7 +362,7 @@ def main(where, build, pictures):
     pictures.mkdir(parents=True, exist_ok=True)
     first = build / "web/first.js"
     if WATCH not in first.read_text(encoding="utf-8"):
-        added = WATCH + (ASKS if where == "iphone" else "")
+        added = WATCH + (ASKS if where in SAFARI else "")
         first.write_text(added + first.read_text(encoding="utf-8"), encoding="utf-8", newline="\n")
         ask_the_tests(build)
     newer = build.with_name("newer")
@@ -432,7 +372,7 @@ def main(where, build, pictures):
     sites.chesscom("alpha", [("Alpha", "gamma", SHORT), ("Alpha", "beta", PGN)])
     server = PageServer(("127.0.0.1", PORT), partial(TourHandler, directory=build))
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    page = {"mac": Safari, "iphone": Phone}[where]() if where in ("mac", "iphone") else Playwright(where)
+    page = SAFARI[where]() if where in SAFARI else Playwright(where)
     TourHandler.driven = page
     try:
         tour = Tour(page, sites, f"http://127.0.0.1:{PORT}/app", newer, pictures)
