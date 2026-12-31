@@ -23,6 +23,7 @@ from tests.ui.layout import check
 from tests.web.conftest import PGN, SHORT, Handler, Sites, ask_the_tests, make_newer
 
 DRIVER = "http://127.0.0.1:4444"
+PORT = 8765
 # what goes wrong in a page, kept from one page to the next
 WATCH = """(function () {
   function keep(text) { sessionStorage.setItem("test.failures", (sessionStorage.getItem("test.failures") || "") + "\\n" + text); }
@@ -30,28 +31,31 @@ WATCH = """(function () {
   addEventListener("unhandledrejection", function (e) { keep(String(e.reason && (e.reason.stack || e.reason.key) || e.reason)); });
 })();
 """
-CALL = """const [arg, done] = arguments;
-(async () => { const made = (%s); return typeof made === "function" ? made(arg) : made; })()
+CALL = """(async () => { const made = (%s); return typeof made === "function" ? made(arg) : made; })()
   .then((value) => done({ value: value ?? null }), (err) => done({ error: err?.key ?? String(err) }));"""
+# the page asks the server of the tests what to do, one script after the other
+ASKS = """(function () {
+  var page = Math.random(), asked = 0;
+  function next() {
+    var script = document.createElement("script");
+    script.src = "/drive/next.js?" + page + "&" + ++asked;
+    script.onload = function () { script.remove(); next(); };
+    script.onerror = function () { script.remove(); setTimeout(next, 500); };
+    document.head.appendChild(script);
+  }
+  addEventListener("load", next);
+})();
+"""
 
 
 class Safari:
     """The few commands of WebDriver the steps need. `evaluate` is as Playwright's: the text of a function, or of a value."""
 
-    def __init__(self, where):
-        wanted = {"browserName": "safari"}
-        if where == "iphone":
-            listed = subprocess.run(["xcrun", "simctl", "list", "devices", "available", "--json"], check=True, capture_output=True)
-            devices = json.loads(listed.stdout)["devices"]
-            phone = next(d for system in sorted(devices, reverse=True) if "iOS" in system
-                         for d in devices[system] if d["name"].startswith("iPhone"))
-            print("simulator:", phone["name"], flush=True)
-            subprocess.run(["xcrun", "simctl", "bootstatus", phone["udid"], "-b"], check=True, stdout=subprocess.DEVNULL)
-            wanted |= {"platformName": "iOS", "safari:useSimulator": True, "safari:deviceUDID": phone["udid"]}
+    def __init__(self):
         self.driver = subprocess.Popen(["safaridriver", "-p", "4444"])
         for _ in range(60):
             try:
-                self.session = self.send("POST", "", capabilities={"alwaysMatch": wanted})["sessionId"]
+                self.session = self.send("POST", "", capabilities={"alwaysMatch": {"browserName": "safari"}})["sessionId"]
                 break
             except urllib.error.URLError:
                 time.sleep(1)
@@ -70,7 +74,7 @@ class Safari:
             raise RuntimeError(f"{value['error']}: {value['message']}") from None
 
     def evaluate(self, source, arg=None):
-        answer = self.send("POST", "/execute/async", script=CALL % source, args=[arg])
+        answer = self.send("POST", "/execute/async", script=f"const [arg, done] = arguments; {CALL % source}", args=[arg])
         if "error" in answer:
             raise RuntimeError(answer["error"])
         return answer["value"]
@@ -107,6 +111,120 @@ class Safari:
     def close(self):
         self.send("DELETE", "")
         self.driver.terminate()
+
+
+class Driven:
+    """A browser that only opens an address: its page asks for the commands (ASKS) and sends the answers back."""
+
+    def __init__(self):
+        self.turn = threading.Condition()
+        self.page = self.command = self.given = None
+        self.number, self.answers = 0, {}
+
+    def next(self, page):
+        """The script for `page`. One that never answered goes to the page after it too."""
+        with self.turn:
+            self.page = page
+            self.turn.notify_all()
+            self.turn.wait_for(lambda: self.page != page or (self.command and self.given != (self.number, page)), 10)
+            if self.page != page or not self.command or self.given == (self.number, page):
+                return ""
+            self.given = (self.number, page)
+            return self.command
+
+    def answer(self, number, answer):
+        with self.turn:
+            if number == self.number:
+                self.command, self.answers = None, {number: answer}
+                self.turn.notify_all()
+
+    def evaluate(self, source, arg=None):
+        with self.turn:
+            self.number += 1
+            self.command = f"""{{
+              const arg = {json.dumps(arg)};
+              const done = (answer) => navigator.sendBeacon("/drive/answer", JSON.stringify([{self.number}, answer]));
+              {CALL % source}
+            }}"""
+            self.turn.notify_all()
+            if not self.turn.wait_for(lambda: self.number in self.answers, 60):
+                raise TimeoutError("the page does not answer")
+            answer = self.answers.pop(self.number)
+        if "error" in answer:
+            raise RuntimeError(answer["error"])
+        return answer["value"]
+
+    def leave(self, how):
+        old = self.page
+        if old is not None:
+            self.evaluate(f"() => {{ setTimeout(() => {{ {how}; }}); }}")
+        with self.turn:
+            if not self.turn.wait_for(lambda: self.page != old, 60):
+                raise TimeoutError("no other page came")
+
+    @property
+    def viewport_size(self):
+        return self.evaluate("({ width: innerWidth, height: innerHeight })")
+
+    def goto(self, url):
+        if self.page is None:
+            self.open(url)
+        self.leave(f"location.href = {json.dumps(url)}")
+
+    def reload(self):
+        self.leave("location.reload()")
+
+    def go_back(self):
+        self.leave("history.back()")
+
+
+class Phone(Driven):
+    """The simulator, without safaridriver: on GitHub it did not find the Safari it had opened."""
+
+    def __init__(self):
+        super().__init__()
+        listed = self.simctl("list", "devices", "available", "--json")
+        devices = json.loads(listed.stdout)["devices"]
+        phone = next(d for system in sorted(devices, reverse=True) if "iOS" in system
+                     for d in devices[system] if d["name"].startswith("iPhone"))
+        print("simulator:", phone["name"], flush=True)
+        self.udid = phone["udid"]
+        self.simctl("bootstatus", self.udid, "-b")
+
+    def simctl(self, *args):
+        return subprocess.run(["xcrun", "simctl", *args], check=True, capture_output=True)
+
+    def open(self, url):
+        for left in (2, 1, 0):  # a simulator just started may be too slow to answer
+            try:
+                return self.simctl("openurl", self.udid, url)
+            except subprocess.CalledProcessError as err:
+                print("openurl:", err.stderr.decode().strip(), flush=True)
+                if not left:
+                    raise
+
+    def picture(self, path):
+        self.simctl("io", self.udid, "screenshot", str(path))
+
+    def close(self):
+        pass
+
+
+class TourHandler(Handler):
+    driven = None
+
+    def do_GET(self):
+        if self.path.startswith("/drive/"):  # also "without a network"
+            self.reply(200, self.driven.next(self.path.split("?")[1].split("&")[0]), "text/javascript")
+        else:
+            super().do_GET()
+
+    def do_POST(self):
+        if self.path == "/drive/answer":
+            self.driven.answer(*json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+            self.reply(200, "", "text/plain")
+        else:
+            super().do_POST()
 
 
 class Playwright:
@@ -270,17 +388,17 @@ class Tour:
             page.goto(f"{self.base}/review.html")
             self.wait("!document.querySelector('#editor').hidden")
             self.look("the editor")
-        if where != "iphone":
+        if where != "iphone":  # one size, and no way to close a tab
             with self.step("other sizes"):
                 self.open_list()
                 for size in ((1440, 900), (1280, 752), (673, 780)):
                     page.resize(*size)
                     self.look(f"the list at {size[0]}", scrolls=True)
-        with self.step("a second tab"):
-            with page.second_tab():
-                page.goto(f"{self.base}/index.html")
-                self.wait("document.querySelector('#stop-dialog')?.open")
-                self.look("the second tab")
+            with self.step("a second tab"):
+                with page.second_tab():
+                    page.goto(f"{self.base}/index.html")
+                    self.wait("document.querySelector('#stop-dialog')?.open")
+                    self.look("the second tab")
         with self.step("without a network"):
             self.open_list()
             self.wait("navigator.serviceWorker.ready.then(() => Boolean(navigator.serviceWorker.controller))")
@@ -304,18 +422,20 @@ def main(where, build, pictures):
     pictures.mkdir(parents=True, exist_ok=True)
     first = build / "web/first.js"
     if WATCH not in first.read_text(encoding="utf-8"):
-        first.write_text(WATCH + first.read_text(encoding="utf-8"), encoding="utf-8", newline="\n")
+        added = WATCH + (ASKS if where == "iphone" else "")
+        first.write_text(added + first.read_text(encoding="utf-8"), encoding="utf-8", newline="\n")
         ask_the_tests(build)
     newer = build.with_name("newer")
     if not newer.exists():
         make_newer(build, newer)
     Handler.sites = sites = Sites()
     sites.chesscom("alpha", [("Alpha", "gamma", SHORT), ("Alpha", "beta", PGN)])
-    server = PageServer(("127.0.0.1", 8765), partial(Handler, directory=build))
+    server = PageServer(("127.0.0.1", PORT), partial(TourHandler, directory=build))
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    page = (Safari if where in ("mac", "iphone") else Playwright)(where)
+    page = {"mac": Safari, "iphone": Phone}[where]() if where in ("mac", "iphone") else Playwright(where)
+    TourHandler.driven = page
     try:
-        tour = Tour(page, sites, "http://127.0.0.1:8765/app", newer, pictures)
+        tour = Tour(page, sites, f"http://127.0.0.1:{PORT}/app", newer, pictures)
         tour.run(where)
     finally:
         page.close()
