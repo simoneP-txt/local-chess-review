@@ -2,7 +2,7 @@
 
 Chess Review is an app for Windows and Android: the shell and the pages are in `app/`
 ([The app](#the-app)), the analysis in `core/` ([Rust analysis core](#rust-analysis-core)), its website in
-`site/` ([The website](#the-website)).
+`site/` ([The website](#the-website)). `web/` makes the same app run in a browser ([The web-app](#the-web-app)).
 The Python files are tools: they fetch Stockfish and the puzzles, and keep
 [the analyzer the core started from](#the-python-analyzer) with its recorded games.
 
@@ -121,7 +121,7 @@ from the project root:
 .\.venv\Scripts\python.exe -m pytest
 ```
 
-The browser tests are those of the app's pages, in `tests/ui/`, and of the website, in `tests/site/`; they skip
+The browser tests are those of the app's pages, in `tests/ui/`, of the website, in `tests/site/`, and of the web-app, in `tests/web/`; they skip
 without Playwright, and the website's also skip the browsers that are not installed.
 
 `scripts/baseline.py` measures the analyzer before any change to it. Run it
@@ -183,6 +183,7 @@ which is not tracked.
 - `test_licenses.py` — `app/ui/licenses.txt` holds the credits, the two GNU licenses and
   the crate versions of `Cargo.lock`. Always runs.
 - `test_site_version.py` — `site_version.py` on invented answers of GitHub. Always runs.
+- `test_web_app.py` — the files of the puzzles, and what `web/js` writes again from the Rust code. Always runs.
 - `test_fixtures.py` — checks the stored fixtures; skipped when `tests/fixtures/`
   is missing.
 - `fixtures/` — local only (git-ignored). Per game: `<id>.pgn` (public API),
@@ -260,11 +261,10 @@ app/
 └── src-tauri/
     ├── src/
     │   ├── lib.rs          # setup, list of the commands
-    │   ├── games.rs        # accounts, months, players, one game, saved positions
-    │   ├── review.rs       # settings, analyze, saved reviews, explore, puzzles
+    │   ├── games.rs        # the commands of games and saved positions: the core answers them (commands.rs)
+    │   ├── review.rs       # the engines: analyze, explore, their limits; settings, saved reviews, puzzles
     │   ├── release.rs      # the latest version, and the way to the website
-    │   ├── crash.rs        # the report of a crash, and the feedback
-    │   └── error.rs        # AppError: {key, params}, translated by the page
+    │   └── crash.rs        # the report of a crash, and the feedback
     ├── tauri.conf.json     # window, Content Security Policy, version
     ├── tauri.windows.conf.json  # NSIS installer, stockfish.exe and puzzles.db next to the app
     ├── capabilities/, icons/, build.rs, stockfish-license.txt
@@ -481,6 +481,9 @@ cargo test --manifest-path app/src-tauri/Cargo.toml          # the commands; one
 .\.venv\Scripts\python.exe -m pytest tests/ui -q             # the pages in Chromium, on a fake core
 ```
 
+With `UI_BROWSER` set to `webkit` the pages open in the engine of Safari, for the web-app; the tests that need the
+developer tools of Chromium skip.
+
 `tests/ui/` serves `app/ui/` with Playwright and puts `fake_core.js` in the place of `window.__TAURI__`. A test sets
 the answers in `fake.answers[command]`: a value, a function of the arguments that returns one or raises `CoreError`,
 or `HOLD` for an answer the test gives later.
@@ -513,7 +516,9 @@ site/
 ```
 
 - **Publishing.** `.github/workflows/site.yml` runs by hand (GitHub, Actions, "Site", "Run workflow", from `main`) and once a day by
-  itself, so what is in `main` is online within a day. GitHub stops the daily run after 60 days without commits.
+  itself, so what is in `main` is online within a day, web-app included: a step added to `MIGRATIONS` counts as shipped from
+  then on. The action builds the web-app, tries it in Chromium and only then publishes; if something fails, what is online stays.
+  GitHub stops the daily run after 60 days without commits.
   The first time it needs Pages on: Settings, Pages, Source "GitHub Actions". It asks GitHub for the releases, and `scripts/site_version.py` writes `version.json` from them: version, date and, for
   each package, size, SHA-256 and downloads. It stops if the latest release lacks one of the two packages. The file is
   not in the repository.
@@ -532,6 +537,66 @@ site/
 `tests/site/` opens the pages in Chromium, Firefox and WebKit: sizes from 280 × 560 to 2560 × 1300, both themes, both
 languages, no scripts, no `version.json`. A page that asks another address fails its test. With the address of the
 website in `SITE_URL` they open the published pages.
+
+---
+
+## The web-app
+
+The same app in a browser, for Macs and iPhones: <https://simonep-txt.github.io/local-chess-review/app/>. It has the pages of
+`app/ui`, the core in WebAssembly and Stockfish with its small network. There is no server: the browser downloads the games
+and analyzes them.
+
+```text
+web/
+├── Cargo.toml, Cargo.lock
+├── src/lib.rs          # the commands of the core for its worker, the databases in the storage of the site
+├── src/http.rs         # the requests to the game sites
+├── js/
+│   ├── first.js        # before the page: the browsers too old, language and theme
+│   ├── web.js          # window.__TAURI__ without Tauri: invoke(), the order of the searches, the feedback
+│   ├── core.js         # the worker of the core
+│   ├── engines.js      # Stockfish, one worker for each engine
+│   └── panels.js       # the two panels the app does not have, with their texts
+├── static/             # sw.js, the manifest, icons, old.html, web.css
+└── vendor/             # git-ignored: wasm-bindgen and stockfish.js, downloaded and checked
+```
+
+- **Pages.** `scripts/web_app.py` copies `app/ui` and adds a few lines to the head of each page: the Content Security Policy,
+  the manifest and the scripts of `web/js`. `web.js` answers `invoke()` in the place of Tauri, so a page does not know where it is.
+- **Core.** The commands that need no engine are in `core/src/commands.rs` and its folder, and the app calls the same ones. The
+  requests are synchronous, which a worker allows. The browser sends its own `User-Agent`.
+- **Analysis.** `commands/search.rs` says which positions the cache lacks, `web.js` hands them out to the engines in game order,
+  and each answer goes back to the core, which keeps it and tells the moves that are final.
+- **Engine.** `stockfish-19-lite-single` of [Stockfish.js](https://github.com/nmrugg/stockfish.js), one thread each, `Hash` 16 MB. GitHub Pages does not send the headers that threads
+  need. Its answers have a name of their own in the cache (`BUNDLED_ENGINE_ID` in `core/src/uci.rs`). It starts with 2 engines
+  on a phone and 3 on a Mac.
+- **Data.** `library.db` and `cache.db` with the same migrations, in the private storage of the site (OPFS). One tab at a time
+  can have them: `web.js` holds a lock and frees it when the page goes away. Safari deletes the data of a site after 7 days of use without
+  a visit, unless it is an icon on the Home Screen or in the Dock, which has its own data: hence the panel at the first opening.
+- **Puzzles.** `engine/puzzles.db` in 24 files of 100 points each; the core picks a file near the Elo, and it stays on the
+  device.
+- **Without a network.** `sw.js` keeps all the files of one version, each checked by its hash. A new version waits, and takes
+  over when the list of games opens, never during a review.
+- **Browsers.** Safari 17.4, Chrome 119, Firefox 121 or later. An older one gets `old.html`.
+
+To build it into `site/app/`, which is git-ignored, and to try it:
+
+```powershell
+rustup target add wasm32-unknown-unknown   # once
+.\.venv\Scripts\python.exe scripts\web_app.py
+.\.venv\Scripts\python.exe -m http.server 8000 --bind 127.0.0.1 --directory site   # http://127.0.0.1:8000/app/
+```
+
+SQLite needs clang: on Windows the script takes the one of the Android NDK (`NDK_HOME`), elsewhere the one of the system.
+
+`tests/web/` builds it and opens it in Chromium and Firefox with the real core and engine, and with a server that plays
+Chess.com and Lichess. The tests skip without the tools of the build. `tests/web/safari.py` is one tour from the first
+opening to a new version: the "Safari" action (`.github/workflows/safari.yml`) runs it in Safari on a Mac and in the simulator of
+the iPhone, by hand or at a push on the branch `web-app`, and keeps the pictures. On a PC the same steps run in Chromium or Firefox:
+
+```powershell
+.\.venv\Scripts\python.exe -m tests.web.safari chromium site\app pictures
+```
 
 ---
 
@@ -749,10 +814,11 @@ local-chess-review/
 ├── requirements-dev.txt    # extra deps: pytest, playwright
 ├── DEVELOPMENT.md          # this file
 ├── LICENSE                 # GPL 3; core/LICENSE-AGPL.txt is for the accuracy (see "License")
-├── .github/workflows/      # packages.yml builds the packages of a tag, site.yml publishes the website, by hand
+├── .github/workflows/      # packages.yml builds the packages of a tag, site.yml publishes website and web-app, safari.yml tries it
 ├── rust-toolchain.toml     # the version of Rust
 ├── app/                    # the Windows and Android app: Tauri shell and pages (see "The app")
 ├── site/                   # the website (see "The website")
+├── web/                    # the web-app, the app in a browser (see "The web-app")
 ├── core/                   # Rust core: analysis, engines, cache, game sites, library (package review-core)
 │   ├── Cargo.toml          # package review-core, library review_core, dependencies
 │   ├── Cargo.lock
@@ -788,6 +854,8 @@ local-chess-review/
 │   │   ├── archive.rs      # a month of an account: what to ask the site, what to keep
 │   │   ├── puzzle_elo.rs   # the player's Elo on the puzzles: the points of each one
 │   │   ├── puzzles.rs      # a random puzzle near an Elo
+│   │   ├── commands.rs     # what the app and the web-app answer to the pages, AppError {key, params}
+│   │   ├── commands/       # games.rs, reviews.rs, search.rs (the searches a web-app hands out)
 │   │   ├── bin/analyze.rs  # the analyze command
 │   │   └── bin/replay.rs   # the replay command (compares two sets of analyses)
 │   └── tests/
@@ -804,10 +872,12 @@ local-chess-review/
 │       ├── test_sites.rs   # both sites on invented answers, the months, the library behind them
 │       ├── test_library.rs # Library: migrations, games, settings, saved positions, puzzle history
 │       ├── test_puzzle_elo.rs # the points: difficulty, speed, right moves, limits
-│       ├── test_puzzles.rs # Puzzles on a small database
+│       ├── test_puzzles.rs # Puzzles on a small database, the bands of the web-app
+│       ├── test_search.rs  # the searches of the web-app: what to ask, answers in any order
 │       ├── test_stockfish.rs # the real engine; skipped without engine/stockfish.exe
 │       └── data/           # mini.pgn + its engine answers and analysis: an invented game
 ├── scripts/
+│   ├── web_app.py          # builds the web-app in site/app/
 │   ├── licenses.py         # writes app/ui/licenses.txt, the credits shown in the app
 │   ├── site_version.py     # writes version.json of the website from the GitHub releases
 │   ├── site_shots.py       # takes the pictures of the website, with the game of site_game.pgn
@@ -830,9 +900,11 @@ local-chess-review/
 │   ├── test_workflows.py   # the actions have a fixed version, the packages have their names
 │   ├── test_licenses.py    # app/ui/licenses.txt is up to date
 │   ├── test_site_version.py # site_version.py on invented answers
+│   ├── test_web_app.py     # the parts of web_app.py, without a build
 │   ├── test_fixtures.py    # skipped without fixtures/
 │   ├── ui/                 # browser tests of the app's pages, on a fake core
 │   ├── site/               # browser tests of the website
+│   ├── web/                # browser tests of the web-app, and its tour in Safari
 │   ├── fixtures/           # LOCAL ONLY: PGNs, recorded engine answers, analyses
 │   ├── fixtures-phase1/    # LOCAL ONLY: the fixtures before the fresh engine memory
 │   └── fixtures-rust/      # LOCAL ONLY: analyses written by the Rust replay command
@@ -856,7 +928,7 @@ local-chess-review/
   of `lichess-org/chess-openings` into `data/chess-openings/` and write that
   commit in the folder's `README.md`.
 - **A third language**: add a dictionary in `app/ui/js/i18n.js`, accept its code in `getCurrentLang()` and
-  `setLang()` there, and add it to `langChoice` in `app/ui/js/shell.js`.
+  `setLang()` there, and add it to `langChoice` in `app/ui/js/shell.js`; for the web-app, also to `TEXTS` in `web/js/panels.js`.
 
 ---
 
