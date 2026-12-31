@@ -517,7 +517,8 @@ site/
 
 - **Publishing.** `.github/workflows/site.yml` runs by hand (GitHub, Actions, "Site", "Run workflow", from `main`) and once a day by
   itself, so what is in `main` is online within a day, web-app included: a step added to `MIGRATIONS` counts as shipped from
-  then on. The action builds the web-app, tries it in Chromium and only then publishes; if something fails, what is online stays.
+  then on. The action builds the web-app and tries it in Chromium, both only when its files have changed, and then publishes; if
+  something fails, what is online stays.
   GitHub stops the daily run after 60 days without commits.
   The first time it needs Pages on: Settings, Pages, Source "GitHub Actions". It asks GitHub for the releases, and `scripts/site_version.py` writes `version.json` from them: version, date and, for
   each package, size, SHA-256 and downloads. It stops if the latest release lacks one of the two packages. The file is

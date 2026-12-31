@@ -134,7 +134,9 @@ function analyze({ id, depth, onProgress }) {
     }
     tell(steps);
     await searchAll(todo, tell, check);
-    return ask("analyze_end");
+    const { analysis, steps: last } = await ask("analyze_end");
+    tell(last);
+    return analysis;
   });
 }
 
@@ -174,15 +176,16 @@ async function keepOnDevice() {
   if (safari) navigator.storage.persist?.();  // elsewhere it may ask the person
   const { serviceWorker } = navigator;
   if (!serviceWorker) return;  // a private window
+  // the files of this page first
+  if (document.readyState !== "complete") await new Promise((done) => addEventListener("load", done, { once: true }));
   const waiting = (await serviceWorker.getRegistration())?.waiting;
-  // A new version takes over here, before one does anything, and never during a review.
-  if (waiting && document.querySelector("script[src='js/index.js']")) {
+  // A new version takes over with the list, and never during a review: neither here nor in another tab, that would have the core.
+  const alone = () => core.then(() => true, (err) => err.key !== "web.other_page");
+  if (waiting && document.querySelector("script[src='js/index.js']") && await alone()) {
     serviceWorker.addEventListener("controllerchange", () => location.reload(), { once: true });
     waiting.postMessage("take");
     return;
   }
-  // the files of this page first
-  if (document.readyState !== "complete") await new Promise((done) => addEventListener("load", done, { once: true }));
   await serviceWorker.register("sw.js");
 }
 keepOnDevice().catch(() => {});  // without it, the web-app needs the network and nothing else

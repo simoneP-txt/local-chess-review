@@ -78,6 +78,23 @@ def test_a_new_version_comes_with_the_list_and_never_during_a_review(page, sites
     assert len(page.evaluate("caches.keys()")) == 1
 
 
+def test_a_new_version_waits_for_the_review_of_another_tab(page, context, server, sites, newer):
+    set_engine(page, depth=10, engines=1)
+    search(page)
+    open_game(page, "gamma")
+    wait_for_review(page)
+    sites.folder = newer
+    page.evaluate("navigator.serviceWorker.getRegistration().then((registration) => registration.update())")
+    page.wait_for_function(WAITING)
+    second = context.new_page()
+    second.goto(f"{server}/app/")
+    expect(second.locator("#stop-dialog")).to_contain_text("È già aperta")
+    assert second.title() == "Chess Review" and page.evaluate(WAITING)
+    page.close()
+    second.click("#stop-dialog button")  # the only one now
+    expect(second).to_have_title("Newer")
+
+
 def test_files_of_two_versions_do_not_mix(page, sites, newer):
     (newer / "css/app.css").write_text("/* of a third version */", encoding="utf-8")
     sites.folder = newer
@@ -119,8 +136,9 @@ def test_a_private_window_says_why_it_does_not_work(context, server, sites):
     assert not check(page)
 
 
-def test_a_file_that_does_not_come_can_be_asked_again(context, server, sites):
-    sites.missing = {"review_web.js"}
+@pytest.mark.parametrize("name", ["review_web.js", "review_web_bg.wasm"])
+def test_a_file_that_does_not_come_can_be_asked_again(context, server, sites, name):
+    sites.missing = {name}
     page = context.new_page()
     page.goto(f"{server}/app/")
     expect(page.locator("#stop-dialog")).to_contain_text("Controlla la connessione")

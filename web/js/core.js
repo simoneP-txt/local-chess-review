@@ -17,7 +17,8 @@ async function puzzle() {
 
 async function run(command, args) {
   if (command === "start") {
-    await init();
+    try { await init(); }
+    catch { throw { key: "web.files" }; }
     try { await open_storage(); }
     catch (err) { throw { key: "web.storage", params: { detail: String(err) } }; }
     core = new Core(navigator.hardwareConcurrency || 2, args.phone);

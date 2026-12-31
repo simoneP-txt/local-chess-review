@@ -228,17 +228,22 @@ impl Search {
         }
     }
 
-    /// The review, once every position has its answer.
-    pub fn analysis(mut self) -> Result<Analysis, AppError> {
+    /// The review, once every position has its answer, and a last step if it cannot be saved.
+    pub fn analysis(mut self) -> Result<(Analysis, Vec<Progress>), AppError> {
         self.all_answered()?;
+        let mut steps = Vec::new();
         if let Some(key) = &self.key {
             let variant = Variant::one_pass(self.depth).label();
-            // without the index the game is analyzed again, from the answers in the cache
-            let _ = self
+            let keys = self.cache_keys();
+            let listed = self
                 .cache
-                .record_game(key, &variant, BUNDLED_ENGINE_ID, &self.cache_keys());
+                .record_game(key, &variant, BUNDLED_ENGINE_ID, &keys);
+            if listed.is_err() {
+                steps.push(Progress::Unsaved);
+            }
         }
-        Ok(summarize(&self.game, self.moves, self.ratings, &self.model))
+        let analysis = summarize(&self.game, self.moves, self.ratings, &self.model);
+        Ok((analysis, steps))
     }
 
     pub fn explored(self) -> Result<Explored, AppError> {

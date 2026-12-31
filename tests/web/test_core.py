@@ -122,6 +122,7 @@ def test_the_same_analysis_as_on_a_pc(core, sites, tmp_path):
     assert len(todo) == len(recorded)
     for position in reversed(todo):
         core("answer", index=position["index"], text=answer_text(recorded[position["index"]]["infos"]))
-    analysis = core("analyze_end")
+    analysis, steps = core("analyze_end").values()
+    assert steps == []
     assert analysis == json.loads((tmp_path / "mini.analysis.json").read_text(encoding="utf-8"))
     assert core("saved_review", id=game["id"])["analysis"] == analysis

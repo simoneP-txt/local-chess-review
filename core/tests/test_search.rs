@@ -184,7 +184,7 @@ fn test_the_review_does_not_depend_on_the_order_of_the_answers() {
         }
         assert_eq!(plies(&steps), plies(&app_steps), "{name}");
         assert!(search.todo().is_empty());
-        assert_eq!(json_of(search.analysis().unwrap()), expected, "{name}");
+        assert_eq!(json_of(search.analysis().unwrap().0), expected, "{name}");
         // it is saved, as after an analysis of the app
         let saved = reviews.saved_review(1).unwrap();
         assert_eq!(
@@ -214,13 +214,13 @@ fn test_a_stopped_analysis_starts_again_from_its_answers() {
     let left: Vec<usize> = search.todo().iter().map(|t| t.index).collect();
     assert_eq!(left, (4..24).filter(|&i| i != 9).collect::<Vec<_>>());
     answer(&mut search, &left);
-    assert_eq!(json_of(search.analysis().unwrap()), of_the_app().0);
+    assert_eq!(json_of(search.analysis().unwrap().0), of_the_app().0);
 
     // everything is in the cache: nothing to search
     let (search, begun) = reviews.begin_analysis(1, 15).unwrap();
     assert!(search.todo().is_empty());
     assert_eq!(begun, of_the_app().1);
-    assert_eq!(json_of(search.analysis().unwrap()), of_the_app().0);
+    assert_eq!(json_of(search.analysis().unwrap().0), of_the_app().0);
 }
 
 #[test]
@@ -238,8 +238,23 @@ fn test_a_review_that_cannot_be_saved_is_said_once() {
         }
         steps.extend(answer(&mut search, &(3..24).collect::<Vec<_>>()));
         assert_eq!(steps.iter().filter(|s| **s == Progress::Unsaved).count(), 1);
-        assert_eq!(json_of(search.analysis().unwrap()), of_the_app().0);
+        assert_eq!(json_of(search.analysis().unwrap().0), of_the_app().0);
     }
+}
+
+/// The space ends with the last write, the one that lists the game: without it a reload finds no review.
+#[test]
+fn test_a_game_that_cannot_be_listed_is_said() {
+    let reviews = reviews("unlisted", &[PGN]);
+    let (mut search, _) = reviews.begin_analysis(1, 15).unwrap();
+    let steps = answer(&mut search, &(0..24).collect::<Vec<_>>());
+    assert!(!steps.contains(&Progress::Unsaved));
+    let full = "CREATE TRIGGER full BEFORE INSERT ON games BEGIN SELECT RAISE(FAIL, 'full'); END";
+    let file = rusqlite::Connection::open(&reviews.cache).unwrap();
+    file.execute_batch(full).unwrap();
+    let (analysis, steps) = search.analysis().unwrap();
+    assert_eq!(steps, [Progress::Unsaved]);
+    assert_eq!(json_of(analysis), of_the_app().0);
 }
 
 #[test]

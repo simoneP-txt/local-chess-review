@@ -16,16 +16,20 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      files: ${{ steps.hash.outputs.files }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       # built only when something in it changes
+      - id: hash
+        run: echo "files=${{ hashFiles('rust-toolchain.toml', 'core/**', 'web/**', 'app/ui/**', 'app/src-tauri/tauri.conf.json', 'data/**', 'engine/puzzles.db', 'scripts/web_app.py', 'scripts/fetch_stockfish.py') }}" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: built
         with:
           path: site/app
-          key: web-app-${{ hashFiles('rust-toolchain.toml', 'core/**', 'web/**', 'app/ui/**', 'app/src-tauri/tauri.conf.json', 'data/**', 'engine/puzzles.db', 'scripts/web_app.py', 'scripts/fetch_stockfish.py') }}
+          key: web-app-${{ steps.hash.outputs.files }}
       - if: steps.built.outputs.cache-hit != 'true'
         run: |
           rustup target add wasm32-unknown-unknown
@@ -41,14 +45,23 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # its pictures are kept only if it went well: the same files are not tried again, and every day fewer things can fail
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: tried
+        with:
+          path: pictures
+          key: tried-${{ needs.web-app.outputs.files }}
+      - if: steps.tried.outputs.cache-hit != 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - if: steps.tried.outputs.cache-hit != 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: web-app
           path: build/app
-      - run: |
+      - if: steps.tried.outputs.cache-hit != 'true'
+        run: |
           python3 -m venv .venv
           .venv/bin/pip install -r requirements-dev.txt
           .venv/bin/playwright install --with-deps chromium

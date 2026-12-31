@@ -15,7 +15,7 @@ use review_core::puzzles::Puzzles;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlite_wasm_rs::WasmOsCallback;
-use sqlite_wasm_vfs::sahpool::{OpfsSAHPoolCfg, install};
+use sqlite_wasm_vfs::sahpool::{OpfsSAHPoolCfgBuilder, install};
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
@@ -28,7 +28,11 @@ extern "C" {
 #[wasm_bindgen]
 pub async fn open_storage() -> Result<(), String> {
     std::panic::set_hook(Box::new(|info| error(&info.to_string())));
-    install::<WasmOsCallback>(&OpfsSAHPoolCfg::default(), true)
+    // the storage is of the whole address, other sites of the same user included
+    let folder = OpfsSAHPoolCfgBuilder::new()
+        .directory("chess-review")
+        .build();
+    install::<WasmOsCallback>(&folder, true)
         .await
         .map(drop)
         .map_err(|e| e.to_string())
@@ -215,7 +219,10 @@ impl Core {
                 self.search = Some(search);
                 value(steps)
             }
-            Command::AnalyzeEnd {} => value(self.searching()?.analysis()),
+            Command::AnalyzeEnd {} => {
+                let (analysis, steps) = self.searching()?.analysis()?;
+                Ok(json!({ "analysis": analysis, "steps": steps }))
+            }
             Command::ExploreEnd {} => value(self.searching()?.explored()),
         }
     }
