@@ -15,10 +15,16 @@ type Forms = &'static [(&'static str, &'static str)];
 const CRASH: Forms = &[
     ("it", "https://tally.so/r/peVpLb"),
     ("en", "https://tally.so/r/aOGqOX"),
+    ("es", "https://tally.so/r/NqLNXj"),
+    ("fr", "https://tally.so/r/q5OQG9"),
+    ("de", "https://tally.so/r/Qod9RG"),
 ];
 const FEEDBACK: Forms = &[
     ("it", "https://tally.so/r/2jLXQb"),
     ("en", "https://tally.so/r/xV2rO9"),
+    ("es", "https://tally.so/r/9NO0ZV"),
+    ("fr", "https://tally.so/r/e5LOrk"),
+    ("de", "https://tally.so/r/WJPbRv"),
 ];
 const MAX_CHARS: usize = 200;
 
@@ -172,7 +178,9 @@ mod tests {
             url.as_str()
                 .starts_with(&format!("{}?app=2.0.0&system=", CRASH[1].1))
         );
-        assert!(form_url(CRASH, "it", "", "", &error).starts_with(CRASH[0].1));
+        for (lang, form) in CRASH {
+            assert!(form_url(CRASH, lang, "", "", &error).starts_with(form));
+        }
         for lang in ["pt", "", "../it"] {
             assert!(form_url(CRASH, lang, "", "", &error).starts_with(CRASH[1].1));
         }

@@ -4,7 +4,10 @@ import { endEngines, engineCount, search, startEngines } from "./engines.js";
 import { askToInstall, stopPage } from "./panels.js";
 
 const TAKE_SECONDS = 5;  // for the page before this one to leave the databases
-const FORMS = { it: "https://tally.so/r/2jLXQb", en: "https://tally.so/r/xV2rO9" };  // FEEDBACK in crash.rs
+const FORMS = {  // FEEDBACK in crash.rs
+  it: "https://tally.so/r/2jLXQb", en: "https://tally.so/r/xV2rO9", es: "https://tally.so/r/9NO0ZV", fr: "https://tally.so/r/e5LOrk",
+  de: "https://tally.so/r/WJPbRv",
+};
 
 const agent = navigator.userAgent;
 const touchMac = /Macintosh/.test(agent) && navigator.maxTouchPoints > 1;  // an iPad says it is a Mac
