@@ -7,7 +7,7 @@ from tests.ui.conftest import CSP, DESKTOP, PHONE
 
 BLANK = """<!DOCTYPE html><html lang="it"><meta charset="utf-8">
 <link rel="stylesheet" href="/css/app.css"><link rel="stylesheet" href="/css/summary.css">
-<script src="/js/theme.js"></script><script defer src="/js/i18n.js"></script><script defer src="/js/core.js"></script><script defer src="/js/icons.js"></script>
+<script src="/js/theme.js"></script><script defer src="/js/i18n.js"></script><script defer src="/js/lang/it.js"></script><script defer src="/js/lang/en.js"></script><script defer src="/js/core.js"></script><script defer src="/js/icons.js"></script>
 <script defer src="/js/trend.js"></script><div id="chart"></div></html>"""
 
 DRAW = """([analysis, cursor]) => {

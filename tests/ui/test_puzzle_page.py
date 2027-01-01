@@ -652,8 +652,11 @@ def test_a_wrong_move_says_to_try_again_where_it_fits(page, base_url, fake, lang
 def test_every_theme_of_the_database_has_a_name():
     with sqlite3.connect(f"{PUZZLE_DB.as_uri()}?mode=ro", uri=True) as db:
         themes = {theme for (row,) in db.execute("SELECT DISTINCT themes FROM puzzles") for theme in (row or "").split()}
-    text = (UI / "js" / "i18n.js").read_text(encoding="utf-8")
-    assert {theme for theme in themes if len(re.findall(rf'"theme\.{theme}":', text)) != 2} == set()
+    files = list((UI / "js" / "lang").glob("*.js"))
+    assert len(files) > 1
+    for file in files:
+        text = file.read_text(encoding="utf-8")
+        assert {theme for theme in themes if f'"theme.{theme}":' not in text} == set(), file.name
 
 
 @pytest.mark.parametrize("page", [DESKTOP], indirect=True, ids=["1440x900"])

@@ -73,7 +73,7 @@
 .line { grid-area: line; display: flex; min-width: 0; }
 .about { grid-area: about; }
 .precision { grid-area: precision; flex: none; font-size: .875rem; color: var(--text2); white-space: nowrap; }
-.precision .word { text-transform: lowercase; }
+.precision .word:where(:not(:lang(de))) { text-transform: lowercase; }  /* German keeps the capital of a noun */
 .precision b { color: var(--text); }
 .precision:not(:empty)::before { content: "·"; margin: 0 .25rem; }
 

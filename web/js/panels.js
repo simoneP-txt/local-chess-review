@@ -42,7 +42,7 @@ const TEXTS = {
 /* The scripts of the pages run between this one and the event. */
 const ready = new Promise((done) => {
   addEventListener("DOMContentLoaded", () => {
-    for (const lang of ["it", "en"]) Object.assign(TRANSLATIONS[lang], TEXTS[lang]);
+    for (const lang in TEXTS) Object.assign(TRANSLATIONS[lang], TEXTS[lang]);
     done();
   });
 });

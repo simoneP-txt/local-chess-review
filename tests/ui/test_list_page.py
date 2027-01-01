@@ -622,6 +622,19 @@ def test_opening_and_accuracy_come_after_the_list(page, base_url, fake):
     assert len(asked(fake, "game_details")) == 1
 
 
+def test_only_german_keeps_the_capital_of_accuracy(page, base_url, fake):
+    fake.answers["game_details"] = [about(1, None, 86.3, 71.0)]
+    show_games(page, base_url, fake, card(1, depths=[15]))
+    page.wait_for_selector(".precision:not(:empty)")
+    case = "() => getComputedStyle(document.querySelector('.precision .word')).textTransform"
+    assert page.evaluate(case) == "lowercase"
+    page.evaluate("document.documentElement.lang = 'de'")
+    assert page.evaluate(case) == "none"
+    page.evaluate("document.documentElement.lang = 'it'")
+    page.set_viewport_size({"width": 1440, "height": 900})  # the pill: the word opens it
+    assert page.evaluate(case) == "none"
+
+
 @both
 def test_no_row_moves_when_the_rest_arrives(page, base_url, fake):
     long = "Abcdefghij" * 3

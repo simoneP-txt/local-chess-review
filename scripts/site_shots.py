@@ -101,7 +101,8 @@ def share(browser: Browser, base_url: str, lang: str, phone: bytes) -> bytes:
     page = browser.new_page(viewport={"width": 1200, "height": 630})
     page.goto(f"{base_url}/licenses.txt")  # the origin of the fonts and of the scripts
     page.evaluate("(lang) => localStorage.setItem('chessreview.lang', lang)", lang)
-    page.set_content(f"""<link rel="stylesheet" href="css/app.css"><script src="js/theme.js"></script><script src="js/i18n.js"></script><script src="js/icons.js"></script><style>
+    texts = "".join(f'<script src="js/lang/{code}.js"></script>' for code in LANGS)
+    page.set_content(f"""<link rel="stylesheet" href="css/app.css"><script src="js/theme.js"></script><script src="js/i18n.js"></script>{texts}<script src="js/icons.js"></script><style>
         body {{ display: grid; grid-template-columns: 1fr 385px 1fr; align-items: center; height: 630px; overflow: hidden; }}
         #name {{ padding-left: 36px; }} h1 {{ margin-top: 16px; font: 500 74px/1 Fraunces; letter-spacing: -.02em; color: var(--title); }}
         #phone {{ align-self: start; height: 630px; margin-top: 11px; overflow: hidden; border: 11px solid var(--line); border-radius: 45px 45px 0 0; }}

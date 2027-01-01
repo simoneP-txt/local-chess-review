@@ -80,6 +80,14 @@ def test_engine_panel_speaks_the_chosen_language(page, base_url, fake, lang, tex
         "#engine-used")] == texts
 
 
+@pytest.mark.parametrize("lang", ["it", "en"])
+def test_sizes_are_written_as_before_in_italian_and_english(page, base_url, fake, lang):
+    page.add_init_script(f"localStorage.setItem('chessreview.lang', '{lang}')")
+    open_panel(page, base_url, fake)
+    sizes = page.evaluate("[[500, 'megabyte'], [1, 'gigabyte'], [1234, 'megabyte']].map((s) => formatSize(...s))")
+    assert sizes == ["500 MB", "1 GB", "1234 MB"]
+
+
 def test_engine_choice_survives_a_reload(page, base_url, fake):
     keeping(fake)
     open_panel(page, base_url, fake)

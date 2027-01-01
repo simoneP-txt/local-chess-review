@@ -17,7 +17,7 @@ use crate::sites::SiteError;
 
 pub static BOOK: LazyLock<Book> = LazyLock::new(Book::load);
 
-/// What a command rejects with: a key of `i18n.js` and its parameters.
+/// What a command rejects with: a key of the texts in `js/lang/` and its parameters.
 #[derive(Debug, Serialize)]
 pub struct AppError {
     key: &'static str,

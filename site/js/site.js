@@ -78,7 +78,7 @@ async function readVersion() {
   const { windows, android } = files;
   const good = (file) => file?.size > 0 && file.downloads >= 0 && /^[0-9a-f]{64}$/.test(file.sha256);
   if (!/^\d+\.\d+\.\d+$/.test(version) || !good(windows) || !good(android)) return;
-  for (const el of all("[data-size]")) el.textContent = `, ${Math.round(files[el.dataset.size].size / 1e6)} MB`;
+  for (const el of all("[data-size]")) el.textContent = `, ${(files[el.dataset.size].size / 1e6).toLocaleString(root.lang, { style: "unit", unit: "megabyte", maximumFractionDigits: 0 })}`;
   for (const el of all("[data-version]")) el.textContent = ` ${el.dataset.version}\u00a0${version}.`;
   for (const el of all("[data-hash]")) el.textContent = files[el.dataset.hash].sha256;
   byId("hashes").hidden = false;

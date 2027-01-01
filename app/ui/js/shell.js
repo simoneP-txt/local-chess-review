@@ -307,8 +307,8 @@ function showSettings() {
   fill(depth, numbers(engineLimits.depth, String), engineSettings.depth);
   fill(exploreDepth, numbers(engineLimits.depth, String), engineSettings.explore_depth);
   fill(engines, numbers(engineLimits.engines, (n) => t("engine.engines_option", { n, cores: engineLimits.cores })), engineSettings.engines);
-  fill(cache, [[t("engine.cache_none"), ""], ["1 GB", 1024], ["500 MB", 500]], engineSettings.cache_limit_mb ?? "");
-  byId("engine-used").textContent = t("engine.cache_used", { mb: Math.round(engineSettings.cache_used_bytes / 1048576) });
+  fill(cache, [[t("engine.cache_none"), ""], [formatSize(1, "gigabyte"), 1024], [formatSize(500, "megabyte"), 500]], engineSettings.cache_limit_mb ?? "");
+  byId("engine-used").textContent = t("engine.cache_used", { size: formatSize(engineSettings.cache_used_bytes / 1048576, "megabyte") });
 }
 
 /* Asks the core and shows what it keeps, whether it took the change or not. */

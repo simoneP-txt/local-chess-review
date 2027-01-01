@@ -37,7 +37,9 @@ def test_the_values_written_in_two_places_are_the_same():
     hash_mb = re.search(r"HASH_MB = (\d+);", engines)[1]
     assert f'"Stockfish 19 Lite hash {hash_mb}"' in uci and re.search(rf'cfg!\(target_arch = "wasm32"\) {{\s+{hash_mb}\s', uci)
     # the forms for the feedback
-    it, en = re.search(r'FEEDBACK: \[&str; 2\] = \["(.+?)", "(.+?)"\]', read("app/src-tauri/src/crash.rs")).groups()
-    assert f'{{ it: "{it}", en: "{en}" }}' in read("web/js/web.js")
+    forms = re.search(r"const FEEDBACK: Forms = &\[(.+?)\];", read("app/src-tauri/src/crash.rs"), re.S)[1]
+    rust = dict(re.findall(r'\(\s*"(\w+)",\s*"(.+?)",?\s*\)', forms))
+    js = dict(re.findall(r'(\w+): "(.+?)"', re.search(r"const FORMS = \{(.+?)\};", read("web/js/web.js"), re.S)[1]))
+    assert rust == js and "en" in rust
     # the program of wasm-bindgen reads only what its own version of the library wrote
     assert f'name = "wasm-bindgen"\nversion = "{web_app.BINDGEN}"' in read("web/Cargo.lock").replace("\r\n", "\n")

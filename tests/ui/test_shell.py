@@ -1,6 +1,7 @@
 """What the two pages share: the bar, the drawer, the panels, the engine's state, theme, language and the window."""
 import json
 import re
+from pathlib import Path
 
 import pytest
 
@@ -92,7 +93,7 @@ ANDROID_SIDE = """window.fontScale = %s; window.themes = [];
 
 
 def android_page(browser, base_url, fake, width, scale):
-    context = browser.new_context(viewport={"width": width, "height": 800}, is_mobile=True, has_touch=True)
+    context = browser.new_context(viewport={"width": width, "height": 800}, is_mobile=True, has_touch=True, locale="it-IT")
     page = context.new_page()
     page.expose_binding("fakeInvoke", fake.invoke)
     page.add_init_script(path="tests/ui/fake_core.js")
@@ -134,6 +135,36 @@ def test_android_is_told_the_theme(browser, base_url, fake):
 
 
 # ---------- language ----------
+
+NEW = "if (!sessionStorage.seen) { sessionStorage.seen = 1; localStorage.removeItem('chessreview.welcomed'); }"
+LIST = "Object.defineProperty(navigator, 'languages', { get: () => ['pt-BR', 'it-IT', 'en-US'] });"
+
+
+def open_in(browser, base_url, fake, locale, before):
+    """The list in a browser of `locale`; `before` runs after fake_core.js, that says the app was used before."""
+    context = browser.new_context(locale=locale)
+    page = context.new_page()
+    page.expose_binding("fakeInvoke", fake.invoke)
+    page.add_init_script(path=Path(__file__).with_name("fake_core.js"))
+    page.add_init_script(before)
+    fake.answers["recent_accounts"] = []
+    page.goto(f"{base_url}/index.html")
+    return page
+
+
+@pytest.mark.parametrize("locale, before, lang", [
+    ("it-CH", NEW, "it"), ("en-US", NEW, "en"), ("pt-BR", NEW, "en"), ("pt-BR", NEW + LIST, "it"),
+    ("en-US", "", "it"),  # who used the app before, and never chose
+    ("it-IT", "localStorage.setItem('chessreview.lang', 'en');", "en"),
+    ("it-IT", NEW + "localStorage.setItem('chessreview.lang', 'toString');", "it"),
+])
+def test_the_language_of_the_first_time(browser, base_url, fake, locale, before, lang):
+    page = open_in(browser, base_url, fake, locale, before)
+    for _ in range(2):  # and it stays
+        assert page.evaluate("[getCurrentLang(), localStorage['chessreview.lang'], document.documentElement.lang]") == [lang] * 3
+        page.reload()
+    page.context.close()
+
 
 @both_pages
 def test_the_language_changes_without_a_reload(page, base_url, fake):

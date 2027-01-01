@@ -139,7 +139,7 @@ function refreshEditor() {
 
 /* The names of the squares and of the pieces to pick, and which one is picked. */
 function nameControls() {
-  const name = (color, role) => `${t(`piece.${role}`)}, ${t(`summary.${color}`).toLowerCase()}`;
+  const name = (color, role) => `${t(`piece.${role}`)}, ${t(`piece.${color}`)}`;
   const squares = byId("editor-squares");
   if ((squares.firstElementChild.dataset.square === "a8") !== (orientation === "white")) squares.append(...[...squares.children].reverse());
   for (const el of squares.children) {

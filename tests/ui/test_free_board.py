@@ -238,6 +238,14 @@ def test_compose_with_the_keyboard(page, base_url, fake):
 
 
 @WIDE
+def test_the_colour_of_a_piece_is_not_the_one_of_the_summary(page, base_url, fake):
+    open_board(page, base_url, fake)
+    # Spanish and French have a plural there: "Blancas", "Blancs"
+    page.evaluate("TRANSLATIONS.it['summary.white'] = 'Bianchi'; nameControls()")
+    expect(page.locator(tray("white king"))).to_have_attribute("aria-label", "il re, bianco")
+
+
+@WIDE
 def test_paste_a_fen(page, base_url, fake):
     open_board(page, base_url, fake)
     pasted = "r3k2r/8/8/8/8/8/8/R3K2R b Kq - 3 40"
@@ -823,7 +831,7 @@ def test_the_keyboard_of_a_phone_leaves_the_page_as_it_was(page, base_url, fake)
 
 @pytest.mark.parametrize("lang", ["it", "en"])
 def test_the_narrowest_window_of_windows_has_the_whole_title(browser, base_url, fake, lang):
-    context = browser.new_context(viewport={"width": 320, "height": 402}, user_agent=WINDOWS)
+    context = browser.new_context(viewport={"width": 320, "height": 402}, user_agent=WINDOWS, locale="it-IT")
     page = context.new_page()
     page.expose_binding("fakeInvoke", fake.invoke)
     page.add_init_script(path=Path(__file__).with_name("fake_core.js"))

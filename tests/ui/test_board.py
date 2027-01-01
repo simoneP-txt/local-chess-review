@@ -28,7 +28,7 @@ PAGE = """<!DOCTYPE html><html lang="it"><meta charset="utf-8"><title>Board</tit
 <link rel="stylesheet" href="css/app.css"><link rel="stylesheet" href="css/board.css">
 <style>body { padding: 20px; }</style>
 <div id="board" class="board"></div><button id="elsewhere">Avanti</button>
-<script src="js/theme.js"></script><script defer src="vendor/chess.js"></script><script defer src="js/i18n.js"></script><script defer src="js/icons.js"></script>
+<script src="js/theme.js"></script><script defer src="vendor/chess.js"></script><script defer src="js/i18n.js"></script><script defer src="js/lang/it.js"></script><script defer src="js/lang/en.js"></script><script defer src="js/icons.js"></script>
 <script type="module" src="js/chessground.js"></script><script defer src="js/board.js"></script></html>"""
 
 

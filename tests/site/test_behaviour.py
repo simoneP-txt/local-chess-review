@@ -62,11 +62,14 @@ def test_without_an_app_the_button_opens_the_web_app(visit, site_url, path):
 # ---------- the language ----------
 
 def test_other_browsers_go_to_english(visit, site_url):
-    page = visit("?from=chat#file", locale="de-DE")
+    page = visit("?from=chat#file", locale="pt-PT")
     page.wait_for_url(f"{site_url}en/?from=chat#file")
     assert visit(locale="it-CH").url == site_url
     assert visit("en/", locale="it-IT").url == f"{site_url}en/"  # the address one was given
     assert visit("?lang=it#privacy", locale="en-US").url == f"{site_url}?lang=it#privacy"  # from the app in Italian
+    assert visit("?lang=xx", locale="it-IT").url == f"{site_url}?lang=xx"  # a language nobody has is no choice
+    second = lambda page: page.add_init_script("Object.defineProperty(navigator, 'languages', { get: () => ['pt-BR', 'it-IT'] });")
+    assert visit(locale="pt-BR", before=second).url == site_url  # the first language of the device that the site has
     assert visit(locale="en-US", user_agent=f"{LINUX} (compatible; Googlebot/2.1)").url == site_url  # or it never finds the Italian page
 
 

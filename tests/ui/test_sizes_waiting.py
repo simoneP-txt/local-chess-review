@@ -97,7 +97,7 @@ def test_the_first_time_and_an_old_phone_fit(page, base_url, fake, theme, lang):
 
 @pytest.mark.parametrize("lang", ["it", "en"])
 def test_the_titles_fit_beside_the_buttons_of_windows(browser, base_url, fake, lang):
-    context = browser.new_context(viewport={"width": 320, "height": 545}, user_agent=WINDOWS)
+    context = browser.new_context(viewport={"width": 320, "height": 545}, user_agent=WINDOWS, locale="it-IT")
     page = context.new_page()
     page.expose_binding("fakeInvoke", fake.invoke)
     page.add_init_script(path=__file__.replace("test_sizes_waiting.py", "fake_core.js"))

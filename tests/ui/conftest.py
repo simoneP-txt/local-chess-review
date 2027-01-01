@@ -107,7 +107,7 @@ def fake():
 def page(browser, base_url, fake, request):
     width, height, *touch = getattr(request, "param", PHONE)  # a third value: a touch screen
     windows = width >= 1000 and not touch
-    context = browser.new_context(viewport={"width": width, "height": height}, has_touch=bool(touch),
+    context = browser.new_context(viewport={"width": width, "height": height}, has_touch=bool(touch), locale="it-IT",
                                   user_agent=WINDOWS if windows else ANDROID)
     page = context.new_page()
     page.set_default_timeout(15_000)

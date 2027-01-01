@@ -166,8 +166,9 @@ function systemName() {
 
 function giveFeedback({ lang }) {
   const version = document.querySelector("meta[name=version]").content;
-  const opened = window.open(`${FORMS[lang]}?${new URLSearchParams({ app: version, system: systemName() })}`);
-  if (!opened) throw { key: "error.browser", params: { url: FORMS[lang] } };
+  const form = FORMS[lang] ?? FORMS.en;
+  const opened = window.open(`${form}?${new URLSearchParams({ app: version, system: systemName() })}`);
+  if (!opened) throw { key: "error.browser", params: { url: form } };
   opened.opener = null;
 }
 

@@ -10,9 +10,16 @@ use tauri::{AppHandle, State, Url};
 
 use crate::release::open;
 
-// Italian and English, with the same fields: a form in two languages needs a paid plan.
-const CRASH: [&str; 2] = ["https://tally.so/r/peVpLb", "https://tally.so/r/aOGqOX"];
-const FEEDBACK: [&str; 2] = ["https://tally.so/r/2jLXQb", "https://tally.so/r/xV2rO9"];
+/// The forms by language, with the same fields: a form in two languages needs a paid plan.
+type Forms = &'static [(&'static str, &'static str)];
+const CRASH: Forms = &[
+    ("it", "https://tally.so/r/peVpLb"),
+    ("en", "https://tally.so/r/aOGqOX"),
+];
+const FEEDBACK: Forms = &[
+    ("it", "https://tally.so/r/2jLXQb"),
+    ("en", "https://tally.so/r/xV2rO9"),
+];
 const MAX_CHARS: usize = 200;
 
 /// What the last run left, until a page asks for it.
@@ -74,7 +81,7 @@ pub fn give_feedback(app: AppHandle, lang: String, system: String) -> Result<(),
 
 fn open_form(
     app: &AppHandle,
-    forms: [&str; 2],
+    forms: Forms,
     lang: &str,
     system: &str,
     more: &[(&str, &str)],
@@ -92,14 +99,16 @@ fn short(message: &str) -> String {
     clean.join(" ").chars().take(MAX_CHARS).collect()
 }
 
+/// `lang` comes from a page: it picks a form, and never gets into the address.
 fn form_url(
-    forms: [&str; 2],
+    forms: Forms,
     lang: &str,
     version: &str,
     system: &str,
     more: &[(&str, &str)],
 ) -> String {
-    let form = forms[usize::from(lang == "en")];
+    let of = |code: &str| forms.iter().find(|form| form.0 == code);
+    let form = of(lang).or_else(|| of("en")).expect("a form in English").1;
     let fields = [("app", version), ("system", system)];
     Url::parse_with_params(form, fields.iter().chain(more)).map_or(form.to_string(), String::from)
 }
@@ -161,9 +170,12 @@ mod tests {
         .unwrap();
         assert!(
             url.as_str()
-                .starts_with(&format!("{}?app=2.0.0&system=", CRASH[1]))
+                .starts_with(&format!("{}?app=2.0.0&system=", CRASH[1].1))
         );
-        assert!(form_url(CRASH, "it", "", "", &error).starts_with(CRASH[0]));
+        assert!(form_url(CRASH, "it", "", "", &error).starts_with(CRASH[0].1));
+        for lang in ["pt", "", "../it"] {
+            assert!(form_url(CRASH, lang, "", "", &error).starts_with(CRASH[1].1));
+        }
         assert_eq!(url.fragment(), None);
         let fields: Vec<_> = url.query_pairs().into_owned().collect();
         let field = |name: &str, value: &str| (name.to_string(), value.to_string());
