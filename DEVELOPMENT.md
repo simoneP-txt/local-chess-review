@@ -525,6 +525,8 @@ site/
   not in the repository.
 - **Download.** The buttons lead to `releases/latest/download/<name>`, so they work without scripts too. The page puts
   first the one for the device it is on. Without `version.json` only sizes, version and fingerprints are missing.
+  Any device that is not recognized as Windows or Android (`data-device="other"`: iPhone, iPad, Mac, Linux) reads that there is no app for
+  it and gets a button to the web-app.
   On Android the page asks for the file from a hidden frame, or the GitHub app would open the link in a window of the
   browser, where Brave does not finish downloads.
 - **Counter.** The line with the downloads (`#downloads`) shows the sum of all the versions, as of the last run of the

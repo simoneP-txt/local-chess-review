@@ -33,9 +33,9 @@ def test_the_page_fits_every_window(visit, engine, theme, path):
     for width, height in SIZES:
         page.set_viewport_size({"width": width, "height": height})
         problems += [f"{width}x{height}: {problem}" for problem in check(page, scrolls=True, touch=44)]
-        first = page.locator("#get > :visible").first.bounding_box()  # the button, or the sentence where there is no app
-        if first["y"] + first["height"] > height:
-            problems.append(f"{width}x{height}: the download is under the first screen")
+        button = page.locator("#get > a:visible").first.bounding_box()
+        if button["y"] + button["height"] > height:
+            problems.append(f"{width}x{height}: the button is under the first screen")
     assert not problems, "\n".join(problems)
 
 
@@ -46,7 +46,8 @@ def test_the_page_is_whole_without_scripts(visit, path):
         expect(page.locator(f"#get a.{system}")).to_be_visible()
         expect(page.locator(f"#get a.{system}")).to_have_attribute("href", DOWNLOAD + name)
         expect(page.locator(f"#install .{system}")).to_be_visible()
-    for later in ("#stage button", "#theme", "#downloads", "#hashes", "#get .only"):
+    expect(page.locator("#install .other")).to_be_visible()
+    for later in ("#stage button", "#theme", "#downloads", "#hashes", "#get .other"):
         assert page.locator(f"{later} >> visible=true").count() == 0, later
     for section in page.locator(".reveal:not(.pc)").all():
         expect(section).to_have_css("opacity", "1")
@@ -124,7 +125,10 @@ def test_every_file_of_the_page_is_there(path):
         if link.startswith(("https:", "mailto:", "#")):
             continue
         assert not link.startswith("/"), f"{link}: the website lives in {FOLDER}"
-        file = SITE / urljoin(f"/{base}", link).lstrip("/").split("#")[0]
+        address = urljoin(f"/{base}", link)
+        if address == "/app/":  # the web-app: scripts/web_app.py builds it when the website goes out
+            continue
+        file = SITE / address.lstrip("/").split("#")[0]
         assert (file / "index.html" if file.is_dir() else file).is_file(), link
 
 

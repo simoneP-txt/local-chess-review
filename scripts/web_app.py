@@ -45,7 +45,6 @@ ENGINE = ("stockfish-19-lite-single.js", "stockfish-19-lite-single.wasm")
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; "
        "connect-src 'self'; form-action 'none'; base-uri 'none'")
 HEAD = f'''  <meta http-equiv="Content-Security-Policy" content="{CSP}" />
-  <meta name="robots" content="noindex" />
   <meta name="theme-color" content="#0F4C57" />
   <link rel="icon" href="icons/icon-180.png" />
   <link rel="apple-touch-icon" href="icons/icon-180.png" />

@@ -13,7 +13,7 @@
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://simonep-txt.github.io/local-chess-review/en/">
   <meta property="og:title" content="Chess Review">
-  <meta property="og:description" content="Review your Chess.com and Lichess games, move by move. Completely free, for Windows and Android.">
+  <meta property="og:description" content="Review your Chess.com and Lichess games, move by move. Completely free, for Windows and Android or in your browser.">
   <meta property="og:image" content="https://simonep-txt.github.io/local-chess-review/img/share-en.jpg">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
@@ -40,9 +40,11 @@
         <p>Type your Chess.com or Lichess username and pick a game. Stockfish analyzes it on your device and shows you where you went wrong.</p>
       </div>
 
-      <!-- start.js says which device it is: site.css shows one amber button, or the sentence and two plain ones. -->
+      <!-- start.js says which device it is: site.css puts its button in amber, and the others are links. Without an app it is the web-app's. -->
       <div id="get">
-        <p class="only"><b>For now, Chess Review is only for Windows and Android.</b></p>
+        <p class="other"><b>There is no app for your device yet, but you can use Chess Review in your browser.</b></p>
+        <a class="button other" href="../app/">Open in the browser<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+        <p class="fine muted other">Free, with nothing to install. Safari must be version 17.4 or later. <a href="#install">How to add its icon</a></p>
         <a class="button windows" href="https://github.com/simoneP-txt/local-chess-review/releases/latest/download/chess-review-windows.exe"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>Download for Windows</a>
         <p class="fine muted windows">Free<span data-size="windows"></span>. For 64-bit Windows 10 or 11.<span data-version="Version"></span> <a href="#install">How to install it</a></p>
         <a class="button android" href="https://github.com/simoneP-txt/local-chess-review/releases/latest/download/chess-review-android.apk"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>Download for Android</a>
@@ -113,6 +115,15 @@
             <h3>Android</h3>
             <ol><li>Open the downloaded file. If the download stays at 100% in Brave, get it with another browser, such as Chrome.</li><li>If your phone asks, allow your browser to install apps. If a Samsung blocks the installation, turn off <b>Auto Blocker</b> in Settings, then turn it back on afterwards.</li><li>Tap <b>Install</b>.</li></ol>
             <p class="fine why">Your phone asks because the app does not come from the Play Store. The app does not install on phones with a 32-bit Android: the older ones, but also some newer low-cost ones. On a few others it installs but cannot analyze games.</p>
+          </div>
+          <div class="box other">
+            <h3>iPhone, iPad and Mac</h3>
+            <p>Open <a href="../app/">Chess Review in Safari</a> and add its icon: it opens like an app.</p>
+            <div class="ways">
+              <div><h4>On iPhone and iPad</h4><ol><li>Tap <b>Share</b>: it may be in the <b>⋯</b> menu.</li><li>Choose <b>Add to Home Screen</b>.</li></ol></div>
+              <div><h4>On a Mac, with macOS 14 or later</h4><ol><li>Open the <b>File</b> menu of Safari.</li><li>Choose <b>Add to Dock</b>.</li></ol></div>
+            </div>
+            <p class="fine why">Without the icon, Safari may delete your games and reviews if you do not open Chess Review for 7 days. Add it before you start: what you do in the browser does not move to the icon.</p>
           </div>
         </div>
         <details id="file">

@@ -31,7 +31,7 @@ def answer(body, status=200):
 
 def amber(page):
     return page.locator("#get > a:visible").evaluate_all(
-        f"(all) => all.filter((el) => getComputedStyle(el).backgroundColor === '{AMBER}').map((el) => el.href.split('.').pop())")
+        f"(all) => all.filter((el) => getComputedStyle(el).backgroundColor === '{AMBER}').map((el) => el.classList[1])")
 
 
 # ---------- the device ----------
@@ -44,12 +44,19 @@ def amber(page):
 def test_each_device_gets_its_button(visit, agent, touch, device):
     page = visit(user_agent=agent, is_mobile=touch, has_touch=touch, size=(820, 1180), color_scheme="light")
     links = page.locator("#get > a:visible")
-    expect(links).to_have_count(2)
-    assert amber(page) == {"windows": ["exe"], "android": ["apk"], "other": []}[device]
-    expect(page.locator("#get .only")).to_be_visible(visible=device == "other")
-    if device != "other":  # first on the screen, and for the keyboard too
-        expect(links.first).to_have_class(re.compile(device))
-        expect(page.locator("#install > div").first).to_have_class(re.compile(device))
+    expect(links).to_have_count(3 if device == "other" else 2)
+    assert amber(page) == [device]
+    assert page.locator("#get > p:visible").evaluate_all("(all) => all.map((el) => el.className.split(' ').pop())") == (
+        ["other", "other"] if device == "other" else [device])
+    for first in (links.first, page.locator("#install > div").first):  # on the screen, and for the keyboard too
+        expect(first).to_have_class(re.compile(device))
+
+
+@pytest.mark.parametrize("path", ["", "en/"])
+def test_without_an_app_the_button_opens_the_web_app(visit, site_url, path):
+    page = visit(path, user_agent=IPHONE)
+    assert page.locator("#get a.other").evaluate("(el) => el.href") == f"{site_url}app/"
+    assert page.locator("#install .other a").evaluate("(el) => el.href") == f"{site_url}app/"
 
 
 # ---------- the language ----------
@@ -227,7 +234,7 @@ def test_without_a_good_version_the_page_stays_whole(visit, body):
     expect(page.locator("#hashes")).to_be_hidden()
     expect(page.locator("#downloads")).to_be_hidden()
     assert not re.search("undefined|NaN|null", page.inner_text("body"))
-    assert page.locator("#get > a").evaluate_all("(all) => all.map((el) => el.href.split('/').pop())") == [
+    assert page.locator("#get > a:visible").evaluate_all("(all) => all.map((el) => el.href.split('/').pop())") == [
         "chess-review-windows.exe", "chess-review-android.apk"]
 
 
@@ -252,10 +259,10 @@ def test_a_phone_gets_the_app_without_leaving_the_page(visit, engine, agent, sys
 
 # ---------- the rest ----------
 
-@pytest.mark.parametrize("agent, system", [(WINDOWS, "windows"), (ANDROID, "android")])
+@pytest.mark.parametrize("agent, system", [(WINDOWS, "windows"), (ANDROID, "android"), (IPHONE, "other")])
 def test_the_button_leads_to_the_instructions(visit, agent, system):
     page = visit(user_agent=agent, size=(393, 780))
-    page.click(f"#get p.{system} a")
+    page.click(f"#get p.{system} a[href='#install']")
     expect(page.locator(f"#install .{system}")).to_be_in_viewport()
 
 

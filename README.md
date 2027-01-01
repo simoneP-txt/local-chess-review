@@ -18,6 +18,10 @@ shows the better move: the queen to e3.*
 for Windows and Android. The page also says what to do when Windows or Android ask for
 a confirmation. An update keeps your games and reviews.
 
+On a Mac, an iPhone or Linux there is no app to install: Chess Review works
+[in the browser](https://simonep-txt.github.io/local-chess-review/app/), with Safari 17.4,
+Chrome 119, Firefox 121 or later. The analysis runs on your device there too.
+
 GitHub builds both packages from the code of this repository, and
 [anyone can check it](DEVELOPMENT.md#check-a-package).
 
