@@ -10,7 +10,10 @@
         "installMode": "currentUser",
         "languages": [
           "English",
-          "Italian"
+          "Italian",
+          "Spanish",
+          "French",
+          "German"
         ]
       }
     }

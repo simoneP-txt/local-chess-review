@@ -247,7 +247,8 @@ app/
 │   │   └── ...             # one file for the games and for each part of review.html
 │   ├── js/
 │   │   ├── theme.js        # theme and Android's text size, before the page is drawn
-│   │   ├── i18n.js         # IT/EN texts, t(), setLang()
+│   │   ├── i18n.js         # LANGS, the language of the first time, t(), setLang()
+│   │   ├── lang/           # the texts, one file for each language
 │   │   ├── core.js         # invoke(), error texts, back button, names, flags, avatars
 │   │   ├── icons.js        # icons and the tags of the classes
 │   │   ├── shell.js        # bar, drawer, panels, engine, credits, window buttons
@@ -365,8 +366,10 @@ that share their globals; each screen has a script of its own.
   down to 320 points of width, `system()` and `lastExit()` are for the report of a crash, and `leave()` sends the app to
   the background when one goes back from the list. A phone stays upright; 600 dp or more on the short side turns, also
   when a foldable opens. The WebView sends no usage data to Google (`MetricsOptOut` in the manifest).
-- **Language.** `setLang()` translates the page where it is and sends `langchange`, so the move, the tried moves, the
-  puzzle and the analysis stay. Moves are written with figurines, and the screen reader gets the name of the piece.
+- **Language.** Italian, English, Spanish, French and German (`LANGS` in `i18n.js`). The first time the app takes the first
+  language of the device that it has, else English. Italian and English have a button each; the third one opens the list of
+  the others (`#lang-dialog`). `setLang()` translates the page where it is and sends `langchange`, so the move, the tried
+  moves, the puzzle and the analysis stay. Moves are written with figurines, and the screen reader gets the name of the piece.
 - **Memory.** `localStorage` keeps language, theme, the best arrow on or off, the last review and that the panel of the
   first time (`welcome()` in `index.js`, about depth and engines) was seen; `sessionStorage` what `review.html` opens
   (game, puzzles or free board), the list to come back to and the position of the free board.
@@ -471,7 +474,8 @@ people used for the tests, with the reference reviews behind the [calibrated rul
 
 The project is under the GPL 3 or later (`LICENSE`), as Stockfish and `shakmaty` ask. The accuracy comes from lila and
 is under the AGPL 3 or later (`core/LICENSE-AGPL.txt`): `core/src/accuracy.rs`, the same functions of `analyzer.py`, and
-their tests with lila's cases. The GPL allows the two in one program. A new dependency needs a license that the GPL 3
+their tests with lila's cases. So do the names of the puzzle themes and the basic chess words in `es.js`, `fr.js` and `de.js`
+of `app/ui/js/lang/`. The GPL allows the two in one program. A new dependency needs a license that the GPL 3
 accepts.
 
 ### Tests
@@ -482,7 +486,8 @@ cargo test --manifest-path app/src-tauri/Cargo.toml          # the commands; one
 ```
 
 With `UI_BROWSER` set to `webkit` the pages open in the engine of Safari, for the web-app; the tests that need the
-developer tools of Chromium skip.
+developer tools of Chromium skip. With `UI_LANG` set to `es`, `fr` or `de` the tests that measure the layout take that
+language instead of Italian and English.
 
 `tests/ui/` serves `app/ui/` with Playwright and puts `fake_core.js` in the place of `window.__TAURI__`. A test sets
 the answers in `fake.answers[command]`: a value, a function of the arguments that returns one or raises `CoreError`,
@@ -493,7 +498,7 @@ or `HOLD` for an answer the test gives later.
   windows from 320 × 402 to 1440 × 900, and `test_sizes_*.py` check the screens at them.
 - `test_contrast.py`: the colours of both themes, 4.5:1 for text and 3:1 for the other elements, with the accepted
   exceptions listed.
-- `test_texts.py`: the two languages have the same keys, and each one is used. It needs no browser.
+- `test_texts.py`: the languages have the same keys, and each one is used. It needs no browser.
 - `test_commands.py`: every command the pages call is in the list of `lib.rs`. It needs no browser.
 - `test_pages_offline.py`: a page that asks for something outside the package, avatars excepted, fails, and so does a
   change to a file of `vendor/`.
@@ -502,17 +507,18 @@ or `HOLD` for an answer the test gives later.
 
 ## The website
 
-`site/` is the website, <https://simonep-txt.github.io/local-chess-review/>: two static pages, Italian and English, with
-no framework and no build. GitHub Pages serves it for free.
+`site/` is the website, <https://simonep-txt.github.io/local-chess-review/>: five static pages, one for each
+language, with no framework and no build. GitHub Pages serves it for free.
 
 ```text
 site/
-├── index.html, en/index.html  # the two pages: same structure, a test compares them
+├── index.html          # the page in Italian
+├── en/, es/, fr/, de/  # the same page in the other languages: a test compares their structure
 ├── css/site.css
 ├── js/start.js         # before the page is drawn: theme, device, language
 ├── js/site.js          # the rest: theme button, the screens to try, version.json
 ├── fonts/              # the fonts of the app
-└── img/                # icon, pictures of the app (it/, en/) and for shared links
+└── img/                # icon, pictures of the app (one folder for each language) and for shared links
 ```
 
 - **Publishing.** `.github/workflows/site.yml` runs by hand (GitHub, Actions, "Site", "Run workflow", from `main`) and once a day by
@@ -533,12 +539,12 @@ site/
   action. Without `version.json` it stays hidden.
 - **Pictures.** `python scripts\site_shots.py` takes them again from the pages of the app, with an invented game
   (`scripts/site_game.pgn`). It needs `engine\stockfish.exe` and Cargo.
-- **Feedback.** The link at the bottom of the pages opens the form of the app, one for each language: `2jLXQb` and `xV2rO9`.
+- **Feedback.** The link at the bottom of the pages opens the form of the app, one for each language (`FEEDBACK` in `crash.rs`).
 - **Privacy.** The "Privacy" part says which data go where. Keep it true: it changes with whatever the app or the form of
   the crash reports sends.
 
-`tests/site/` opens the pages in Chromium, Firefox and WebKit: sizes from 280 × 560 to 2560 × 1300, both themes, both
-languages, no scripts, no `version.json`. A page that asks another address fails its test. With the address of the
+`tests/site/` opens the pages in Chromium, Firefox and WebKit: sizes from 280 × 560 to 2560 × 1300, both themes, every
+language, no scripts, no `version.json`. A page that asks another address fails its test. With the address of the
 website in `SITE_URL` they open the published pages.
 
 ---
@@ -816,7 +822,7 @@ local-chess-review/
 ├── requirements.txt        # dependencies of the Python tools
 ├── requirements-dev.txt    # extra deps: pytest, playwright
 ├── DEVELOPMENT.md          # this file
-├── LICENSE                 # GPL 3; core/LICENSE-AGPL.txt is for the accuracy (see "License")
+├── LICENSE                 # GPL 3; core/LICENSE-AGPL.txt is for what comes from lila (see "License")
 ├── .github/workflows/      # packages.yml builds the packages of a tag, site.yml publishes website and web-app, safari.yml tries it
 ├── rust-toolchain.toml     # the version of Rust
 ├── app/                    # the Windows and Android app: Tauri shell and pages (see "The app")
@@ -930,8 +936,19 @@ local-chess-review/
 - **Newer opening data**: download `a.tsv` ... `e.tsv` from a later commit
   of `lichess-org/chess-openings` into `data/chess-openings/` and write that
   commit in the folder's `README.md`.
-- **A third language**: add a dictionary in `app/ui/js/i18n.js`, accept its code in `getCurrentLang()` and
-  `setLang()` there, and add it to `langChoice` in `app/ui/js/shell.js`; for the web-app, also to `TEXTS` in `web/js/panels.js`.
+- **Another language**:
+  - App: its texts in `app/ui/js/lang/<code>.js`, its name in `LANGS` of `app/ui/js/i18n.js`, its `<script>` in `index.html`
+    and `review.html`. Another alphabet also needs its fonts, and a language with more than two plural forms needs them in
+    the code. Some rules are for one language: `:lang(de)` in `games.css`, the space before the colon in `shell.js`. Terms
+    taken from others go in `app/notices.txt`, then `python scripts\licenses.py`.
+  - Web-app: `TEXTS` in `web/js/panels.js` and a `<section>` in `web/static/old.html`.
+  - Website: `site/<code>/index.html`, its links in the other pages (`hreflang` and the list in the bar), `LANGS` in
+    `site/js/start.js` and in `scripts/site_shots.py` (it takes the pictures), and `page()` in `app/src-tauri/src/release.rs`.
+  - Forms: two on Tally, with their addresses in `app/src-tauri/src/crash.rs`, in `web/js/web.js` and at the bottom of the page.
+  - Installer: `languages` in `app/src-tauri/tauri.windows.conf.json`.
+  - Guides: the line of the languages in `README.md`, and the "Language" part of this one.
+  - Tests: `test_texts.py` and `test_web_app.py` say which texts, pages and forms are missing; `LANGS` and the tables of `tests/site/`
+    take the new page; `UI_LANG=<code>` measures the screens.
 
 ---
 

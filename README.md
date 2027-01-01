@@ -55,7 +55,7 @@ PC does not have it.
 - Keeps games and reviews on the device: a finished review opens again at once.
 - Gives you puzzles near your level, while the analysis runs or whenever you like,
   with an Elo that follows your results.
-- Speaks Italian and English, in a light or a dark theme.
+- Speaks Italian, English, Spanish, French and German, in a light or a dark theme.
 
 On the phone, the summary of the same game, one of its moves and a puzzle:
 
@@ -84,8 +84,9 @@ project receives your games.
 Chess Review is free software under the [GNU GPL 3](LICENSE), or any later version.
 
 - The engine is [Stockfish 19](https://github.com/official-stockfish/Stockfish/tree/sf_19) (GPL 3).
-- The accuracy formula is adapted from [lila](https://github.com/lichess-org/lila),
-  the software of Lichess ([AGPL 3](core/LICENSE-AGPL.txt)).
+- The accuracy formula and some chess terms in Spanish, French and German are adapted
+  from [lila](https://github.com/lichess-org/lila), the software of Lichess
+  ([AGPL 3](core/LICENSE-AGPL.txt)).
 - The [puzzles](https://database.lichess.org/) and the
   [openings](https://github.com/lichess-org/chess-openings) come from Lichess (CC0).
 - Lichess ratings are converted with the data of
