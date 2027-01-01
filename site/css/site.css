@@ -49,7 +49,7 @@ h1 { width: fit-content; padding-bottom: .6rem; border-bottom: .3rem solid var(-
 h2 { font-size: clamp(2rem, 1.5rem + 1.8vw, 3.25rem); font-weight: 500; line-height: 1.12; letter-spacing: -.01em; text-wrap: balance; }
 h3 { font-size: 1.5rem; font-weight: 600; line-height: 1.25; }
 p { max-width: 34rem; text-wrap: pretty; }
-.lead { font: italic 400 clamp(1.3rem, 1.1rem + .8vw, 1.75rem)/1.35 "Fraunces", Georgia, serif; }
+.lead { text-wrap: balance; font: italic 400 clamp(1.3rem, 1.1rem + .8vw, 1.75rem)/1.35 "Fraunces", Georgia, serif; }
 .muted { color: var(--text2); }
 .fine { font-size: .9375rem; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -69,9 +69,8 @@ header nav [aria-current] { --ring: var(--petrol); }
 
 /* ---------- the opening ---------- */
 .hero { display: grid; gap: 0 clamp(2rem, 6vw, 5rem); padding-block: clamp(2rem, 4vw, 4.5rem); }
-.say p { margin-top: 1rem; }
 .say .lead { margin-top: 1.5rem; }
-#get { --gap: .75rem; display: grid; gap: var(--gap); justify-items: start; align-content: start; margin-top: 1.75rem; }
+#get { display: grid; gap: .75rem; justify-items: start; align-content: start; margin-top: 1.75rem; }
 #get .fine a { white-space: nowrap; }
 .button { display: inline-flex; align-items: center; justify-content: center; gap: .6rem; min-height: 3.5rem; padding: 0 1.6rem; border: 1.5px solid var(--ctrl); border-radius: .75rem; font-weight: 600; text-decoration: none; transition: background .15s, translate .15s; }
 .button:hover { background: var(--s2); }
@@ -83,7 +82,8 @@ header nav [aria-current] { --ring: var(--petrol); }
 [data-device=windows] #get a.windows, [data-device=android] #get a.android, [data-device=other] #get a.other { background: var(--amber); color: var(--on-amber); border-color: var(--amber-line); font-size: 1.125rem; }
 [data-device=windows] #get a.windows:hover, [data-device=android] #get a.android:hover, [data-device=other] #get a.other:hover { background: var(--amber-hover); }
 [data-device=windows] #get a.android, [data-device=android] #get a.windows, [data-device=other] #get .button:not(.other) { justify-self: start; min-height: 2.75rem; padding: 0; border: 0; background: none; font-size: .9375rem; font-weight: 400; text-decoration: underline; }
-[data-device=other] #get a.android { margin-top: calc(-1 * var(--gap)); }  /* two links in a row: a finger's height each is space enough */
+[data-device=other] #get { grid-template-columns: auto 1fr; column-gap: 1.25rem; }  /* the two links side by side */
+[data-device=other] #get > .other { grid-column: 1 / -1; }
 [data-device=windows] #get a.android .icon, [data-device=android] #get a.windows .icon, [data-device=other] #get .button:not(.other) .icon { display: none; }
 
 /* ---------- the screens of the app ---------- */
@@ -132,7 +132,8 @@ header nav [aria-current] { --ring: var(--petrol); }
 .box { padding: clamp(1.25rem, 1rem + 1vw, 2rem); background: var(--card); border: 1.5px solid var(--card-line); border-radius: 1rem; }
 .box ol { display: grid; gap: .6rem; margin: 1rem 0 1.25rem 1.2rem; }
 .box li::marker { font-weight: 700; color: var(--title); }
-.box.other > p:not(.why) { max-width: none; margin-top: 1rem; }
+.box.other > p:not(.fine) { max-width: none; margin-top: 1rem; }
+.needs { margin-top: .25rem; }
 .ways { display: grid; gap: 0 1.5rem; margin-top: 1rem; }
 .ways h4 { font-weight: 600; }
 .ways ol { margin-top: .5rem; }
@@ -176,9 +177,6 @@ footer nav a { display: inline-flex; align-items: center; min-height: 2.75rem; }
 @media (max-width: 599px) {
   [data-device=windows] #get a.windows, [data-device=android] #get a.android, [data-device=other] #get a.other { width: 100%; }
 }
-@media (max-width: 339px), (max-height: 480px) {  /* no room for the sentence above the button */
-  [data-device=other] #get a.other { order: -2; }
-}
 /* tablets, open foldables, windows at half the screen: the text and the button at the left, the phone at the right */
 @media (min-width: 640px) {
   .hero { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); grid-template-rows: auto 1fr; }
@@ -187,6 +185,9 @@ footer nav a { display: inline-flex; align-items: center; min-height: 2.75rem; }
   #stage .phone { width: min(100%, 21.5rem, max(15rem, (100svh - 9.5rem) * .46)); }  /* whole in a low window */
   .sum { grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); }
   .puzzles { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); }
+}
+@media (min-width: 640px) and (min-height: 561px) {  /* beside the middle of the phone; in a lower window the button would go off the first screen */
+  .hero { grid-template-rows: 1fr 1fr; }
 }
 @media (min-width: 768px) {
   .two.tags { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
@@ -197,8 +198,7 @@ footer nav a { display: inline-flex; align-items: center; min-height: 2.75rem; }
   .hero { padding-block: 1.25rem; }
   h1 { font-size: 2.5rem; }
   .say .lead { margin-top: .75rem; font-size: 1.2rem; }
-  .say p { margin-top: .5rem; }
-  #get { --gap: .4rem; margin-top: 1rem; }
+  #get { gap: .4rem; margin-top: 1rem; }
 }
 /* PC: the download in a box at the right, the big screen below with the phone in front */
 @media (min-width: 1100px) {
