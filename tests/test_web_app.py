@@ -32,7 +32,7 @@ def test_the_puzzles_are_all_in_small_files(tmp_path):
     assert sorted(found) == sorted(rows(ROOT / "engine/puzzles.db"))
 
 
-def test_every_language_has_its_forms():
+def test_every_language_has_its_page_and_its_forms():
     pairs = r'(\w+): "(.+?)"'
     langs = [lang for lang, _ in re.findall(pairs, re.search(r"const LANGS = \{(.+?)\};", read("app/ui/js/i18n.js"))[1])]
     rust = {name: dict(re.findall(r'\(\s*"(\w+)",\s*"(.+?)",?\s*\)', forms))
@@ -43,6 +43,9 @@ def test_every_language_has_its_forms():
     for lang, form in rust["FEEDBACK"].items():
         page = read("site/index.html" if lang == "it" else f"site/{lang}/index.html")
         assert re.findall(r'href="(https://tally\.so/r/.+?)"', page) == [form]
+    # a language forgotten here would open the English page
+    assert re.findall(r'"(\w+)"', re.search(r"const LANGS = \[(.+?)\];", read("site/js/start.js"))[1]) == langs
+    assert {"en", *re.findall(r'"(\w+)" => "', read("app/src-tauri/src/release.rs"))} == set(langs)
 
 
 def test_the_values_written_in_two_places_are_the_same():

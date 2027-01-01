@@ -58,6 +58,7 @@ def drag(page, start, end, board=BOARD):
     page.mouse.move(*center(page, start, board))
     page.mouse.down()
     page.mouse.move(*center(page, end, board), steps=5)
+    page.evaluate("() => new Promise(requestAnimationFrame)")  # Chessground starts a drag at the next frame
     page.mouse.up()
 
 
