@@ -59,11 +59,24 @@ p { max-width: 34rem; text-wrap: pretty; }
 header { background: var(--petrol); color: var(--on-petrol); --ring: var(--on-petrol); }
 header .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; min-height: 4rem; }
 .logo { display: flex; align-items: center; gap: .6rem; min-height: 2.75rem; margin-right: auto; font: 600 1.35rem "Fraunces", Georgia, serif; text-decoration: none; }
-header nav { flex: none; display: flex; border: 1.5px solid var(--on-petrol2); border-radius: .75rem; overflow: hidden; font-weight: 600; font-size: .875rem; text-align: center; }
+header nav { flex: none; display: flex; border: 1.5px solid var(--on-petrol2); border-radius: .75rem; font-weight: 600; font-size: .875rem; text-align: center; }
 header nav > * { min-width: 2.75rem; line-height: 2.75rem; text-decoration: none; }
-header nav > [aria-current] { background: var(--on-petrol); color: var(--petrol); }
-header nav a:focus-visible { outline-offset: -5px; }
-header nav [aria-current] { --ring: var(--petrol); }
+/* no overflow: hidden on the nav, it would cut the list of languages: the ends round their own corners */
+header nav > :first-child { border-radius: .65rem 0 0 .65rem; }
+header nav summary { border-radius: 0 .65rem .65rem 0; }
+header nav > [aria-current], header nav summary[aria-current] { background: var(--on-petrol); color: var(--petrol); --ring: var(--petrol); }
+header nav a:focus-visible, header nav summary:focus-visible { outline-offset: -5px; }
+header details { position: relative; }
+header summary { display: flex; align-items: center; justify-content: center; gap: .25rem; min-height: 2.75rem; padding-inline: .6rem; list-style: none; white-space: nowrap; cursor: pointer; }
+header summary::-webkit-details-marker { display: none; }
+header summary .icon { width: 1.25rem; height: 1.25rem; }
+header summary .down { width: 1rem; height: 1rem; }
+header summary .globe, header summary .code { display: none; }
+header details[open] .down { rotate: 180deg; }
+header details div { position: absolute; z-index: 1; top: calc(100% + .5rem); right: 0; min-width: 10rem; padding: .35rem; background: var(--card); color: var(--text); --ring: var(--text); border: 1.5px solid var(--card-line); border-radius: .75rem; text-align: left; }
+header details a { display: block; padding-inline: .75rem; border-radius: .5rem; font-size: 1rem; line-height: 2.75rem; text-decoration: none; }
+header details a:hover { background: var(--s2); }
+header details a[aria-current] { background: var(--text); color: var(--card); --ring: var(--card); }
 .github, #theme { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; }
 .github .icon { fill: currentColor; stroke: none; }
 
@@ -138,12 +151,12 @@ header nav [aria-current] { --ring: var(--petrol); }
 .ways h4 { font-weight: 600; }
 .ways ol { margin-top: .5rem; }
 .why { max-width: none; padding: .9rem 1.1rem; background: var(--s2); border-radius: .75rem; }
-details { margin-top: 1rem; padding: 0 clamp(1.25rem, 1rem + 1vw, 2rem); background: var(--card); border: 1.5px solid var(--card-line); border-radius: 1rem; }
+main details { margin-top: 1rem; padding: 0 clamp(1.25rem, 1rem + 1vw, 2rem); background: var(--card); border: 1.5px solid var(--card-line); border-radius: 1rem; }
 #file { margin-top: 1.5rem; }
-summary { padding-block: 1rem; font-weight: 600; cursor: pointer; }
-details > :last-child { margin-bottom: 1.5rem; }
-details p, details dl { margin-bottom: .75rem; }
-details p { max-width: 44rem; }
+main summary { padding-block: 1rem; font-weight: 600; cursor: pointer; }
+main details > :last-child { margin-bottom: 1.5rem; }
+main details p, main details dl { margin-bottom: .75rem; }
+main details p { max-width: 44rem; }
 code { font: 500 .9375rem/1.5 "IBM Plex Mono", monospace; overflow-wrap: anywhere; }
 dt { font-weight: 600; }
 dd { margin-bottom: .5rem; }
@@ -164,9 +177,16 @@ footer nav a { display: inline-flex; align-items: center; min-height: 2.75rem; }
 @keyframes nudge { 0% { box-shadow: 0 0 0 0 rgb(232 163 61 / .8); } 100% { box-shadow: 0 0 0 .9rem rgb(232 163 61 / 0); } }
 
 /* ---------- the window decides, on any device ---------- */
-@media (max-width: 459px) {  /* the bar stays on one line; the title below has the name */
+@media (max-width: 599px) {  /* the bar stays on one line; the title below has the name */
   header .wrap { gap: .25rem; }
   .logo span { display: none; }
+}
+@media (max-width: 419px) {  /* the third button: the globe, or the code of the language */
+  header summary .name { display: none; }
+  header summary:not([aria-current]) .globe, header summary[aria-current] .code { display: inline; }
+}
+@media (max-width: 349px) {  /* the footer has the link too */
+  header .github { display: none; }
 }
 @media (max-width: 379px) {
   h1 { font-size: 2.5rem; }

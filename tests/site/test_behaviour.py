@@ -5,6 +5,7 @@ import re
 import pytest
 
 from tests.site.conftest import SITE
+from tests.site.test_pages import PAGES
 from tests.ui.conftest import ANDROID, WINDOWS
 
 sync_api = pytest.importorskip("playwright.sync_api")
@@ -52,7 +53,7 @@ def test_each_device_gets_its_button(visit, agent, touch, device):
         expect(first).to_have_class(re.compile(device))
 
 
-@pytest.mark.parametrize("path", ["", "en/"])
+@pytest.mark.parametrize("path", PAGES)
 def test_without_an_app_the_button_opens_the_web_app(visit, site_url, path):
     page = visit(path, user_agent=IPHONE)
     assert page.locator("#get a.other").evaluate("(el) => el.href") == f"{site_url}app/"
@@ -71,6 +72,32 @@ def test_other_browsers_go_to_english(visit, site_url):
     second = lambda page: page.add_init_script("Object.defineProperty(navigator, 'languages', { get: () => ['pt-BR', 'it-IT'] });")
     assert visit(locale="pt-BR", before=second).url == site_url  # the first language of the device that the site has
     assert visit(locale="en-US", user_agent=f"{LINUX} (compatible; Googlebot/2.1)").url == site_url  # or it never finds the Italian page
+
+
+@pytest.mark.parametrize("locale, page_of", [("es-MX", "es/"), ("de-CH", "de/"), ("pt-PT", "en/"), ("fr-FR", "fr/")])
+def test_the_device_gets_the_page_of_its_language(visit, site_url, locale, page_of):
+    visit("?from=chat#file", locale=locale).wait_for_url(f"{site_url}{page_of}?from=chat#file")
+
+
+def test_the_first_language_the_site_has_and_the_one_of_the_web_app(visit, site_url):
+    second = lambda page: page.add_init_script("Object.defineProperty(navigator, 'languages', { get: () => ['pt-BR', 'fr-CA'] });")
+    visit(locale="pt-BR", before=second).wait_for_url(f"{site_url}fr/")
+    chosen = lambda page: page.add_init_script("localStorage.setItem('chessreview.lang', 'es')")  # the web-app and the site share it
+    visit(locale="it-IT", before=chosen).wait_for_url(f"{site_url}es/")
+
+
+@pytest.mark.parametrize("before", [None, lambda page: page.add_init_script(NO_STORAGE)], ids=["storage", "no storage"])
+def test_from_another_language_the_italian_page_stays(visit, site_url, before):
+    page = visit(locale="es-ES", before=before)
+    page.wait_for_url(f"{site_url}es/")
+    page.click("header nav a[hreflang=it]")
+    page.wait_for_url(site_url)
+    page.wait_for_timeout(200)
+    assert page.url == site_url
+    page.click("header summary")
+    page.click("header details a[hreflang=de]")
+    page.wait_for_url(f"{site_url}de/")
+    assert page.evaluate("(() => { try { return localStorage.getItem('chessreview.lang'); } catch { return 'no storage'; } })()") in ("de", "no storage")
 
 
 @pytest.mark.parametrize("before", [None, lambda page: page.add_init_script(NO_STORAGE)], ids=["storage", "no storage"])
@@ -146,10 +173,10 @@ def test_next_moves_both_screens(visit, engine, way):
     assert shown(page)[0] == ["pc-50", first]
 
 
-@pytest.mark.parametrize("path", ["", "en/"])
+@pytest.mark.parametrize("path", PAGES)
 def test_next_is_called_as_the_page_says(visit, path):
     page = visit(path)
-    word = page.locator(".try").inner_text().rstrip(".").split()[-1]  # "press Next": for who speaks to the device too
+    word = page.locator(".try").inner_text().split()[-1].strip(".„“")  # "press Next": for who speaks to the device too
     expect(page.get_by_role("button", name=word, exact=True)).to_have_count(2)
 
 
@@ -214,7 +241,15 @@ def test_a_phone_does_not_ask_for_the_screens_of_the_pc(visit):
      ["Per Windows 10 o 11 a 64 bit. Versione 2.0.0.", "Da Android 7 in su, ARM a 64 bit. Versione 2.0.0."], "Scaricata 1057 volte"),
     ("en/", ["Free, 84 MB. How to install it", "Free, 139 MB. How to install it"],
      ["For 64-bit Windows 10 or 11. Version 2.0.0.", "For Android 7 or later, 64-bit ARM. Version 2.0.0."], "Downloaded 1,057 times"),
-], ids=["it", "en"])
+    ("es/", ["Gratis, 84 MB. Cómo se instala", "Gratis, 139 MB. Cómo se instala"],
+     ["Para Windows 10 u 11 de 64 bits. Versión 2.0.0.", "Para Android 7 o posterior, ARM de 64 bits. Versión 2.0.0."],
+     "Descargada 1057 veces"),
+    ("fr/", ["Gratuit, 84 Mo. Comment l’installer", "Gratuit, 139 Mo. Comment l’installer"],  # octets, not bytes
+     ["Pour Windows 10 ou 11, 64 bits. Version 2.0.0.", "À partir d’Android 7, ARM 64 bits. Version 2.0.0."],
+     "Téléchargements : 1 057"),
+    ("de/", ["Kostenlos, 84 MB. Installation", "Kostenlos, 139 MB. Installation"],
+     ["Für Windows 10 oder 11 mit 64 Bit. Version 2.0.0.", "Ab Android 7, 64-Bit-ARM. Version 2.0.0."], "1.057-mal heruntergeladen"),
+], ids=["it", "en", "es", "fr", "de"])
 def test_the_version_fills_the_page(visit, path, sizes, needs, count):
     page = visit(path, before=answer(json.dumps(VERSION)), user_agent=WINDOWS)
     expect(page.locator("#get p:not(.other)")).to_have_text(sizes)
@@ -303,8 +338,8 @@ def test_a_page_whose_second_script_fails_still_shows_everything(visit):
         expect(section).to_have_css("opacity", "1")
 
 
-def test_both_pages_share_the_scripts():
-    for name in ("index.html", "en/index.html"):
+def test_every_page_shares_the_scripts():
+    for name in PAGES.values():
         up = "../" * name.count("/")
         head = (SITE / name).read_text(encoding="utf-8").split("</head>")[0]
         assert f'<script src="{up}js/start.js"></script>' in head

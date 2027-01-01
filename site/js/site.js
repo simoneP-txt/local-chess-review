@@ -20,6 +20,18 @@ if (root.dataset.device === "android") {
 /* ---------- the language ---------- */
 for (const link of all("header nav a")) link.addEventListener("click", () => store("lang", link.hreflang));
 
+const others = document.querySelector("header details");
+addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || !others.open) return;
+  others.open = false;
+  others.firstElementChild.focus();
+});
+// pointerdown: iOS sends no click to the page from a touch on plain text
+addEventListener("pointerdown", (e) => { if (!others.contains(e.target)) others.open = false; });
+// without a relatedTarget Safari would close it before the click on a link
+others.addEventListener("focusout", (e) => { if (e.relatedTarget && !others.contains(e.relatedTarget)) others.open = false; });
+addEventListener("pagehide", () => { others.open = false; });  // "Back" would show it open
+
 /* ---------- the theme ---------- */
 const deviceDark = matchMedia("(prefers-color-scheme: dark)");
 const isDark = () => (root.dataset.theme ? root.dataset.theme === "dark" : deviceDark.matches);

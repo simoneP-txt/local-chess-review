@@ -32,7 +32,7 @@ CARD = {"white": "marta_rossi", "black": "rapidito", "white_rating": 1251, "blac
         "black_country": "AR", "time_class": "blitz", "time_control": "300+3", "ended_at": 1797452100}
 PUZZLE = {"id": "site", "fen": "r4r1k/6pp/7N/3Q4/8/8/6PP/6K1 b - - 0 1", "moves": ["a8b8", "d5g8", "f8g8", "h6f7"],
           "rating": 1105, "themes": ["smotheredMate"], "elo": 1240}
-LANGS = ("it", "en")
+LANGS = ("it", "en", "es", "fr", "de")
 
 
 def analysis() -> dict:

@@ -2,7 +2,7 @@
 
 const root = document.documentElement;
 
-const LANGS = ["it", "en"];
+const LANGS = ["it", "en", "es", "fr", "de"];
 
 /* What the browser remembers of the choices; nothing where it refuses to. */
 function stored(key) {

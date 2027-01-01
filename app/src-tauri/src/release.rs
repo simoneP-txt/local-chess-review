@@ -86,10 +86,13 @@ pub fn open_site(app: AppHandle, lang: String, privacy: bool) -> Result<(), AppE
     open(&app, &page(&lang, privacy))
 }
 
-/// Without "lang" the website sends a browser in another language to the English page.
+/// Without "lang" the website chooses by the language of the device, so Italian asks for it.
 fn page(lang: &str, privacy: bool) -> String {
     let page = match lang {
         "it" => "?lang=it",
+        "es" => "es/",
+        "fr" => "fr/",
+        "de" => "de/",
         _ => "en/",
     };
     let part = if privacy { "#privacy" } else { "" };
@@ -117,6 +120,10 @@ mod tests {
         assert_eq!(page("it", true), format!("{SITE}?lang=it#privacy"));
         assert_eq!(page("en", false), format!("{SITE}en/"));
         assert_eq!(page("en", true), format!("{SITE}en/#privacy"));
+        for lang in ["es", "fr", "de"] {
+            assert_eq!(page(lang, false), format!("{SITE}{lang}/"));
+            assert_eq!(page(lang, true), format!("{SITE}{lang}/#privacy"));
+        }
         for lang in ["pt", "", "../it"] {
             assert_eq!(page(lang, false), format!("{SITE}en/"));
         }

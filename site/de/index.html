@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chess Review</title>
+  <meta name="description" content="Geh deine Partien von Chess.com und Lichess Zug für Zug durch, mit Stockfish, auf PC oder Handy. Kostenlos.">
+  <meta name="theme-color" content="#0F4C57">
+  <link rel="canonical" href="https://simonep-txt.github.io/local-chess-review/de/">
+  <link rel="alternate" hreflang="it" href="https://simonep-txt.github.io/local-chess-review/">
+  <link rel="alternate" hreflang="en" href="https://simonep-txt.github.io/local-chess-review/en/">
+  <link rel="alternate" hreflang="es" href="https://simonep-txt.github.io/local-chess-review/es/">
+  <link rel="alternate" hreflang="fr" href="https://simonep-txt.github.io/local-chess-review/fr/">
+  <link rel="alternate" hreflang="de" href="https://simonep-txt.github.io/local-chess-review/de/">
+  <link rel="alternate" hreflang="x-default" href="https://simonep-txt.github.io/local-chess-review/en/">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://simonep-txt.github.io/local-chess-review/de/">
+  <meta property="og:title" content="Chess Review">
+  <meta property="og:description" content="Geh deine Partien von Chess.com und Lichess Zug für Zug durch. Komplett kostenlos, für Windows und Android oder im Browser.">
+  <meta property="og:image" content="https://simonep-txt.github.io/local-chess-review/img/share-de.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <link rel="icon" href="../img/icon.png">
+  <script src="../js/start.js"></script>
+  <link rel="stylesheet" href="../css/site.css">
+  <script defer src="../js/site.js"></script>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <a class="logo" href="./" aria-label="Chess Review"><img src="../img/icon.png" width="36" height="36" alt=""><span>Chess Review</span></a>
+      <nav aria-label="Sprache"><a href="../" hreflang="it" lang="it" aria-label="Italiano">IT</a><a href="../en/" hreflang="en" lang="en" aria-label="English">EN</a><details><summary aria-label="Weitere Sprachen: Deutsch" aria-current="true"><svg class="icon globe" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 1 0 18a9 9 0 1 1 0-18zM3 12h18M12 3c-5 5-5 13 0 18M12 3c5 5 5 13 0 18"/></svg><span class="code">DE</span><span class="name">Deutsch</span><svg class="icon down" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary><div><a href="../es/" hreflang="es" lang="es">Español</a><a href="../fr/" hreflang="fr" lang="fr">Français</a><a href="./" hreflang="de" lang="de" aria-current="page">Deutsch</a></div></details></nav>
+      <a class="github" href="https://github.com/simoneP-txt/local-chess-review" aria-label="Code auf GitHub"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.226 17.284c-2.965-.36-5.054-2.493-5.054-5.256 0-1.123.404-2.336 1.078-3.144-.292-.741-.247-2.314.09-2.965.898-.112 2.111.36 2.83 1.01.853-.269 1.752-.404 2.853-.404 1.1 0 1.999.135 2.807.382.696-.629 1.932-1.1 2.83-.988.315.606.36 2.179.067 2.942.72.854 1.101 2 1.101 3.167 0 2.763-2.089 4.852-5.098 5.234.763.494 1.28 1.572 1.28 2.807v2.336c0 .674.561 1.056 1.235.786 4.066-1.55 7.255-5.615 7.255-10.646C23.5 6.188 18.334 1 11.978 1 5.62 1 .5 6.188.5 12.545c0 4.986 3.167 9.12 7.435 10.669.606.225 1.19-.18 1.19-.786V20.63a2.9 2.9 0 0 1-1.078.224c-1.483 0-2.359-.808-2.987-2.313-.247-.607-.517-.966-1.034-1.033-.27-.023-.359-.135-.359-.27 0-.27.45-.471.898-.471.652 0 1.213.404 1.797 1.235.45.651.921.943 1.483.943.561 0 .92-.202 1.437-.719.382-.381.674-.718.944-.943"/></svg></a>
+      <button type="button" id="theme" aria-label="Design wechseln" hidden><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></button>
+    </div>
+  </header>
+
+  <main>
+    <div class="wrap hero">
+      <div class="say">
+        <h1>Chess Review</h1>
+        <p class="lead">Geh deine Partien von Chess.com und Lichess Zug für Zug durch.</p>
+      </div>
+
+      <!-- start.js says which device it is: site.css puts its button in amber, and the others are links. Without an app it is the web-app's. -->
+      <div id="get">
+        <p class="other"><b>Für dein Gerät gibt es noch keine App, aber Chess Review läuft auch im Browser.</b></p>
+        <a class="button other" href="../app/">Im Browser öffnen<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+        <p class="fine muted other">Kostenlos, ohne Installation. <a href="#install">Symbol hinzufügen</a></p>
+        <a class="button windows" href="https://github.com/simoneP-txt/local-chess-review/releases/latest/download/chess-review-windows.exe"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>Download für Windows</a>
+        <p class="fine muted windows">Kostenlos<span data-size="windows"></span>. <a href="#install">Installation</a></p>
+        <a class="button android" href="https://github.com/simoneP-txt/local-chess-review/releases/latest/download/chess-review-android.apk"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>Download für Android</a>
+        <p class="fine muted android">Kostenlos<span data-size="android"></span>. <a href="#install">Installation</a></p>
+      </div>
+
+      <!-- Two screens of the app, on the same move. The buttons lie over those of the pictures. -->
+      <div id="stage" data-moves="25… Läufer f3, bester Zug|26. Läufer d4, Patzer|26… a4, verpasst|27. Dame schlägt e8, brillant|27… Turm schlägt e8, Schach, bester Zug">
+        <div class="pc">
+          <picture><source media="(prefers-color-scheme: dark)" srcset="../img/de/pc-50-dark.webp"><img src="../img/de/pc-50.webp" width="1440" height="900" alt="Die Partieanalyse am Computer: 25… Läufer f3, bester Zug" loading="lazy"></picture>
+          <button type="button" class="back" aria-label="Voriger Zug" hidden></button>
+          <button type="button" class="next" aria-label="Weiter" hidden></button>
+        </div>
+        <div class="phone">
+          <picture><source media="(prefers-color-scheme: dark)" srcset="../img/de/phone-50-dark.webp"><img src="../img/de/phone-50.webp" width="390" height="844" alt="Die Partieanalyse auf dem Handy: 25… Läufer f3, bester Zug" fetchpriority="high"></picture>
+          <button type="button" class="back" aria-label="Voriger Zug" hidden></button>
+          <button type="button" class="next" aria-label="Weiter" hidden></button>
+        </div>
+        <p class="fine muted try" hidden>Probier es hier aus: Drück auf „Weiter“.</p>
+        <p class="sr-only" id="said" aria-live="polite"></p>
+      </div>
+    </div>
+
+    <section class="petrol">
+      <div class="wrap two tags">
+        <div class="reveal"><h2>Eine Kategorie für jeden Zug</h2><p>Stockfish analysiert die Partie auf deinem Gerät. Machst du einen Fehler, zeigt ein Pfeil den besten Zug.</p></div>
+        <ul class="reveal">
+        <li><span class="tag brilliant" aria-hidden="true">!!</span>Brillant</li>
+        <li><span class="tag great" aria-hidden="true">!</span>Großartig</li>
+        <li><span class="tag best" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M2.6 4.8l2.9 2.7L8 3.4l2.5 4.1 2.9-2.7-1 7.6H3.6z"/></svg></span>Bester Zug</li>
+        <li><span class="tag excellent" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M3.5 8.4l3 3 6-6.8"/></svg></span>Exzellent</li>
+        <li><span class="tag good" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M8 5.8a2.2 2.2 0 1 1 0 4.4a2.2 2.2 0 1 1 0-4.4z"/></svg></span>Gut</li>
+        <li><span class="tag book" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M4.7 2.9h6.6v10.4L8 10.7l-3.3 2.6z"/></svg></span>Theorie</li>
+        <li><span class="tag forced" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M4.5 4.5h7v7h-7z"/></svg></span>Erzwungen</li>
+        <li><span class="tag inaccuracy" aria-hidden="true">?!</span>Ungenau</li>
+        <li><span class="tag mistake" aria-hidden="true">?</span>Fehler</li>
+        <li><span class="tag miss" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M8 2.8a5.2 5.2 0 1 1 0 10.4a5.2 5.2 0 1 1 0-10.4zM4.4 11.6l7.2-7.2"/></svg></span>Verpasst</li>
+        <li><span class="tag blunder" aria-hidden="true">??</span>Patzer</li>
+        </ul>
+      </div>
+    </section>
+
+    <section>
+      <div class="wrap two sum">
+        <div class="reveal"><h2>Die Übersicht zur Partie</h2><p>Die Genauigkeit beider Spieler, auch für Eröffnung, Mittelspiel und Endspiel, und eine geschätzte Elo für diese Partie.</p></div>
+        <div class="pc reveal"><picture><source media="(prefers-color-scheme: dark)" srcset="../img/de/pc-summary-dark.webp"><img src="../img/de/pc-summary.webp" width="1440" height="900" alt="Die Übersicht am Computer: Genauigkeit 81,6 und 77,5, und wie viele Züge auf jede Kategorie entfallen" loading="lazy"></picture></div>
+        <div class="phone reveal"><picture><source media="(prefers-color-scheme: dark)" srcset="../img/de/phone-summary-dark.webp"><img src="../img/de/phone-summary.webp" width="390" height="844" alt="Die Übersicht auf dem Handy: Genauigkeit 81,6 und 77,5, und wie viele Züge auf jede Kategorie entfallen" loading="lazy"></picture></div>
+      </div>
+    </section>
+
+    <section class="card-ground">
+      <div class="wrap two puzzles">
+        <div class="phone reveal"><picture><source media="(prefers-color-scheme: dark)" srcset="../img/de/phone-puzzle-dark.webp"><img src="../img/de/phone-puzzle.webp" width="390" height="844" alt="Eine Aufgabe auf dem Handy: Weiß am Zug" loading="lazy"></picture></div>
+        <div class="reveal"><h2>Schachaufgaben auf deinem Niveau</h2><p>Löse sie, während die Analyse läuft, oder wann du willst. Deine Aufgaben-Elo richtet sich nach deinen Ergebnissen.</p></div>
+      </div>
+    </section>
+
+    <section>
+      <div class="wrap">
+        <h2>Installation</h2>
+        <div id="install">
+          <div class="box windows">
+            <h3>Windows</h3>
+            <p class="fine muted needs">Für Windows 10 oder 11 mit 64&nbsp;Bit.<span data-version="Version"></span></p>
+            <ol><li>Öffne die heruntergeladene Datei. Hat der Browser sie blockiert, wähle in der Downloadliste zuerst <b>Beibehalten</b> (in Chrome „Behalten“).</li><li>Erscheint „Der Computer wurde durch Windows geschützt“, klicke auf <b>Weitere Informationen</b> und dann auf <b>Trotzdem ausführen</b>.</li></ol>
+            <p class="fine why">Die Warnungen erscheinen, weil die App noch keine digitale Signatur hat. Ist unter Windows 11 die Intelligente App-Steuerung (Smart App Control) eingeschaltet, kann die Installation blockiert werden.</p>
+          </div>
+          <div class="box android">
+            <h3>Android</h3>
+            <p class="fine muted needs">Ab Android 7, 64-Bit-ARM.<span data-version="Version"></span></p>
+            <ol><li>Öffne die heruntergeladene Datei. Bleibt der Download in Brave bei 100&nbsp;% stehen, lade die Datei mit einem anderen Browser herunter, zum Beispiel mit Chrome.</li><li>Wenn das Handy nachfragt, erlaube dem Browser, Apps zu installieren („Dieser Quelle vertrauen“). Blockiert ein Samsung die Installation, schalte in den Einstellungen die <b>Automatische Sperre</b> aus und nach der Installation wieder ein.</li><li>Tippe auf <b>Installieren</b>.</li></ol>
+            <p class="fine why">Das Handy fragt nach, weil die App nicht aus dem Play Store kommt. Auf Handys mit 32-Bit-Android lässt sich die App nicht installieren: auf älteren, aber auch auf manchen neueren, günstigen Modellen. Auf einigen wenigen anderen lässt sie sich installieren, kann aber keine Partien analysieren.</p>
+          </div>
+          <div class="box other">
+            <h3>iPhone, iPad und Mac</h3>
+            <p class="fine muted needs">Ab Safari 17.4.</p>
+            <p>Öffne <a href="../app/">Chess Review in Safari</a> und füge das Symbol hinzu: So öffnet sich Chess Review wie eine App.</p>
+            <div class="ways">
+              <div><h4>Auf iPhone und iPad</h4><ol><li>Tippe auf <b>Teilen</b>: Der Knopf kann im Menü <b>⋯</b> stecken.</li><li>Wähle <b>Zu Home-Bildschirm hinzufügen</b> oder „Zum Home-Bildschirm“.</li></ol></div>
+              <div><h4>Auf dem Mac, ab macOS 14</h4><ol><li>Öffne in Safari das Menü <b>Ablage</b>.</li><li>Wähle <b>Zum Dock hinzufügen</b>.</li></ol></div>
+            </div>
+            <p class="fine why">Ohne das Symbol kann Safari deine Partien und Analysen löschen, wenn du Chess Review 7 Tage lang nicht öffnest. Füge es hinzu, bevor du loslegst: Was du vorher im Browser machst, wird nicht übernommen.</p>
+          </div>
+        </div>
+        <details id="file">
+          <summary>Heruntergeladene Datei prüfen</summary>
+          <p>Ob eine Datei das Original ist, erkennst du an ihrem SHA-256-Fingerabdruck: Vergleiche ihn mit dem auf der <a href="https://github.com/simoneP-txt/local-chess-review/releases/latest">Versionsseite auf GitHub</a>. GitHub erstellt die Datei aus dem öffentlichen Code: Die Anleitung erklärt auf Englisch, <a href="https://github.com/simoneP-txt/local-chess-review/blob/main/DEVELOPMENT.md#check-a-package">wie du das überprüfst</a>.</p>
+          <p>Unter Windows liest du den Fingerabdruck in PowerShell so aus. Groß- und Kleinschreibung spielt keine Rolle.</p>
+          <p><code>Get-FileHash $HOME\Downloads\chess-review-windows.exe</code></p>
+          <dl id="hashes" hidden><dt>Windows</dt><dd><code data-hash="windows"></code></dd><dt>Android</dt><dd><code data-hash="android"></code></dd></dl>
+        </details>
+        <details id="privacy">
+          <summary>Datenschutz</summary>
+          <p>Simone Paoletti entwickelt die App in Eigenregie in Italien und ist für die Datenverarbeitung verantwortlich. Für Fragen und Anfragen schreib an <a href="mailto:localchessreview@gmail.com">localchessreview@gmail.com</a>: Deine Adresse wird nur genutzt, um dir zu antworten, und E-Mails werden innerhalb eines Jahres gelöscht. Das Postfach ist bei Gmail, deine Nachricht läuft also auch über die Server von Google, die außerhalb der Europäischen Union stehen können.</p>
+          <p>Diese Website verwendet keine Cookies und zählt keine Besuche. Der Browser merkt sich Sprache und Design: auf der Website nur, wenn du sie auswählst, in Chess Review schon ab dem ersten Öffnen. Gehostet wird die Website von GitHub. GitHub protokolliert aus Sicherheitsgründen, auch in den USA, die IP-Adresse aller, die die Website öffnen (<a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">Datenschutzerklärung von GitHub</a>). Wer die App entwickelt, sieht diese Adresse nicht.</p>
+          <p>Die App fragt mit dem Benutzernamen, den du eingibst, bei Chess.com oder Lichess die Partien, die Profile und die Bilder der Spieler ab. Wenn du sie öffnest oder zu ihr zurückkehrst, liest sie auf dieser Website nach, welche Version die neueste ist. Jeder dieser Dienste sieht deine IP-Adresse. Unter Windows kann die Systemkomponente, die die Seiten anzeigt, je nach deinen Einstellungen Diagnosedaten an Microsoft senden. Fehlt sie auf dem PC, lädt die Installation sie von Microsoft herunter.</p>
+          <p>Chess Review funktioniert auch im Browser, auf dieser Website. Die Anfragen an Chess.com und Lichess gehen dann von deinem Browser aus, der ihnen auch mitteilt, um welchen Browser es sich handelt und von welcher Website die Anfragen kommen. Partien, Analysen, Stellungen, Aufgaben und Einstellungen bleiben im Speicher des Browsers, auch wenn du ein Konto aus „Letzte Suchen“ entfernst. Zum Löschen entfernst du in den Einstellungen des Browsers die Daten dieser Website. Das Symbol auf einem iPhone oder iPad und die App, die Safari ins Dock eines Mac legt, haben eigene Daten: Auf iPhone und iPad löschst du das Symbol, auf dem Mac die Daten in den Einstellungen der App unter „Datenschutz“.</p>
+          <p>Mit der App bleiben Partien und Analysen auf deinem Gerät, auch wenn du ein Konto aus „Letzte Suchen“ entfernst. Zum Löschen deinstallierst du die App: Unter Windows setzt du dabei auch das Häkchen, mit dem die Daten gelöscht werden.</p>
+          <p>Wird die App unerwartet beendet, kannst du das melden, du musst aber nicht. „Melden“ öffnet ein Formular von Tally, einem belgischen Unternehmen, das sofort die Version der App, dein System mit dem Modell des Handys, den Fehler und deine IP-Adresse erhält. Die IP-Adresse wird nicht mit der Meldung gespeichert: Sie bleibt in den Protokollen von Tally und seines Dienstleisters Cloudflare, höchstens 31 Tage lang. Wer die App entwickelt, erhält die Meldung nur, wenn du auf „Absenden“ drückst. Tally hinterlässt im Browser einen zufällig erzeugten Code und nutzt für seine eigenen Fehler einen Dienst in den USA (<a href="https://tally.so/help/gdpr">wie Tally mit Daten umgeht</a>).</p>
+          <p>„Feedback geben“ öffnet ein weiteres Formular von Tally, für das dieselben Regeln gelten. Es erhält deine IP-Adresse und, wenn du es aus Chess Review öffnest, die Version und dein System mit dem Modell des Handys oder mit dem Browser. Was du schreibst, kommt nur an, wenn du auf „Absenden“ drückst. Die E-Mail-Adresse kannst du freiwillig angeben, sie wird nur genutzt, um dir zu antworten.</p>
+          <p>Meldungen und Feedback dienen dazu, Fehler zu beheben und die App zu verbessern: Das ist ein berechtigtes Interesse der Person, die die App entwickelt (Art. 6 Abs. 1 lit. f DSGVO). Tally speichert Meldungen und Feedback im Auftrag dieser Person in der Europäischen Union. Sie werden innerhalb eines Jahres gelöscht und aus den Sicherungskopien von Tally innerhalb weiterer 90 Tage.</p>
+          <p>Du kannst Auskunft über deine Daten verlangen, ihre Berichtigung, Löschung oder die Einschränkung der Verarbeitung, und du kannst der Verarbeitung widersprechen. Gib dabei Tag und Uhrzeit des Absendens an, denn Meldungen und Feedback tragen keinen Namen. Du kannst dich auch bei der <a href="https://www.garanteprivacy.it/">italienischen Datenschutzbehörde</a> oder bei der Behörde deines Landes beschweren.</p>
+          <p>Ein Fehler oder eine Idee? Schreib <a href="https://github.com/simoneP-txt/local-chess-review/issues">auf GitHub</a>: Dafür brauchst du ein Konto, und alle können mitlesen.</p>
+        </details>
+        <p id="downloads" hidden><b></b>-mal heruntergeladen</p>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <p class="fine">Ein privates Projekt, kostenlos und Open Source. Nicht mit Chess.com oder Lichess verbunden.</p>
+      <nav aria-label="Links">
+        <a href="https://tally.so/r/WJPbRv">Feedback geben</a>
+        <a href="https://github.com/simoneP-txt/local-chess-review">Code auf GitHub</a>
+        <a href="https://github.com/simoneP-txt/local-chess-review#license-and-credits">Lizenz und Credits</a>
+        <a href="#privacy">Datenschutz</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>
