@@ -133,7 +133,7 @@
   .folded #account { display: flex; align-items: center; gap: .75rem; }
   .folded #search-form { gap: .875rem; padding: 1rem; }
   #account-name { font-size: 1.25rem; }
-  #month-nav select { padding-inline: .75rem 1.875rem; font-size: 1rem; }  /* the year stays whole at 360 points */
+  #month-nav select { padding-inline: .75rem 1.75rem; font-size: 1rem; }  /* the year stays whole at 360 points */
   #month-nav .icon-down { right: .5rem; }
 
   #columns { gap: 1rem; }
@@ -159,6 +159,10 @@
 }
 @container (max-width: 21.25rem) {
   .precision .word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+/* "Genauigkeit" is long: with it the date and the time are cut */
+@container (max-width: 23rem) {
+  .precision .word:lang(de) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 @media (max-width: 379px) { .out { width: 2.25rem; height: 2.25rem; } }
 /* The narrowest ones: the names take the place of the flags. */

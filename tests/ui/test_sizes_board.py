@@ -2,7 +2,7 @@
 import pytest
 
 from tests.ui import boards
-from tests.ui.conftest import HOLD
+from tests.ui.conftest import HOLD, LANGS
 from tests.ui.layout import SIZES, check
 from tests.ui.test_free_board import NOON, START, library, open_board
 from tests.ui.test_moves import play
@@ -46,7 +46,7 @@ STATES = {
 
 
 @pytest.mark.parametrize("theme", ["light", "dark"])
-@pytest.mark.parametrize("lang", ["it", "en"])
+@pytest.mark.parametrize("lang", LANGS)
 @pytest.mark.parametrize("state", STATES)
 def test_the_free_board_fits_every_window(page, base_url, fake, state, theme, lang):
     page.add_init_script(f"localStorage.setItem('chessreview.theme', '{theme}'); localStorage.setItem('chessreview.lang', '{lang}')")

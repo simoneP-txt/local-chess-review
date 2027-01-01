@@ -6,13 +6,14 @@ from pathlib import Path
 import pytest
 
 from tests.ui import boards
-from tests.ui.conftest import DESKTOP, HOLD, LIMITS, PHONE, CoreError, choose_lang, choose_theme, close_menu, go_to, open_credits, open_engine, open_menu
+from tests.ui.conftest import DESKTOP, HOLD, LANGS, LIMITS, PHONE, CoreError, choose_lang, choose_theme, close_menu, go_to, open_credits, open_engine, open_menu
 from tests.ui.layout import SIZES, check
 from tests.ui.test_free_board import ENDGAME, library, open_board, paste
 from tests.ui.test_list_page import asked, card, month_list, month_shown, open_list, search
 from tests.ui.test_moves import on, play, seen, start_review, tagged, tried
 from tests.ui.test_pages_offline import PUZZLE
 from tests.ui.test_review_page import analysis, explored, fail, held, open_review, progress, resolve
+from tests.ui.test_texts import LANGS as ALL_LANGS
 
 sync_api = pytest.importorskip("playwright.sync_api")
 expect = sync_api.expect
@@ -138,6 +139,7 @@ def test_android_is_told_the_theme(browser, base_url, fake):
 
 NEW = "if (!sessionStorage.seen) { sessionStorage.seen = 1; localStorage.removeItem('chessreview.welcomed'); }"
 LIST = "Object.defineProperty(navigator, 'languages', { get: () => ['pt-BR', 'it-IT', 'en-US'] });"
+SPANISH = "Object.defineProperty(navigator, 'languages', { get: () => ['pt-BR', 'es-419'] });"
 
 
 def open_in(browser, base_url, fake, locale, before):
@@ -154,6 +156,7 @@ def open_in(browser, base_url, fake, locale, before):
 
 @pytest.mark.parametrize("locale, before, lang", [
     ("it-CH", NEW, "it"), ("en-US", NEW, "en"), ("pt-BR", NEW, "en"), ("pt-BR", NEW + LIST, "it"),
+    ("es-MX", NEW, "es"), ("pt-BR", NEW + SPANISH, "es"), ("fr-CA", NEW, "fr"), ("de-AT", NEW, "de"),
     ("en-US", "", "it"),  # who used the app before, and never chose
     ("it-IT", "localStorage.setItem('chessreview.lang', 'en');", "en"),
     ("it-IT", NEW + "localStorage.setItem('chessreview.lang', 'toString');", "it"),
@@ -164,6 +167,48 @@ def test_the_language_of_the_first_time(browser, base_url, fake, locale, before,
         assert page.evaluate("[getCurrentLang(), localStorage['chessreview.lang'], document.documentElement.lang]") == [lang] * 3
         page.reload()
     page.context.close()
+
+
+@both_pages
+@pytest.mark.parametrize("lang, text, name", [("it", "Altre lingue", "Altre lingue"), ("en", "Other languages", "Other languages"),
+                                              ("es", "Español", "Otros idiomas: Español"),
+                                              ("fr", "Français", "Autres langues\u00a0: Français"),
+                                              ("de", "Deutsch", "Weitere Sprachen: Deutsch")])
+def test_the_third_button_says_the_language(page, base_url, fake, lang, text, name):
+    page.add_init_script(f'localStorage.setItem("chessreview.lang", "{lang}");')
+    open_list(page, base_url, fake)
+    button = open_menu(page, "#btn-gear").locator("[data-panel=lang-dialog]")
+    expect(button).to_have_text(text)
+    expect(button).to_have_accessible_name(name)
+    assert button.get_attribute("aria-label") == name  # the line above takes a hard space for a plain one
+    expect(button).to_have_attribute("aria-pressed", str(lang not in ("it", "en")).lower())
+
+
+@both_pages
+def test_another_language_is_chosen_from_its_panel(page, base_url, fake):
+    open_list(page, base_url, fake)
+    open_menu(page, "#btn-gear").locator("[data-panel=lang-dialog]").press("Enter")
+    panel = page.locator("#lang-dialog")
+    expect(panel.get_by_role("heading")).to_have_text("Altre lingue")
+    row = panel.locator("[data-lang-choice=es]")
+    expect(row).to_have_attribute("lang", "es")
+    row.press("Enter")
+    expect(panel).to_be_hidden()
+    assert page.evaluate("[getCurrentLang(), document.documentElement.lang]") == ["es", "es"]
+    menu = open_menu(page, "#btn-gear")
+    third = menu.locator("[data-panel=lang-dialog]")
+    expect(third).to_have_text("Español")
+    expect(third).to_have_attribute("aria-pressed", "true")
+    expect(menu.locator("[data-lang-choice=it]")).to_have_attribute("aria-pressed", "false")
+    expect(row).to_have_attribute("aria-pressed", "true")
+
+
+def test_back_closes_only_the_panel_of_the_languages(page, base_url, fake):
+    open_list(page, base_url, fake)
+    open_menu(page, "#btn-gear").locator("[data-panel=lang-dialog]").click()
+    page.evaluate("fakeBackButton()")
+    expect(page.locator("dialog[open]")).to_have_count(0)
+    assert page.url.endswith("index.html")
 
 
 @both_pages
@@ -187,6 +232,8 @@ def test_the_language_changes_without_a_reload(page, base_url, fake):
     assert len(asked(fake, "games")) == 1 and len(asked(fake, "players")) == 1
     choose_lang(page, "it")
     assert month_shown(page) == "Dicembre 2026"
+    choose_lang(page, "es")
+    assert month_shown(page) == "Diciembre 2026"  # without the "de" of Spanish: it does not fit a phone
 
 
 @pytest.mark.parametrize("page", [DESKTOP], indirect=True, ids=["1440x900"])
@@ -371,7 +418,7 @@ def test_in_a_game_the_whole_bar_shows_the_way_back_to_the_list(page, base_url, 
 
 
 @pytest.mark.parametrize("page", [*SIZES, (940, 660), (2560, 1400)], indirect=True, ids=lambda size: "x".join(map(str, size)))
-@pytest.mark.parametrize("lang", ["it", "en"])
+@pytest.mark.parametrize("lang", LANGS)
 @pytest.mark.parametrize("windows", [False, True], ids=["", "windows"])
 def test_the_bar_stays_on_one_line(page, base_url, fake, lang, windows):
     page.add_init_script(f'localStorage.setItem("chessreview.lang", "{lang}");')
@@ -400,7 +447,7 @@ def test_the_bar_stays_on_one_line(page, base_url, fake, lang, windows):
 
 
 @pytest.mark.parametrize("page", [*SIZES, (940, 660), (2560, 1400)], indirect=True, ids=lambda size: "x".join(map(str, size)))
-@pytest.mark.parametrize("lang", ["it", "en"])
+@pytest.mark.parametrize("lang", LANGS)
 def test_the_drawer_and_the_panels_fit_every_window(page, base_url, fake, lang):
     page.add_init_script(f'localStorage.setItem("chessreview.lang", "{lang}");')
     fake.answers["puzzle"] = PUZZLE
@@ -413,6 +460,22 @@ def test_the_drawer_and_the_panels_fit_every_window(page, base_url, fake, lang):
                       dialog.element_handle())
         assert check(page) == [], dialog.get_attribute("id")
         page.keyboard.press("Escape")
+
+
+def test_the_state_of_an_engine_down_does_not_cover_its_name(page, base_url, fake):
+    fake.answers["engine_limits"] = DOWN
+    page.set_viewport_size({"width": 320, "height": 640})
+    open_list(page, base_url, fake)
+    page.click("#btn-menu")
+    row = page.locator("#drawer [data-panel=engine-dialog]")
+    cut = {}
+    for lang in ALL_LANGS:
+        page.evaluate("lang => setLang(lang)", lang)
+        expect(row.locator(".drawer-note")).to_have_text(page.evaluate("t('engine.down')"))
+        # how far the name, which does not shrink its letters, goes over the state
+        cut[lang] = row.evaluate("""row => { const [name, state] = row.querySelectorAll("span");
+            return name.getBoundingClientRect().left + name.scrollWidth - state.getBoundingClientRect().left; }""")
+    assert all(over <= 0 for over in cut.values()), cut
 
 
 def test_the_more_menu_of_a_screen(page, base_url, fake):

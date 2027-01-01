@@ -58,6 +58,11 @@ Opening names and puzzles
   https://github.com/lichess-org/chess-openings
   https://database.lichess.org/
 
+Chess terms in Spanish, French and German
+  From the translations of lila, copyright (c) the lila authors
+  License: GNU Affero General Public License, version 3 or any later version (part 3)
+  Source: https://github.com/lichess-org/lila/tree/f95fcb7071fad7bdbce5ceb91bed93617d423d72/translation/dest
+
 Android libraries
   AndroidX, Material Components and Kotlin, Apache License 2.0 (text in part 4)
   LLVM libc++, Apache License 2.0 with LLVM exceptions

@@ -191,7 +191,8 @@ def test_the_feedback_says_version_and_system(page, context, browser):
     assert opened.value.evaluate("window.opener") is None
 
 
-@pytest.mark.parametrize("locale, title", [("it-IT", "Rivedi le tue partite"), ("pt-PT", "Review your games")])
+@pytest.mark.parametrize("locale, title", [("it-IT", "Rivedi le tue partite"), ("pt-PT", "Review your games"),
+                                           ("es-MX", "Revisa tus partidas"), ("fr-CA", "Revoyez vos parties"), ("de-AT", "Analysiere deine Partien")])
 def test_the_first_time_language_and_theme_are_those_of_the_device(browser, server, sites, locale, title):
     context = browser.new_context(locale=locale, color_scheme="dark")
     page = context.new_page()

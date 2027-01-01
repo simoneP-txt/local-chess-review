@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from tests.ui.conftest import CoreError
+from tests.ui.conftest import LANGS, CoreError
 from tests.ui.layout import SIZES, check
 from tests.ui.test_list_page import DECEMBER_24, card, month_list, open_first_time, open_list, search
 
@@ -46,7 +46,7 @@ def fill(page, fake, name=ME, last=True):
 
 
 @pytest.mark.parametrize("page", SIZES, indirect=True, ids=lambda size: "x".join(map(str, size)))
-@pytest.mark.parametrize("theme, lang", [("light", "it"), ("dark", "en")])
+@pytest.mark.parametrize("theme, lang", [("light", LANGS[0]), ("dark", LANGS[-1])])
 def test_the_first_time_fits(page, base_url, fake, theme, lang):
     page.add_init_script(f'localStorage.setItem("chessreview.theme", "{theme}"); localStorage.setItem("chessreview.lang", "{lang}");')
     open_first_time(page, base_url, fake)
@@ -54,7 +54,7 @@ def test_the_first_time_fits(page, base_url, fake, theme, lang):
 
 
 @pytest.mark.parametrize("page", SIZES, indirect=True, ids=lambda size: "x".join(map(str, size)))
-@pytest.mark.parametrize("theme, lang", [("light", "it"), ("dark", "en")])
+@pytest.mark.parametrize("theme, lang", [("light", LANGS[0]), ("dark", LANGS[-1])])
 def test_the_panel_after_a_crash_fits(page, base_url, fake, theme, lang):
     page.add_init_script(f'localStorage.setItem("chessreview.theme", "{theme}"); localStorage.setItem("chessreview.lang", "{lang}");')
     fake.answers["last_crash"] = "moves.rs:12: no board"
@@ -85,7 +85,9 @@ def show_page(page, base_url, fake, state):
         page.wait_for_selector("#last-review")
         page.wait_for_selector(".precision:not(:empty) >> nth=1", state="attached")
     else:
-        page.wait_for_selector("#status .notice >> text=Nessuna")
+        # the notice of the wait has the same class: the last one is the one to measure
+        page.wait_for_function("""() => { const notice = document.querySelector("#status .notice");
+            return notice && !notice.textContent.includes(t("games.fetching")); }""")
 
 
 @pytest.mark.parametrize("theme", ["light", "dark"])
@@ -104,7 +106,25 @@ def test_the_page_of_the_games_fits(page, base_url, fake, state, theme):
     assert {size: found for size, found in problems.items() if found} == {}
 
 
-@pytest.mark.parametrize("lang", ["it", "en"])
+def test_the_time_of_an_analyzed_game_is_whole_in_german(page, base_url, fake):
+    """"Genauigkeit" is long: on a phone it leaves the line to the date and the time."""
+    page.add_init_script('localStorage.setItem("chessreview.lang", "de")')
+    games, details = month_of()
+    for game in games:
+        game["ended_at"] = DECEMBER_24 - 85 * DAY  # "30. Sept.", a long date
+    fake.answers.update(games=month_list(username=ME, games=games),
+                        game_details=lambda args: [details[number - 1] for number in args["ids"]])
+    open_list(page, base_url, fake)
+    search(page, ME)
+    page.wait_for_selector(".precision:not(:empty) >> nth=1", state="attached")
+    cut = {}
+    for width in (390, 412, 430):
+        page.set_viewport_size({"width": width, "height": 844})
+        cut[width] = page.locator(".game.analyzed .about").evaluate_all("lines => lines.map(line => line.scrollWidth - line.clientWidth)")
+    assert not any(map(any, cut.values())), cut
+
+
+@pytest.mark.parametrize("lang", LANGS)
 def test_the_month_is_whole_on_a_phone(page, base_url, fake, lang):
     page.add_init_script(f'localStorage.setItem("chessreview.lang", "{lang}")')
     fake.answers["games"] = lambda args: month_list(args["month"] or "2026-12", [], first_month="2026-09")

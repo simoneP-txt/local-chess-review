@@ -154,6 +154,9 @@ def test_an_old_browser_gets_a_page_that_says_so(context, server):
     page.wait_for_url("**/old.html")
     expect(page.get_by_role("heading", name="Questo browser è troppo vecchio")).to_be_visible()
     expect(page.get_by_role("heading", name="This browser is too old")).to_be_visible()
+    expect(page.get_by_role("heading", name="Este navegador es demasiado antiguo")).to_be_visible()
+    expect(page.get_by_role("heading", name="Ce navigateur est trop ancien")).to_be_visible()
+    expect(page.get_by_role("heading", name="Dieser Browser ist zu alt")).to_be_visible()
 
 
 def first_time(browser, server, agent, vendor="Apple Computer, Inc.", touch=0, icon=False, **options):
@@ -175,7 +178,7 @@ def test_the_first_time_apple_devices_hear_about_the_icon(browser, server, sites
     panel = page.locator("#install-dialog")
     expect(panel).to_contain_text(title)
     expect(page.locator("#welcome-dialog")).to_have_count(0)
-    for lang in ("it", "en"):
+    for lang in ("it", "es", "fr", "de", "en"):  # "en" last: the button below
         page.evaluate("(lang) => setLang(lang)", lang)
         check_sizes(page)
     panel.get_by_role("button", name="Stay here").click()

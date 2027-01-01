@@ -21,6 +21,7 @@ TRANSLATIONS.it = {
   "theme.light": "Chiaro",
   "theme.dark": "Scuro",
   "lang.title": "Lingua",
+  "lang.others": "Altre lingue",
   "credits.title": "Crediti e licenze",
   "feedback.give": "Dammi un feedback",
   "engine.title": "Motore",

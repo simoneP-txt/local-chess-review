@@ -2,6 +2,7 @@
 import pytest
 
 from tests.ui import boards
+from tests.ui.conftest import LANGS
 from tests.ui.layout import SIZES, check
 
 sync_api = pytest.importorskip("playwright.sync_api")
@@ -18,7 +19,7 @@ def fits(page):
 
 
 @pytest.mark.parametrize("page", SIZES, indirect=True, ids=lambda size: "x".join(map(str, size)))
-@pytest.mark.parametrize("theme, lang", [("light", "it"), ("dark", "en")])
+@pytest.mark.parametrize("theme, lang", [("light", LANGS[0]), ("dark", LANGS[-1])])
 def test_the_puzzle_page_fits(page, base_url, fake, theme, lang):
     page.add_init_script(f"""sessionStorage.review = '{{"puzzles": true}}';
         localStorage.setItem("chessreview.theme", "{theme}"); localStorage.setItem("chessreview.lang", "{lang}");""")

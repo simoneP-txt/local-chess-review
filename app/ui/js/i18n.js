@@ -23,8 +23,8 @@
 const LANG_STORAGE_KEY = "chessreview.lang";
 const DEFAULT_LANG = "en";  // for a device in a language we do not have, and for a text that is missing
 
-/* The languages, each by its own name. The texts of each one are in js/lang/, loaded right after this file. */
-const LANGS = { it: "Italiano", en: "English" };
+/* The languages, each by its own name: `it` and `en` come first because each has a button of its own. The texts of each one are in js/lang/, loaded right after this file. */
+const LANGS = { it: "Italiano", en: "English", es: "Español", fr: "Français", de: "Deutsch" };
 const TRANSLATIONS = {};
 
 /* The language when nobody has chosen one. */

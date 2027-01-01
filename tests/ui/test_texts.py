@@ -44,6 +44,11 @@ def test_every_language_has_the_same_texts(read):
             assert '"' not in re.sub(r"<[^>]+>", "", text), (lang, key)  # it would end an aria-label
 
 
+def test_french_has_its_hard_spaces():
+    for key, text in [*app_texts()["fr"].items(), *panel_texts()["fr"].items()]:
+        assert not re.search("(?<!\u00a0)[:;!?%»]|«(?!\u00a0)", re.sub(r"<[^>]+>", "", text)), key
+
+
 def test_both_pages_load_every_language():
     for page in ("index.html", "review.html"):
         assert re.findall(r'src="js/lang/(\w+)\.js"', (UI / page).read_text(encoding="utf-8")) == LANGS

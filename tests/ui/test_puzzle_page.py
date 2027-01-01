@@ -5,7 +5,7 @@ import sqlite3
 import pytest
 
 from tests.ui import boards
-from tests.ui.conftest import DESKTOP, HOLD, ROOT, UI, choose_lang, go_to
+from tests.ui.conftest import DESKTOP, HOLD, LANGS, ROOT, UI, choose_lang, go_to
 from tests.ui.layout import check
 from tests.ui.test_list_page import asked
 from tests.ui.test_pages_offline import PUZZLE
@@ -299,7 +299,7 @@ def test_a_double_click_on_the_hint_does_not_give_the_solution(page, base_url, f
     assert page.evaluate("[puzzleStep, puzzleSolved]") == [1, False]
 
 
-@pytest.mark.parametrize("lang", ["it", "en"])
+@pytest.mark.parametrize("lang", LANGS)
 @pytest.mark.parametrize("width", [360, 412, 430, 1024])
 def test_the_points_and_the_solution_move_nothing(page, base_url, fake, width, lang):
     page.add_init_script(f'localStorage.setItem("chessreview.lang", "{lang}");')
@@ -721,7 +721,7 @@ def whole_note(page):
 
 
 @pytest.mark.parametrize("themes", LONGEST, ids=["1", "2", "3"])
-@pytest.mark.parametrize("lang", ["it", "en"])
+@pytest.mark.parametrize("lang", LANGS)
 @pytest.mark.parametrize("width", [320, 360, 390, 480])
 def test_the_note_is_never_cut(page, base_url, fake, width, lang, themes):
     page.set_viewport_size({"width": width, "height": 456 if width == 480 else 700})
@@ -788,7 +788,7 @@ def test_the_points_and_their_reason_move_nothing(page, base_url, fake):
     assert tops() == before
 
 
-@pytest.mark.parametrize("lang", ["it", "en"])
+@pytest.mark.parametrize("lang", LANGS)
 @pytest.mark.parametrize("width", [320, 341, 390])
 def test_every_theme_fits_beside_the_reason(page, base_url, fake, width, lang):
     page.add_init_script(f'localStorage.setItem("chessreview.lang", "{lang}");')

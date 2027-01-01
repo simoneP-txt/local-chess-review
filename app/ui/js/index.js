@@ -315,8 +315,9 @@ function monthAfter(month, months) {
 }
 
 function monthName(month) {
-  const name = new Date(`${month}-01`).toLocaleDateString(getCurrentLang(), { month: "long", year: "numeric", timeZone: "UTC" });
-  return name[0].toUpperCase() + name.slice(1);
+  // joined here: Spanish would put a "de" in between, and the list of the months is narrow on a phone
+  const name = new Date(`${month}-01`).toLocaleDateString(getCurrentLang(), { month: "long", timeZone: "UTC" });
+  return `${name[0].toUpperCase()}${name.slice(1)} ${month.slice(0, 4)}`;
 }
 
 function showMonth() {

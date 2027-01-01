@@ -21,6 +21,7 @@ TRANSLATIONS.en = {
   "theme.light": "Light",
   "theme.dark": "Dark",
   "lang.title": "Language",
+  "lang.others": "Other languages",
   "credits.title": "Credits and licenses",
   "feedback.give": "Give feedback",
   "engine.title": "Engine",

@@ -1,7 +1,7 @@
 """The waiting screen at every size, in both themes: nothing cut, covered or too small, and no scrolling."""
 import pytest
 
-from tests.ui.conftest import HOLD, WINDOWS
+from tests.ui.conftest import HOLD, LANGS, WINDOWS
 from tests.ui.layout import SIZES
 from tests.ui.test_list_page import card
 from tests.ui.test_review_page import analysis, fail, progress, reject, resolve
@@ -16,10 +16,10 @@ MOVE = {"step": "ply", "move_number": 104, "color": "black", "san": "Qa1xb2+", "
 ALL = [*SIZES, (800, 440), (844, 360), (700, 520), (940, 660), (939, 690), (1920, 1080), (3440, 1360)]
 
 sizes = pytest.mark.parametrize("page", ALL, indirect=True, ids=lambda size: "x".join(map(str, size)))
-themes = pytest.mark.parametrize("theme, lang", [("light", "it"), ("dark", "en")])
+themes = pytest.mark.parametrize("theme, lang", [("light", LANGS[0]), ("dark", LANGS[-1])])
 
 
-def open_waiting(page, base_url, fake, theme="light", lang="it", names=("marta_rossi", "torre_a1"), **answers):
+def open_waiting(page, base_url, fake, theme="light", lang=LANGS[0], names=("marta_rossi", "torre_a1"), **answers):
     page.add_init_script(f"""sessionStorage.review = '{{"id": 1, "account": "marta_rossi", "depth": 15}}';
         localStorage.setItem("chessreview.theme", "{theme}"); localStorage.setItem("chessreview.lang", "{lang}");""")
     fake.answers.update({"game": card(1, *names), "analyze": HOLD, "puzzle": PUZZLE, "save_puzzle": {"elo": 1200, "change": -40},
@@ -95,7 +95,7 @@ def test_the_first_time_and_an_old_phone_fit(page, base_url, fake, theme, lang):
     state_fits(page)
 
 
-@pytest.mark.parametrize("lang", ["it", "en"])
+@pytest.mark.parametrize("lang", LANGS)
 def test_the_titles_fit_beside_the_buttons_of_windows(browser, base_url, fake, lang):
     context = browser.new_context(viewport={"width": 320, "height": 545}, user_agent=WINDOWS, locale="it-IT")
     page = context.new_page()

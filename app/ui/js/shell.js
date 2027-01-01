@@ -19,10 +19,12 @@ const ENGINE_STATE = `<span class="engine-state"><span class="led"></span><span>
 
 const themeChoice = `<div class="segment" role="group" data-i18n-label="theme.title">${["system", "light", "dark"].map((theme) =>
   `<button type="button" data-theme-choice="${theme}" data-i18n="theme.${theme}"></button>`).join("")}</div>`;
-const langChoice = (short) => `<div class="segment" role="group" data-i18n-label="lang.title">${[["it", "Italiano"], ["en", "English"]].map(([lang, name]) =>
-  `<button type="button" data-lang-choice="${lang}" lang="${lang}" aria-label="${name}">${short ? lang.toUpperCase() : name}</button>`).join("")}</div>`;
+// Italian and English have a button each; the third one opens the panel of the others and shows which of them is on.
+const langChoice = () => `<div class="segment lang-choice" role="group" data-i18n-label="lang.title">${Object.entries(LANGS).slice(0, 2).map(([lang, name]) =>
+  `<button type="button" data-lang-choice="${lang}" lang="${lang}" aria-label="${name}">${lang.toUpperCase()}</button>`).join("")}
+  <button type="button" data-panel="lang-dialog"><span></span>${icon("down", 16)}</button></div>`;
 const themeRow = `<div class="setting"><span data-i18n="theme.title"></span>${themeChoice}</div>`;
-const langRow = `<div class="setting"><span data-i18n="lang.title"></span>${langChoice(false)}</div>`;
+const langRow = `<div class="setting"><span data-i18n="lang.title"></span>${langChoice()}</div>`;
 
 const engineRow = (id, label, note = "") => `<div class="setting"><span><label for="${id}" data-i18n="${label}"></label>${note}</span>
   <span class="select compact"><select id="${id}"></select>${icon("down", 16)}</span></div>`;
@@ -57,8 +59,8 @@ document.body.insertAdjacentHTML("beforeend", `
     </nav>
     <hr>
     <button type="button" class="drawer-item" data-panel="engine-dialog" disabled>${icon("gear", 22)}<span class="grow" data-i18n="engine.title"></span><span class="drawer-note">${ENGINE_STATE}</span></button>
-    <div class="drawer-item drawer-theme">${icon("moon", 22)}<span class="grow" data-i18n="theme.title"></span>${themeChoice}</div>
-    <div class="drawer-item">${icon("lang", 22)}<span class="grow" data-i18n="lang.title"></span>${langChoice(true)}</div>
+    <div class="drawer-item drawer-choice">${icon("moon", 22)}<span class="grow" data-i18n="theme.title"></span>${themeChoice}</div>
+    <div class="drawer-item drawer-choice">${icon("lang", 22)}<span class="grow" data-i18n="lang.title"></span>${langChoice()}</div>
     <button type="button" class="drawer-item" data-panel="credits-dialog">${icon("info", 22)}<span data-i18n="credits.title"></span></button>
     <button type="button" class="drawer-item" data-feedback>${icon("feedback", 22)}<span data-i18n="feedback.give"></span></button>
   </dialog>
@@ -74,6 +76,12 @@ document.body.insertAdjacentHTML("beforeend", `
     ${sheetHead(heading("menu.settings"))}${langRow}
     <button type="button" class="setting" data-panel="credits-dialog"><span data-i18n="credits.title"></span>${icon("next", 18)}</button>
     <button type="button" class="setting" data-feedback><span data-i18n="feedback.give"></span>${icon("arrow", 18)}</button>
+  </dialog>
+
+  <dialog class="sheet narrow" id="lang-dialog" data-i18n-label="lang.others">
+    ${sheetHead(heading("lang.others"))}
+    ${Object.entries(LANGS).slice(2).map(([lang, name]) =>
+      `<button type="button" class="setting" data-lang-choice="${lang}" lang="${lang}"><span>${name}</span>${icon("check", 18)}</button>`).join("")}
   </dialog>
 
   <dialog class="sheet narrow" id="theme-dialog" data-i18n-label="theme.title">${sheetHead(heading("theme.title"))}${themeChoice}</dialog>
@@ -210,8 +218,11 @@ document.addEventListener("click", (e) => {
   const theme = at("[data-theme-choice]")?.dataset.themeChoice;
   if (theme) setTheme(theme);
   const lang = at("[data-lang-choice]")?.dataset.langChoice;
-  if (lang) setLang(lang);
-  if (theme || lang) showChoices();
+  if (lang) {
+    setLang(lang);
+    at("#lang-dialog")?.close();
+  }
+  if (theme) showChoices();
 
   if (at("[data-feedback]")) giveFeedback(at("[data-feedback]"));
   if (at(".sheet-close")) at("dialog").close();
@@ -246,8 +257,16 @@ function showChoices() {
   for (const button of document.querySelectorAll("[data-lang-choice]")) {
     button.setAttribute("aria-pressed", button.dataset.langChoice === getCurrentLang());
   }
+  const lang = getCurrentLang();
+  const other = Object.keys(LANGS).indexOf(lang) > 1;
+  for (const button of document.querySelectorAll("[data-panel=lang-dialog]")) {
+    button.setAttribute("aria-pressed", other);
+    button.setAttribute("aria-label", other ? `${t("lang.others")}${lang === "fr" ? "\u00a0" : ""}: ${LANGS[lang]}` : t("lang.others"));
+    button.firstElementChild.textContent = other ? LANGS[lang] : t("lang.others");
+  }
 }
 showChoices();
+document.addEventListener("langchange", showChoices);
 
 /* The Elo comes with a puzzle: asking for one leaves no trace until it is played. */
 async function showDrawerElo() {

@@ -16,6 +16,11 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 UI = ROOT / "app" / "ui"
 CSP = json.loads((ROOT / "app/src-tauri/tauri.conf.json").read_text(encoding="utf-8"))["app"]["security"]["csp"]
+# UI_LANG=es runs the measures of the layout in that language; without it they take Italian and English
+UI_LANG = os.environ.get("UI_LANG")
+LANGS = [UI_LANG] if UI_LANG else ["it", "en"]
+if UI_LANG and not (UI / "js" / "lang" / f"{UI_LANG}.js").is_file():  # the app would fall back and the measures pass
+    raise pytest.UsageError(f"UI_LANG={UI_LANG}: no such language in {UI / 'js' / 'lang'}")
 BROWSER = os.environ.get("UI_BROWSER", "chromium")  # webkit is what Safari shows the web-app with
 PHONE, SIDEWAYS, DESKTOP = (390, 844), (844, 360), (1440, 900)
 AVATARS = "https://avatars.test/"  # the only remote address a page may ask for; it never answers
@@ -113,6 +118,8 @@ def page(browser, base_url, fake, request):
     page.set_default_timeout(15_000)
     page.expose_binding("fakeInvoke", fake.invoke)
     page.add_init_script(path=Path(__file__).with_name("fake_core.js"))
+    if UI_LANG:  # unless the test, or the page itself, has chosen one
+        page.add_init_script(f'localStorage.getItem("chessreview.lang") || localStorage.setItem("chessreview.lang", "{UI_LANG}");')
     problems = []
 
     def refuse(route):
@@ -153,8 +160,14 @@ def open_credits(page):
 
 
 def choose_lang(page, lang):
-    open_menu(page, "#btn-gear").locator(f"[data-lang-choice={lang}]").click()
-    close_menu(page)
+    menu = open_menu(page, "#btn-gear")
+    button = menu.locator(f"[data-lang-choice={lang}]")
+    if not button.count():  # the others have a panel of their own, which closes by itself
+        menu.locator("[data-panel=lang-dialog]").click()
+        button = page.locator(f"#lang-dialog [data-lang-choice={lang}]")
+    button.click()
+    if page.locator("dialog[open]").count():
+        close_menu(page)
 
 
 def choose_theme(page, theme):

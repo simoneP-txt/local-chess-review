@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from tests.ui import boards
-from tests.ui.conftest import DESKTOP, HOLD, PHONE, SIDEWAYS, WINDOWS, choose_lang, close_menu, go_to
+from tests.ui.conftest import DESKTOP, HOLD, LANGS, PHONE, SIDEWAYS, WINDOWS, choose_lang, close_menu, go_to
 from tests.ui.layout import check
 from tests.ui.test_contrast import READ, ratio
 from tests.ui.test_list_page import asked
@@ -829,7 +829,7 @@ def test_the_keyboard_of_a_phone_leaves_the_page_as_it_was(page, base_url, fake)
     assert page.locator("#editor").bounding_box()["height"] == 500
 
 
-@pytest.mark.parametrize("lang", ["it", "en"])
+@pytest.mark.parametrize("lang", LANGS)
 def test_the_narrowest_window_of_windows_has_the_whole_title(browser, base_url, fake, lang):
     context = browser.new_context(viewport={"width": 320, "height": 402}, user_agent=WINDOWS, locale="it-IT")
     page = context.new_page()
